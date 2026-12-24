@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" data-state="booting">
+  <head>
+    <meta charset="utf-8" />
+    <!-- The same policy as the header the main process sends (window/renderer-source.ts), for any other way of loading. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Retro-Term</title>
+    <link rel="stylesheet" href="./app/styles.css" />
+  </head>
+  <body>
+    <canvas data-testid="crt" aria-hidden="true"></canvas>
+    <div data-testid="screen"></div>
+    <textarea
+      data-testid="terminal-input"
+      aria-label="Terminal input"
+      autocapitalize="off"
+      autocomplete="off"
+      autocorrect="off"
+      spellcheck="false"
+    ></textarea>
+    <div data-testid="terminal-mirror" role="log" aria-label="Terminal output"></div>
+    <div data-testid="osd" role="status"></div>
+    <div data-testid="message" role="alert"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

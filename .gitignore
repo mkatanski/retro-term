@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 out/
 dist/
 release/
@@ -10,3 +10,4 @@ playwright-report/
 .claude/worktrees/
 .claude/settings.local.json
 .claude.local.md
+.vite-cache/

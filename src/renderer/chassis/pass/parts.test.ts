@@ -1,0 +1,119 @@
+import { PHOSPHOR_IDS } from '@shared/settings'
+import { describe, expect, it } from 'vitest'
+import { PHOSPHORS } from '../../gpu/phosphor'
+import { computeLayout } from '../layout'
+import {
+  KNOB_SWEEP_DEGREES,
+  SPEAKER_SLOTS,
+  VENT_PITCH,
+  VENT_SLOT_WIDTH,
+  keyColour,
+  knobAngle,
+  knobPointer,
+  screwSlotAngles,
+  speakerSlots,
+  ventSlots,
+} from './parts'
+
+const SIZES = [
+  { width: 720, height: 480 },
+  { width: 720, height: 520 },
+  { width: 1283, height: 861 },
+  { width: 1900, height: 900 },
+  { width: 3840, height: 2160 },
+] as const
+
+describe('knobAngle', () => {
+  it('CTRL-01 sweeps 270 degrees, from -135 at 0 to +135 at 1, measured clockwise from straight up', () => {
+    expect(KNOB_SWEEP_DEGREES).toBe(270)
+    expect(knobAngle(0)).toBeCloseTo((-135 * Math.PI) / 180, 6)
+    expect(knobAngle(0.5)).toBeCloseTo(0, 6)
+    expect(knobAngle(1)).toBeCloseTo((135 * Math.PI) / 180, 6)
+  })
+
+  it('CTRL-01 clamps values outside 0..1 and treats NaN as 0', () => {
+    expect(knobAngle(-3)).toBe(knobAngle(0))
+    expect(knobAngle(7)).toBe(knobAngle(1))
+    expect(knobAngle(Number.NaN)).toBe(knobAngle(0))
+  })
+})
+
+describe('knobPointer', () => {
+  it('CTRL-01 points straight up in the middle, in screen coordinates with y down', () => {
+    const [x, y] = knobPointer(0.5)
+    expect(x).toBeCloseTo(0, 6)
+    expect(y).toBeCloseTo(-1, 6)
+  })
+
+  it('CTRL-01 points down-left at 0 and down-right at 1', () => {
+    const low = knobPointer(0)
+    const high = knobPointer(1)
+    expect(low[0]).toBeCloseTo(-Math.SQRT1_2, 6)
+    expect(low[1]).toBeCloseTo(Math.SQRT1_2, 6)
+    expect(high[0]).toBeCloseTo(Math.SQRT1_2, 6)
+    expect(high[1]).toBeCloseTo(Math.SQRT1_2, 6)
+  })
+})
+
+describe('ventSlots', () => {
+  it('CHASSIS-05 has 40 slots at the reference size, as in the reference picture', () => {
+    expect(ventSlots(computeLayout({ width: 1283, height: 861 })).count).toBe(40)
+  })
+
+  it.each(SIZES)('CHASSIS-05 keeps whole slots inside the vent area at $width x $height', (size) => {
+    const layout = computeLayout(size)
+    const { count, pitch } = ventSlots(layout)
+    expect(Number.isInteger(count)).toBe(true)
+    expect(count).toBeGreaterThanOrEqual(12)
+    expect(pitch).toBeCloseTo(VENT_PITCH * layout.scale, 6)
+    expect((count - 1) * pitch + VENT_SLOT_WIDTH * layout.scale).toBeLessThanOrEqual(layout.vents.width + 1e-6)
+    expect(count * pitch + VENT_SLOT_WIDTH * layout.scale).toBeGreaterThan(layout.vents.width)
+  })
+})
+
+describe('speakerSlots', () => {
+  it.each(SIZES)('CHASSIS-05 has four horizontal slots that fit the grille at $width x $height', (size) => {
+    const layout = computeLayout(size)
+    const { count, pitch, slotHeight } = speakerSlots(layout)
+    expect(count).toBe(SPEAKER_SLOTS)
+    expect(count).toBe(4)
+    expect((count - 1) * pitch + slotHeight).toBeLessThanOrEqual(layout.speaker.height)
+  })
+})
+
+describe('screwSlotAngles', () => {
+  it('CHASSIS-05 gives the four screws clearly different slot angles', () => {
+    const angles = screwSlotAngles()
+    expect(angles).toHaveLength(4)
+    for (const [index, angle] of angles.entries()) {
+      expect(angle).toBeGreaterThanOrEqual(0)
+      expect(angle).toBeLessThan(Math.PI)
+      for (const other of angles.slice(index + 1)) {
+        const apart = Math.abs(angle - other)
+        expect(Math.min(apart, Math.PI - apart)).toBeGreaterThan(0.2)
+      }
+    }
+  })
+
+  it('CHASSIS-02 is the same on every call', () => {
+    expect(screwSlotAngles()).toEqual(screwSlotAngles())
+  })
+})
+
+describe('keyColour', () => {
+  it('CTRL-02 lights the amber key orange, as in the reference', () => {
+    const [r, g, b] = keyColour('amber')
+    expect(r).toBeGreaterThan(g * 2)
+    expect(g).toBeGreaterThan(b * 2)
+  })
+
+  it('CTRL-02 gives every key the hue of its phosphor', () => {
+    for (const id of PHOSPHOR_IDS) {
+      const colour = keyColour(id)
+      const text = PHOSPHORS[id].text
+      const strongest = (rgb: readonly number[]): number => rgb.indexOf(Math.max(...rgb))
+      expect(strongest(colour)).toBe(strongest(text))
+      expect(Math.max(...colour)).toBeLessThanOrEqual(1)
+    }
+  })
+})

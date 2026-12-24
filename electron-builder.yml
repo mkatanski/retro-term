@@ -1,0 +1,22 @@
+appId: dev.retroterm.app
+productName: Retro-Term
+directories:
+  output: release
+# The Electron that development and the tests use, instead of a download.
+electronDist: node_modules/electron/dist
+files:
+  - out/**
+  - package.json
+  # Already part of out/.
+  - '!node_modules/{@xterm,@fontsource}/**'
+  # Of node-pty only its code and the binaries for this machine are needed.
+  - '!node_modules/node-pty/{src,deps,third_party,scripts,typings}/**'
+  - '!node_modules/node-pty/prebuilds/{win32-*,darwin-x64}/**'
+  - '!node_modules/node-pty/**/*.test.js*'
+asarUnpack:
+  - node_modules/node-pty/**
+mac:
+  category: public.app-category.developer-tools
+  target: dir
+  identity: null
+npmRebuild: false

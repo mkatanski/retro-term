@@ -1,0 +1,117 @@
+import { IPC, type AppInfo } from '@shared/ipc'
+import { DEFAULT_SETTINGS } from '@shared/settings'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryClipboard } from '../clipboard/clipboard'
+import { SettingsStore } from '../settings/settings-store'
+import { registerIpc, type IpcEndpoint } from './register-ipc'
+
+type Listener = (event: string, ...args: unknown[]) => unknown
+
+const INFO: AppInfo = { e2e: true, version: '1.0.0', skipBoot: true, simulateNoGpu: false }
+
+describe('registerIpc', () => {
+  const calls: unknown[][] = []
+  const handlers = new Map<string, Listener>()
+  const listeners = new Map<string, Listener>()
+  const endpoint: IpcEndpoint<string> = {
+    handle: (channel, listener) => handlers.set(channel, listener),
+    on: (channel, listener) => listeners.set(channel, listener),
+  }
+  const invokeAs = (event: string, channel: string, ...args: unknown[]): Promise<unknown> =>
+    new Promise((resolve) => {
+      resolve(handlers.get(channel)?.(event, ...args))
+    })
+  const invoke = (channel: string, ...args: unknown[]): Promise<unknown> => invokeAs('trusted', channel, ...args)
+  const send = (channel: string, ...args: unknown[]): unknown => listeners.get(channel)?.('trusted', ...args)
+  const warn = vi.spyOn(console, 'warn')
+
+  beforeEach(() => {
+    calls.length = 0
+    warn.mockReset().mockImplementation(() => undefined)
+    registerIpc(endpoint, (event) => event === 'trusted', {
+      info: INFO,
+      ptys: {
+        spawn: (size) => {
+          calls.push(['spawn', size])
+          return { id: 'one', pid: 1, shell: 'zsh', integrated: true }
+        },
+        write: (...args) => calls.push(['write', ...args]),
+        resize: (...args) => calls.push(['resize', ...args]),
+        ack: (...args) => calls.push(['ack', ...args]),
+      },
+      settings: new SettingsStore({ read: () => undefined, save: () => undefined }),
+      clipboard: createMemoryClipboard(),
+      onWindowCommand: (command) => calls.push(['window', command]),
+    })
+  })
+  afterEach(() => {
+    warn.mockReset()
+  })
+
+  it('answers questions about the app', async () => {
+    expect(await invoke(IPC.appInfo)).toEqual(INFO)
+  })
+
+  it('starts and drives shells', async () => {
+    expect(await invoke(IPC.ptySpawn, { cols: 80, rows: 24 })).toEqual({ id: 'one', pid: 1, shell: 'zsh', integrated: true })
+    send(IPC.ptyWrite, 'one', 'ls\r')
+    send(IPC.ptyResize, 'one', 100, 30)
+    send(IPC.ptyAck, 'one', 5)
+    expect(calls).toEqual([
+      ['spawn', { cols: 80, rows: 24 }],
+      ['write', 'one', 'ls\r'],
+      ['resize', 'one', 100, 30],
+      ['ack', 'one', 5],
+    ])
+  })
+
+  it('reads and changes settings, correcting bad values', async () => {
+    expect(await invoke(IPC.settingsGet)).toEqual(DEFAULT_SETTINGS)
+    expect(await invoke(IPC.settingsSet, { glow: 7, phosphor: 'pink' })).toEqual({ ...DEFAULT_SETTINGS, glow: 1 })
+    expect(await invoke(IPC.settingsSet, 'junk')).toEqual({ ...DEFAULT_SETTINGS, glow: 1 })
+  })
+
+  it('reads and writes the clipboard', async () => {
+    await invoke(IPC.clipboardWrite, 'copied')
+    expect(await invoke(IPC.clipboardRead)).toBe('copied')
+  })
+
+  it('passes window commands on', () => {
+    send(IPC.windowCommand, 'minimize')
+    expect(calls).toEqual([['window', 'minimize']])
+  })
+
+  it('NFR-06 rejects malformed requests', async () => {
+    await expect(invoke(IPC.ptySpawn, { cols: 0, rows: 24 })).rejects.toThrow('pty:spawn')
+    await expect(invoke(IPC.clipboardWrite, { text: 'x' })).rejects.toThrow('clipboard:write')
+    expect(calls).toEqual([])
+  })
+
+  it.each([
+    [IPC.ptyWrite, ['one', 5]],
+    [IPC.ptyWrite, [null, 'x']],
+    [IPC.ptyResize, ['one', 0, 24]],
+    [IPC.ptyResize, ['one', 80]],
+    [IPC.ptyAck, ['one', -5]],
+    [IPC.ptyAck, ['one', '5']],
+    [IPC.windowCommand, ['explode']],
+  ])('NFR-06 drops a malformed %s message', (channel, args) => {
+    send(channel, ...args)
+    expect(calls).toEqual([])
+    expect(warn).toHaveBeenCalledOnce()
+  })
+
+  it('NFR-06 listens to nobody but the page of the app', async () => {
+    for (const channel of handlers.keys()) {
+      await expect(invokeAs('stranger', channel, { cols: 80, rows: 24 }), channel).rejects.toThrow(channel)
+    }
+    for (const listener of listeners.values()) listener('stranger', 'one', 'x', 'y')
+    listeners.get(IPC.windowCommand)?.('stranger', 'close')
+    expect(calls).toEqual([])
+  })
+
+  it('covers every channel that starts in the renderer', () => {
+    const fromMain: string[] = [IPC.ptyData, IPC.ptyExit, IPC.settingsChanged, IPC.menuCommand]
+    expect([...handlers.keys(), ...listeners.keys()].sort()).toEqual(Object.values(IPC).filter((channel) => !fromMain.includes(channel)).sort())
+  })
+})

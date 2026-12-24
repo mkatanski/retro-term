@@ -1,0 +1,57 @@
+/* Invisible widgets over the drawn chassis. Positions are set from the layout; only the focus ring is
+   painted here. */
+.rt-controls {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.rt-drag,
+.rt-control,
+.rt-lamp,
+.rt-group {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  appearance: none;
+  outline: none;
+  user-select: none;
+}
+
+.rt-drag {
+  pointer-events: auto;
+  -webkit-app-region: drag;
+}
+
+.rt-control {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.rt-control:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid #ffe8bd;
+  outline-offset: 1px;
+  /* Keeps the ring apart from bright metal and lit buttons. */
+  box-shadow: 0 0 0 4px #14100b;
+}
+
+.rt-control.rt-knob {
+  border-radius: 50%;
+  cursor: ns-resize;
+}
+
+/* On the black edge of the knob, because the legend starts right below it. */
+.rt-knob:focus-visible {
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+[data-testid='screen'] {
+  -webkit-app-region: no-drag;
+}

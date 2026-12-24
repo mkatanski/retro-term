@@ -1,0 +1,9 @@
+# pnpm 12 blocks dependency build scripts unless they are decided here.
+allowBuilds:
+  electron: true
+  node-pty: true
+  electron-winstaller: false
+# electron-builder needs a flat, real node_modules to pack native modules.
+nodeLinker: hoisted
+# Otherwise `pnpm <script>` in a git worktree reinstalls into the linked node_modules.
+verifyDepsBeforeRun: false

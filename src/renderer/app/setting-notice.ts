@@ -1,0 +1,27 @@
+import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
+
+export interface Notice {
+  readonly label: string
+  /** A number is drawn with a bar, 0..100. */
+  readonly value: number | string
+}
+
+const percent = (value: number): number => Math.round(value * 100)
+const onOff = (on: boolean): string => (on ? 'ON' : 'OFF')
+
+const NOTICES: { readonly [Key in keyof Settings]: (settings: Settings) => Notice } = {
+  brightness: ({ brightness }) => ({ label: 'BRIGHTNESS', value: percent(brightness) }),
+  glow: ({ glow }) => ({ label: 'GLOW', value: percent(glow) }),
+  interference: ({ interference }) => ({ label: 'INTERFERENCE', value: percent(interference) }),
+  phosphor: ({ phosphor }) => ({ label: 'PHOSPHOR', value: phosphor.toUpperCase() }),
+  effects: ({ effects }) => ({ label: 'EFFECTS', value: effects.toUpperCase() }),
+  sound: ({ sound }) => ({ label: 'SOUND', value: onOff(sound) }),
+  bootSequence: ({ bootSequence }) => ({ label: 'BOOT SEQUENCE', value: onOff(bootSequence) }),
+  fontSize: ({ fontSize }) => ({ label: 'ZOOM', value: `${percent(fontSize / DEFAULT_SETTINGS.fontSize)}%` }),
+}
+
+/** What the on-screen display says about a change of the settings (FX-06). */
+export function settingNotice(next: Settings, previous: Settings): Notice | null {
+  const changed = (Object.keys(NOTICES) as (keyof Settings)[]).find((key) => next[key] !== previous[key])
+  return changed === undefined ? null : NOTICES[changed](next)
+}

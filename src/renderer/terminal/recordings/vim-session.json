@@ -1,0 +1,34 @@
+{
+  "cols": 60,
+  "rows": 12,
+  "steps": [
+    {
+      "label": "open",
+      "output": "\u001b[?1049h\u001b[>4;2m\u001b[?1h\u001b=\u001b[?2004h\u001b[?1004h\u001b[1;12r\u001b[?12h\u001b[?12l\u001b[22;2t\u001b[22;1t\u001b[27m\u001b[23m\u001b[29m\u001b[m\u001b[H\u001b[2J\u001b[?25l\u001b[12;1H\"sample.txt\" 40L, 877B\u001b[?1006;1000h\u001b[?1002h\u001b[?1006;1000l\u001b[?1002l\u001b[?1006;1000h\u001b[?1002h\u001b[?1006;1000l\u001b[?1002l\u001b[?1006;1000h\u001b[?1002h\u001b[2;1H▽\u001b[6n\u001b[2;1H  \u001b[3;1H\u001bPzz\u001b\\\u001b[0%m\u001b[6n\u001b[3;1H           \u001b[1;1H\u001b[>c\u001b[1;1H\u001b[38;5;130m  1 \u001b[mline 1 of the sample\r\n\u001b[38;5;130m  2 \u001b[mZażó\u001b[2;9Hł\u001b[2;10Hć gęślą jaźń\u001b[2;22H\u001b[K\u001b[3;1H\u001b[38;5;130m  3 \u001b[mline 3 of the sample\u001b[3;25H\u001b[K\u001b[4;1H\u001b[38;5;130m  4 \u001b[mline 4 of the sample\r\n\u001b[38;5;130m  5 \u001b[mline 5 of the sample\r\n\u001b[38;5;130m  6 \u001b[mline 6 of the sample\r\n\u001b[38;5;130m  7 \u001b[mline 7 of the sample\r\n\u001b[38;5;130m  8 \u001b[mline 8 of the sample\r\n\u001b[38;5;130m  9 \u001b[mline 9 of the sample\r\n\u001b[38;5;130m 10 \u001b[mline 10 of the sample\r\n\u001b[1m\u001b[7msample.txt                                                  \u001b[1;5H\u001b[?25h\u001b[?4m"
+    },
+    {
+      "label": "scroll",
+      "output": "\u001b[?25l\u001b[1;10r\u001b[m\u001b[10;1H\r\n\u001b[1;12r\u001b[10;1H\u001b[38;5;130m 11 \u001b[mline 11 of the sample\u001b[12;1H\u001b[K\u001b[1;5H\u001b[?25h\u001b[?25l\u001b[1;10r\u001b[10;1H\r\n\u001b[1;12r\u001b[10;1H\u001b[38;5;130m 12 \u001b[mline 12 of the sample\u001b[1;5H\u001b[?25h\u001b[?25l\u001b[12;50H^E\u001b[1;5H\u001b[12;50H  \u001b[1;5H\u001b[1;10r\u001b[10;1H\r\n\u001b[1;12r\u001b[10;1H\u001b[38;5;130m 13 \u001b[mline 13 of the sample\u001b[1;5H\u001b[?25h"
+    },
+    {
+      "label": "page",
+      "output": "\u001b[?25l\u001b[12;50H^F\u001b[1;5H\u001b[12;50H  \u001b[1;5H\u001b[27m\u001b[23m\u001b[29m\u001b[m\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;130m 12 \u001b[mline 12 of the sample\r\n\u001b[38;5;130m 13 \u001b[mline 13 of the sample\r\n\u001b[38;5;130m 14 \u001b[mline 14 of the sample\r\n\u001b[38;5;130m 15 \u001b[mline 15 of the sample\r\n\u001b[38;5;130m 16 \u001b[mline 16 of the sample\r\n\u001b[38;5;130m 17 \u001b[mline 17 of the sample\r\n\u001b[38;5;130m 18 \u001b[mline 18 of the sample\r\n\u001b[38;5;130m 19 \u001b[mline 19 of the sample\r\n\u001b[38;5;130m 20 \u001b[mline 20 of the sample\r\n\u001b[38;5;130m 21 \u001b[mline 21 of the sample\r\n\u001b[1m\u001b[7msample.txt                                                  \u001b[1;5H\u001b[?25h"
+    },
+    {
+      "label": "top",
+      "output": "\u001b[?25l\u001b[m\u001b[12;50Hgg\u001b[1;5H\u001b[12;50H  \u001b[1;5H\u001b[1;2H\u001b[38;5;130m 1\u001b[m\u001b[7C of the sample\u001b[1;25H\u001b[K\u001b[2;2H\u001b[38;5;130m 2\u001b[m\u001b[1CZażó\u001b[2;9Hł\u001b[2;10Hć gęślą jaźń\u001b[2;22H\u001b[K\u001b[3;2H\u001b[38;5;130m 3\u001b[m\u001b[6C3 of the sample\u001b[3;25H\u001b[K\u001b[4;2H\u001b[38;5;130m 4\u001b[m\u001b[6C4 of the sample\u001b[4;25H\u001b[K\u001b[5;2H\u001b[38;5;130m 5\u001b[m\u001b[6C5 of the sample\u001b[5;25H\u001b[K\u001b[6;2H\u001b[38;5;130m 6\u001b[m\u001b[6C6 of the sample\u001b[6;25H\u001b[K\u001b[7;2H\u001b[38;5;130m 7\u001b[m\u001b[6C7 of the sample\u001b[7;25H\u001b[K\u001b[8;2H\u001b[38;5;130m 8\u001b[m\u001b[6C8 of the sample\u001b[8;25H\u001b[K\u001b[9;2H\u001b[38;5;130m 9\u001b[m\u001b[6C9 of the sample\u001b[9;25H\u001b[K\u001b[10;2H\u001b[38;5;130m10\u001b[m\u001b[6C10\u001b[1;5H\u001b[?25h"
+    },
+    {
+      "label": "insert",
+      "output": "\u001b[?25l\u001b[12;1H\u001b[1m-- INSERT --\u001b[m\u001b[12;1H\u001b[K\u001b[1;17H\u001b[1;5HNew line ł\u001b[1;15Hąka\u001b[1;19H\u001b[K\u001b[2;5Hline 1 of the sample\u001b[3;5HZażó\u001b[3;9Hł\u001b[3;10Hć gęślą jaźń\u001b[3;22H\u001b[K\u001b[4;10H3\u001b[5;10H4\u001b[6;10H5\u001b[7;10H6\u001b[8;10H7\u001b[9;10H8\u001b[10;10H9 of the sample\u001b[10;25H\u001b[K\u001b[11;12H\u001b[1m\u001b[7m[+]\u001b[m\r\n\u001b[1m-- INSERT --\u001b[1;18H\u001b[m\u001b[12;50H^[\u001b[1;17H\u001b[?25h"
+    },
+    {
+      "label": "search",
+      "output": "\u001b[?25l\u001b[12;50H  \u001b[1;18H\u001b[12;1H\u001b[K\u001b[1;17H\u001b[?25h\u001b[?25l\u001b[12;1H/sample\r\u001b[2;19H\u001b[103msample\u001b[4;19Hsample\u001b[5;19Hsample\u001b[6;19Hsample\u001b[7;19Hsample\u001b[8;19Hsample\u001b[9;19Hsample\u001b[10;19Hsample\u001b[2;19H\u001b[?25h"
+    },
+    {
+      "label": "quit",
+      "output": "\u001b[?25l\u001b[m\u001b[12;1H\u001b[K\u001b[12;1H:q!\r\u001b[?1006;1000l\u001b[?1002l\u001b[?2004l\u001b[>4;m\u001b[23;2t\u001b[23;1t\u001b[12;1H\u001b[K\u001b[12;1H\u001b[?1004l\u001b[?2004l\u001b[?1l\u001b>\u001b[?1049l\u001b[?25h\u001b[>4;m"
+    }
+  ]
+}
