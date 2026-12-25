@@ -2,7 +2,7 @@ import { DEFAULT_SETTINGS } from '@shared/settings'
 import { describe, expect, it } from 'vitest'
 import { computeLayout } from '../chassis/layout'
 import { createCellGrid } from '../contracts/cell-grid'
-import type { RenderInput } from '../contracts/render'
+import { PLAIN_SCENE, type RenderInput } from '../contracts/render'
 import { STEADY_SIGNAL } from '../contracts/signal'
 import { FRAME_FLOATS, packFrame } from './frame-uniforms'
 import frameWgsl from './frame.wgsl?raw'
@@ -28,10 +28,12 @@ const input: RenderInput = {
   grid: createCellGrid(2, 2),
   cursor: { col: 0, row: 0, visible: true, style: 'block', blink: true, focused: true, movedAt: 0 },
   settings: { ...DEFAULT_SETTINGS, phosphor: 'green', effects: 'subtle', sound: true, glow: 0.25 },
-  signal: { ...STEADY_SIGNAL, glitch: 0.5, flicker: 0.75 },
-  leds: { power: 1, activity: 0.5, fault: 0.25 },
+  signal: { ...STEADY_SIGNAL, glitch: 0.5, flicker: 0.75, degauss: 0.375, degaussAge: 0.5, load: 0.25 },
+  leds: { power: 1, activity: 0.5, fault: 0.25, call: 0.125 },
   reducedMotion: false,
-  controls: { pressedButton: 2, highlighted: 'speaker' },
+  ...PLAIN_SCENE,
+  place: { x: 0.5, y: -0.25 },
+  controls: { pressedButton: 2, plateIn: false, highlighted: 'speaker' },
 }
 
 describe('packFrame', () => {
@@ -62,7 +64,13 @@ describe('packFrame', () => {
     ['sound', 0, 1],
     ['leds', 1, 0.5],
     ['knobs', 1, 0.25],
-    ['highlighted', 0, 7],
+    ['leds', 3, 0.125],
+    ['highlighted', 0, 9],
+    ['degauss', 0, 0.375],
+    ['degauss_age', 0, 0.5],
+    ['load', 0, 0.25],
+    ['glass', 1, 0.5],
+    ['glass', 2, -0.25],
   ])('puts %s[%i] where the shader reads it', (name, component, expected) => {
     expect(at(name, component)).toBe(expected)
   })

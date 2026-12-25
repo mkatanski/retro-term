@@ -9,28 +9,74 @@ import type {
   OscillatorLike,
 } from './audio-types'
 
+interface ParamEvent {
+  readonly kind: 'set' | 'linear' | 'exponential' | 'target' | 'cancel'
+  readonly value: number
+  readonly time: number
+  /** Of a target only. */
+  readonly timeConstant?: number
+}
+
 /** A stand-in for WebAudio that only remembers what was built, for tests in Node. */
 export class FakeParam implements AudioParamLike {
-  value = 0
-  readonly events: { kind: string; value: number; time: number }[] = []
+  readonly #now: () => number
+  /** Everything that was asked for, in this order. */
+  readonly events: ParamEvent[] = []
+  /** What is still to be followed, by time. */
+  #timeline: ParamEvent[] = []
+  #initial = 0
+
+  constructor(now: () => number) {
+    this.#now = now
+  }
+  get value(): number {
+    return this.at(this.#now())
+  }
+  set value(value: number) {
+    this.#initial = value
+  }
   setValueAtTime(value: number, time: number): void {
-    this.record('set', value, time)
+    this.#schedule({ kind: 'set', value, time })
   }
   linearRampToValueAtTime(value: number, time: number): void {
-    this.record('linear', value, time)
+    this.#schedule({ kind: 'linear', value, time })
   }
   exponentialRampToValueAtTime(value: number, time: number): void {
-    this.record('exponential', value, time)
+    this.#schedule({ kind: 'exponential', value, time })
+  }
+  setTargetAtTime(value: number, time: number, timeConstant: number): void {
+    this.#schedule({ kind: 'target', value, time, timeConstant })
   }
   cancelScheduledValues(time: number): void {
     this.events.push({ kind: 'cancel', value: this.value, time })
+    this.#timeline = this.#timeline.filter((event) => event.time < time)
   }
-  private record(kind: string, value: number, time: number): void {
-    this.value = value
-    this.events.push({ kind, value, time })
+  /** The value that WebAudio would give at this time. */
+  at(time: number): number {
+    let value = this.#initial
+    let since = 0
+    let target: ParamEvent | null = null
+    const settle = (until: number): number =>
+      target === null ? value : target.value + (value - target.value) * Math.exp(-(until - target.time) / (target.timeConstant ?? 1))
+    for (const event of this.#timeline) {
+      const ramps = event.kind === 'linear' || event.kind === 'exponential'
+      if (event.time > time) {
+        if (!ramps) break
+        const share = (time - since) / (event.time - since)
+        return event.kind === 'linear' ? value + (event.value - value) * share : value * (event.value / value) ** share
+      }
+      value = event.kind === 'target' ? settle(event.time) : event.value
+      target = event.kind === 'target' ? event : null
+      since = event.time
+    }
+    return settle(time)
   }
   get peak(): number {
-    return Math.max(this.value, ...this.events.map((event) => event.value))
+    return Math.max(this.#initial, ...this.events.map((event) => event.value))
+  }
+  #schedule(event: ParamEvent): void {
+    this.events.push(event)
+    this.#timeline = [...this.#timeline, event].sort((a, b) => a.time - b.time)
   }
 }
 
@@ -45,7 +91,11 @@ export class FakeNode implements AudioNodeLike {
 }
 
 export class FakeGain extends FakeNode implements GainLike {
-  readonly gain = new FakeParam()
+  readonly gain: FakeParam
+  constructor(now: () => number) {
+    super()
+    this.gain = new FakeParam(now)
+  }
 }
 
 export class FakeSource extends FakeNode {
@@ -62,17 +112,26 @@ export class FakeSource extends FakeNode {
 
 export class FakeOscillator extends FakeSource implements OscillatorLike {
   type: OscillatorType = 'sine'
-  readonly frequency = new FakeParam()
+  readonly frequency: FakeParam
+  constructor(now: () => number) {
+    super()
+    this.frequency = new FakeParam(now)
+  }
 }
 
 export class FakeBufferSource extends FakeSource implements BufferSourceLike {
   buffer: BufferLike | null = null
 }
 
-class FakeFilter extends FakeNode implements FilterLike {
+export class FakeFilter extends FakeNode implements FilterLike {
   type: BiquadFilterType = 'lowpass'
-  readonly frequency = new FakeParam()
-  readonly Q = new FakeParam()
+  readonly frequency: FakeParam
+  readonly Q: FakeParam
+  constructor(now: () => number) {
+    super()
+    this.frequency = new FakeParam(now)
+    this.Q = new FakeParam(now)
+  }
 }
 
 export class FakeAudioContext implements AudioContextLike {
@@ -82,20 +141,22 @@ export class FakeAudioContext implements AudioContextLike {
   readonly oscillators: FakeOscillator[] = []
   readonly bufferSources: FakeBufferSource[] = []
   readonly gains: FakeGain[] = []
+  readonly filters: FakeFilter[] = []
   resumed = false
   closed = false
+  readonly #now = (): number => this.currentTime
 
   get sources(): FakeSource[] {
     return [...this.oscillators, ...this.bufferSources]
   }
 
   createGain(): FakeGain {
-    const gain = new FakeGain()
+    const gain = new FakeGain(this.#now)
     this.gains.push(gain)
     return gain
   }
   createOscillator(): FakeOscillator {
-    const oscillator = new FakeOscillator()
+    const oscillator = new FakeOscillator(this.#now)
     this.oscillators.push(oscillator)
     return oscillator
   }
@@ -109,7 +170,9 @@ export class FakeAudioContext implements AudioContextLike {
     return { getChannelData: () => data }
   }
   createBiquadFilter(): FakeFilter {
-    return new FakeFilter()
+    const filter = new FakeFilter(this.#now)
+    this.filters.push(filter)
+    return filter
   }
   resume(): Promise<void> {
     this.resumed = true

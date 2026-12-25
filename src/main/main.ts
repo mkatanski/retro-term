@@ -1,10 +1,13 @@
 import { existsSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
-import { IPC, type WindowCommand } from '@shared/ipc'
+import { IPC } from '@shared/ipc'
 import { app, clipboard, dialog, ipcMain, protocol, session, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { version } from '../../package.json'
 import { createMemoryClipboard } from './clipboard/clipboard'
+import { connectWindow, type WindowServices } from './connect-window'
+import { ErrorLog } from './errors/error-log'
+import { keepRunning } from './errors/keep-running'
 import { JsonFile } from './files/json-file'
 import { registerIpc } from './ipc/register-ipc'
 import { isTrustedSender } from './ipc/trusted-sender'
@@ -86,26 +89,33 @@ function start(): void {
     hidden: mode.e2e,
     onPageLost: () => {
       void ptys.killAll()
+      services.onPageLost()
     },
+    isAway: () => services.isAway(),
   })
   const contents = window.webContents
   const send = (channel: string, payload: unknown): void => {
     if (!contents.isDestroyed()) contents.send(channel, payload)
   }
-  const onWindowCommand = (command: WindowCommand): void => {
-    if (command === 'close') window.close()
-    // Both would bring a hidden window onto the screen.
-    else if (mode.e2e) return
-    else if (command === 'minimize') window.minimize()
-    else window.setFullScreen(!window.isFullScreen())
-  }
+  const services: WindowServices = connectWindow({ window, mode, settings, send })
 
   registerIpc(ipcMain, (event: IpcMainEvent | IpcMainInvokeEvent) => isTrustedSender(event, page.origin), {
-    info: { e2e: mode.e2e, version, skipBoot: mode.skipBoot, simulateNoGpu: mode.simulateNoGpu },
+    info: {
+      e2e: mode.e2e,
+      version,
+      skipBoot: mode.skipBoot,
+      simulateNoGpu: mode.simulateNoGpu,
+      electron: process.versions.electron,
+      chrome: process.versions.chrome,
+    },
     ptys,
     settings,
     clipboard: mode.e2e ? createMemoryClipboard() : clipboard,
-    onWindowCommand,
+    onWindowCommand: services.onWindowCommand,
+    onCallsWaiting: services.onCallsWaiting,
+    watchProcesses: services.watchProcesses,
+    captureShortcut: services.captureShortcut,
+    dropDownState: services.dropDownState,
   })
   settings.onChange((changed) => {
     send(IPC.settingsChanged, changed)
@@ -116,7 +126,8 @@ function start(): void {
     onCommand: (command) => {
       send(IPC.menuCommand, command)
     },
-    onWindowCommand,
+    onWindowCommand: services.onWindowCommand,
+    onDropDown: services.onDropDown,
   })
 
   app.on('window-all-closed', () => {
@@ -127,6 +138,9 @@ function start(): void {
     boundsFile.flush()
   })
   quitAfter(app, () => ptys.killAll())
+
+  // Not earlier: without a window, Electron's dialog is the only thing the user would see of an error.
+  if (!mode.e2e) keepRunning(process, new ErrorLog(join(userData, 'errors.log'), () => new Date()))
 
   let closing = false
   window.once('close', () => {

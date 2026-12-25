@@ -168,6 +168,7 @@ export async function createChassisPass(device: GPUDevice, options: ChassisPassO
         { binding: 3, resource: current.relief },
         { binding: 4, resource: glow },
         { binding: 5, resource: linear },
+        { binding: 6, resource: current.height },
       ],
     })
     lightBindings.set(glow, group)

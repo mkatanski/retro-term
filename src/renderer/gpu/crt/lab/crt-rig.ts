@@ -1,12 +1,13 @@
 import { DEFAULT_SETTINGS, EFFECT_LEVELS, PHOSPHOR_IDS, type Settings } from '@shared/settings'
 import { computeLayout, type ChassisLayout } from '../../../chassis/layout'
 import { createCellGrid } from '../../../contracts/cell-grid'
-import type { PassContext, RenderInput } from '../../../contracts/render'
+import { PLAIN_SCENE, UNTOUCHED, type PassContext, type RenderInput } from '../../../contracts/render'
 import type { SignalState } from '../../../contracts/signal'
 import type { LabContext } from '../../../lab/lab-scene'
 import { FRAME_BYTES, FRAME_FLOATS, packFrame } from '../../frame-uniforms'
 import { lightTextureSize } from '../../light-texture'
 import { createBloomPass } from '../bloom-pass'
+import { createBurnInPass } from '../burn-in-pass'
 import { createCompositePass } from '../composite-pass'
 import type { FrameProfiler } from '../pass-profiler'
 import { createPhosphorPass } from '../phosphor-pass'
@@ -17,8 +18,10 @@ export interface CrtRig {
   settings: Settings
   signal: SignalState
   setText(lines: readonly string[]): void
-  /** Renders one frame to the canvas, `dt` seconds after the previous one. */
-  frame(dt: number): void
+  /** Renders one frame, `dt` seconds after the previous one, to the canvas or to `target` of the same size. */
+  frame(dt: number, target?: GPUTextureView): void
+  /** Lets the picture of the last frame burn in for so long. */
+  age(seconds: number): void
   dispose(): void
 }
 
@@ -43,6 +46,8 @@ export function settingsFromParams(params: URLSearchParams): Settings {
     brightness: knob('brightness', DEFAULT_SETTINGS.brightness),
     glow: knob('glow', DEFAULT_SETTINGS.glow),
     interference: knob('interference', DEFAULT_SETTINGS.interference),
+    burnIn: knob('burn', DEFAULT_SETTINGS.burnIn),
+    glass: knob('glass', DEFAULT_SETTINGS.glass),
   }
 }
 
@@ -55,10 +60,13 @@ export function signalFromParams(params: URLSearchParams): SignalState {
     noise: number(params, 'noise', 0, 0, 1),
     flash: number(params, 'flash', 0, 0, 1),
     flicker: number(params, 'flicker', 1, 0, 2),
+    degauss: number(params, 'degauss', 0, 0, 1),
+    degaussAge: number(params, 'degauss-age', 0, 0, 10),
+    load: number(params, 'load', 0, 0, 1),
   }
 }
 
-/** The three CRT passes behind stand-in text and chassis, driven frame by frame on a clock the scene owns. */
+/** The CRT passes behind stand-in text and chassis, driven frame by frame on a clock the scene owns. */
 export async function createCrtRig(lab: LabContext, profiler?: FrameProfiler): Promise<CrtRig> {
   const { device, context: canvasContext, format } = lab.gpu
   const { dpr, params } = lab
@@ -75,12 +83,14 @@ export async function createCrtRig(lab: LabContext, profiler?: FrameProfiler): P
     fontPixel: Math.round(number(params, 'font', 3 * dpr, 1, 16)),
   })
   const phosphor = createPhosphorPass(device, profiler)
+  const burnIn = createBurnInPass(device, profiler === undefined ? { still: false } : { still: false, profiler })
   const bloom = createBloomPass(device, profiler)
   const composite = createCompositePass(device, format, profiler)
-  for (const pass of [phosphor, bloom, composite]) pass.resize(layout, dpr)
+  for (const pass of [phosphor, burnIn, bloom, composite]) pass.resize(layout, dpr)
   composite.setHeadroom(number(params, 'hdr', 1, 1, 16))
 
   const grid = createCellGrid(1, 1)
+  const place = { x: number(params, 'x', 0, -1, 1), y: number(params, 'y', 0, -1, 1) }
   let time = number(params, 'time', 1, 0, 1e6)
   let frameIndex = 0
 
@@ -89,7 +99,7 @@ export async function createCrtRig(lab: LabContext, profiler?: FrameProfiler): P
     settings: settingsFromParams(params),
     signal: signalFromParams(params),
     setText: (lines) => { standIns.setText(lines) },
-    frame(dt) {
+    frame(dt, target) {
       time += dt
       frameIndex += 1
       const input: RenderInput = {
@@ -98,8 +108,10 @@ export async function createCrtRig(lab: LabContext, profiler?: FrameProfiler): P
         cursor: { col: 0, row: 0, visible: false, style: 'block', blink: false, focused: true, movedAt: 0 },
         settings: rig.settings,
         signal: rig.signal,
-        leds: { power: 1, activity: 0, fault: 0 },
-        controls: { pressedButton: -1, highlighted: null },
+        leds: { power: 1, activity: 0, fault: 0, call: 0 },
+        ...PLAIN_SCENE,
+        place,
+        controls: UNTOUCHED,
         reducedMotion: params.get('motion') === 'reduced',
       }
       packFrame(frameData, layout, dpr, input, { dt, frameIndex })
@@ -109,13 +121,17 @@ export async function createCrtRig(lab: LabContext, profiler?: FrameProfiler): P
       const pass: PassContext = { device, encoder, frame: frameBuffer, input, dt }
       const drawn = standIns.encode(encoder)
       const light = phosphor.encode(pass, drawn.text)
+      const ghost = burnIn.encode(pass, light)
       const halo = bloom.encode(pass, light)
-      composite.encode(pass, { phosphor: light, bloom: halo, chassis: drawn.chassis }, canvasContext.getCurrentTexture().createView())
+      composite.encode(pass, { phosphor: light, bloom: halo, chassis: drawn.chassis, burnIn: ghost }, target ?? canvasContext.getCurrentTexture().createView())
       profiler?.resolve(encoder)
       device.queue.submit([encoder.finish()])
     },
+    age(seconds) {
+      burnIn.age(seconds)
+    },
     dispose() {
-      for (const pass of [phosphor, bloom, composite]) pass.dispose()
+      for (const pass of [phosphor, burnIn, bloom, composite]) pass.dispose()
       standIns.dispose()
       frameBuffer.destroy()
     },

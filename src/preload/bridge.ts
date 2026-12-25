@@ -1,4 +1,4 @@
-import { IPC, type RetroTermBridge, type Unsubscribe } from '@shared/ipc'
+import { IPC, type RetroTermBridge, type Unsubscribe, type WindowPlace } from '@shared/ipc'
 
 type IpcListener = (event: unknown, ...args: unknown[]) => void
 
@@ -23,9 +23,35 @@ export function createBridge(ipc: RendererIpc): RetroTermBridge {
       ipc.removeListener(channel, onMessage)
     }
   }
+  /** For what main tells on its own, perhaps before the page has got round to listening. */
+  const listenFromTheStart = <T>(channel: string): ((listener: (payload: T) => void) => Unsubscribe) => {
+    let latest: { readonly payload: T } | null = null
+    ipc.on(channel, (_event, payload) => {
+      latest = { payload: payload as T }
+    })
+    return (listener) => {
+      const missed = latest
+      const stop = listen(channel, listener)
+      let stopped = false
+      queueMicrotask(() => {
+        if (!stopped && missed !== null && latest === missed) listener(missed.payload)
+      })
+      return () => {
+        stopped = true
+        stop()
+      }
+    }
+  }
+  const onPlace = listenFromTheStart<WindowPlace>(IPC.windowPlace)
+  const onLoad = listenFromTheStart<number>(IPC.systemLoad)
 
   return {
-    app: { info: () => ask(IPC.appInfo) },
+    app: {
+      info: () => ask(IPC.appInfo),
+      setCallsWaiting: (count) => {
+        ipc.send(IPC.callsWaiting, count)
+      },
+    },
     pty: {
       spawn: (options) => ask(IPC.ptySpawn, options),
       write: (id, data) => {
@@ -36,6 +62,9 @@ export function createBridge(ipc: RendererIpc): RetroTermBridge {
       },
       ack: (id, chars) => {
         ipc.send(IPC.ptyAck, id, chars)
+      },
+      kill: (id) => {
+        ipc.send(IPC.ptyKill, id)
       },
       onData: (listener) => listen(IPC.ptyData, listener),
       onExit: (listener) => listen(IPC.ptyExit, listener),
@@ -54,6 +83,22 @@ export function createBridge(ipc: RendererIpc): RetroTermBridge {
       command: (command) => {
         ipc.send(IPC.windowCommand, command)
       },
+      onPlace,
+      onLowered: (listener) => listen(IPC.windowLowered, () => { listener() }),
+    },
+    system: {
+      onLoad,
+      watchProcesses: (on) => {
+        ipc.send(IPC.watchProcesses, on)
+      },
+      onProcesses: (listener) => listen(IPC.processes, listener),
+    },
+    shortcuts: {
+      capture: (on) => {
+        ipc.send(IPC.captureShortcut, on)
+      },
+      dropDownState: () => ask(IPC.dropDownState),
+      onDropDownState: (listener) => listen(IPC.dropDownChanged, listener),
     },
   }
 }

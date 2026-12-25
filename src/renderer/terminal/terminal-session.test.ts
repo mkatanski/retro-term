@@ -106,6 +106,14 @@ describe('TerminalSession: TERM-08 replies', () => {
     expect(sent).toEqual([answer])
   })
 
+  it('NFR-09 keeps nothing of a link, which nobody could open: a flood of them would fill the memory', async () => {
+    const { session, frame } = createTestSession(20, 3)
+    const firstMarker = session.engine.registerMarker(0)?.id ?? 0
+    await frame('\x1b]8;;https://example.org\x07link\x1b]8;;\x07 text\r\n'.repeat(100))
+    expect(session.engine.registerMarker(0)?.id).toBe(firstMarker + 1)
+    expect(screenText(session)).toEqual(['link text', 'link text', ''])
+  })
+
   it('answers OSC 10 and 11 with the colours of the preset, ending like the question', async () => {
     const { session, sent, feed } = createTestSession()
     await feed('\x1b]10;?\x07\x1b]11;?\x1b\\')

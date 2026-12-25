@@ -4,9 +4,9 @@ import type { LabScene } from '../lab-scene'
 
 /**
  * The CRT passes on stand-in text and chassis, laid out like docs/reference/target-look.png.
- * Options: ?phosphor=amber|green|ice|color, ?effects=off|subtle|full (or 0, 0.5, 1),
- * ?brightness= ?glow= ?interference= (0..100), ?glitch= ?roll= ?power= ?collapse= ?noise= ?flash= (0..1),
- * ?flicker= (multiplier), ?hdr= (display headroom), ?motion=reduced, ?font= (device px per font pixel),
+ * Options: ?phosphor=amber|green|ice|p7|color, ?effects=off|subtle|full (or 0, 0.5, 1),
+ * ?brightness= ?glow= ?interference= ?glass= ?burn= (0..100), ?glitch= ?roll= ?power= ?collapse= ?noise= ?flash= ?load=
+ * ?degauss= (0..1), ?degauss-age= (seconds), ?x= ?y= (place of the window, -1..1), ?flicker= (multiplier), ?hdr= (display headroom), ?motion=reduced, ?font= (device px per font pixel),
  * ?text=reference|tui|none, ?time= (seconds).
  */
 const scene: LabScene = {

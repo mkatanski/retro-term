@@ -19,6 +19,7 @@ import { ShellMarks } from './shell-marks'
 import { SoftWraps } from './soft-wraps'
 import { plainTitle } from './title'
 import { useUnicode11 } from './unicode'
+import { repairXterm } from './xterm-repairs'
 
 export interface TerminalSessionOptions {
   readonly cols: number
@@ -31,9 +32,16 @@ export interface TerminalSessionOptions {
   readonly mayFlash: (time: number) => boolean
 }
 
+export type TerminalEngine = Pick<Terminal, 'parser' | 'buffer' | 'registerMarker' | 'cols' | 'rows'>
+
 const DEFAULT_SCROLLBACK = 10_000
 /** xterm cannot place a wide character in fewer columns. */
 const MIN_COLS = 2
+/**
+ * Characters parsed in one go. xterm only stops for the rest of the app between two writes, and a chunk from the PTY
+ * may hold work for a second: frames and keys must not wait for all of it (NFR-09).
+ */
+const MOST_AT_ONCE = 2048
 
 const MOUSE_MODES: Readonly<Record<Terminal['modes']['mouseTrackingMode'], MouseMode>> = {
   none: 'none', x10: 'x10', vt200: 'normal', drag: 'button', any: 'any',
@@ -44,6 +52,7 @@ export class TerminalSession {
   readonly selection: Selection
   private readonly now: () => number
   private readonly terminal: Terminal
+  private readonly repairAfterResize: () => void
   private readonly privateModes: PrivateModes
   private readonly queryTerminators = new QueryTerminators()
   private readonly softWraps = new SoftWraps()
@@ -78,6 +87,7 @@ export class TerminalSession {
     this.now = now
     this.flashBudget = new FlashBudget(mayFlash)
     this.terminal = new Terminal({ cols, rows, scrollback, allowProposedApi: true })
+    this.repairAfterResize = repairXterm(this.terminal)
     useUnicode11(this.terminal)
     this.workCell = this.terminal.buffer.active.getNullCell()
     this.screen = new ScreenCapture(this.terminal.cols, this.terminal.rows, 0, this.flashBudget)
@@ -92,13 +102,21 @@ export class TerminalSession {
       onReset: () => { this.startOver() },
       onReply: (reply) => { this.send(reply) },
     })
-    limitRepeats(this.terminal.parser)
+    limitRepeats(this.terminal)
     this.promptStart = new PromptStart(this.terminal)
     this.terminal.buffer.onBufferChange(() => { this.startOver() })
     this.terminal.onData((data) => { this.input$.emit(data) })
     this.terminal.onBell(() => { this.bell$.emit() })
     this.terminal.onTitleChange((title) => { this.title$.emit(plainTitle(title)) })
     this.followOscSequences()
+  }
+
+  /**
+   * For modules that understand further sequences or follow lines of the buffer, such as pictures and calls.
+   * They may register parser handlers and markers, and read; writing is up to the session.
+   */
+  get engine(): TerminalEngine {
+    return this.terminal
   }
 
   /** Replaced on resize. */
@@ -130,8 +148,12 @@ export class TerminalSession {
   /** Parses output of the PTY. `parsed` runs once all of `data` has been processed. */
   write(data: string, parsed?: () => void): void {
     this.queryTerminators.watch(data)
-    this.terminal.write(this.softWraps.keep(data), () => {
-      this.dirty = true
+    const text = this.softWraps.keep(data)
+    const parsedPart = (): void => { this.dirty = true }
+    let from = 0
+    for (; from + MOST_AT_ONCE < text.length; from += MOST_AT_ONCE) this.terminal.write(text.slice(from, from + MOST_AT_ONCE), parsedPart)
+    this.terminal.write(text.slice(from), () => {
+      parsedPart()
       parsed?.()
     })
   }
@@ -164,6 +186,7 @@ export class TerminalSession {
     if (width === this.terminal.cols && height === this.terminal.rows) return
     this.selection.clear()
     this.terminal.resize(width, height)
+    this.repairAfterResize()
     this.screen = new ScreenCapture(width, height, this.grid.revision + 1, this.flashBudget)
     this.quiet = true
     this.capture()
@@ -270,6 +293,8 @@ export class TerminalSession {
       marks.handle(data)
       return true
     })
+    // xterm would keep every link of the output until its line is gone: gigabytes, and nothing opens them yet (NFR-09).
+    parser.registerOscHandler(8, () => true)
     for (const number of [10, 11]) {
       parser.registerOscHandler(number, (data) => {
         this.send(answerColorQuery(number, data, this.phosphor, this.queryTerminators.next()))

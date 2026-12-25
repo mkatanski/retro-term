@@ -1,12 +1,22 @@
-import { spawn } from 'node-pty'
+import { spawn, type IPty } from 'node-pty'
 import { encodePtyInput } from './pty-input'
 import type { SpawnPty } from './pty-process'
+
+/** What is used here of the inside of node-pty, which tells nobody how much of its input is still waiting. */
+interface Internals {
+  readonly _writeStream?: { readonly _writeQueue?: { readonly length: number } }
+}
+
+const waitingWrites = (pty: IPty): number => (pty as IPty & Internals)._writeStream?._writeQueue?.length ?? 0
 
 /** Starts a real shell. node-pty joins UTF-8 characters that arrive in pieces before it reports data. */
 export const spawnNodePty: SpawnPty = (launch, size) => {
   const pty = spawn(launch.file, [...launch.args], { ...size, name: 'xterm-256color', cwd: launch.cwd, env: { ...launch.env } })
   return {
     pid: pty.pid,
+    get unread() {
+      return waitingWrites(pty)
+    },
     onData: (listener) => {
       pty.onData(listener)
     },

@@ -1,20 +1,23 @@
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { describe, expect, it } from 'vitest'
-import type { ControlId } from '../../contracts/render'
-import { STEADY_SIGNAL } from '../../contracts/signal'
+import { UNTOUCHED, type ControlId } from '../../contracts/render'
+import { ONE_CHANNEL, STEADY_SIGNAL } from '../../contracts/signal'
 import { brightnessGain } from '../../gpu/crt/crt-math'
 import { PHOSPHORS } from '../../gpu/phosphor'
 import chassisWgsl from './chassis.wgsl?raw'
 import { DYNAMICS_FLOATS, packDynamics, type DynamicsInput } from './dynamics'
-import { knobPointer } from './parts'
+import { channelPointer, knobPointer } from './parts'
 import { vec4StructLayout } from './wgsl-struct'
 
 const base: DynamicsInput = {
   settings: DEFAULT_SETTINGS,
-  leds: { power: 1, activity: 0.5, fault: 0.25 },
-  controls: { pressedButton: -1, highlighted: null },
+  leds: { power: 1, activity: 0.5, fault: 0.25, call: 0.125 },
+  controls: UNTOUCHED,
   signal: STEADY_SIGNAL,
+  channels: ONE_CHANNEL,
 }
+
+const KEYS = [0, 1, 2, 3, 4]
 
 const { offsets, size } = vec4StructLayout(chassisWgsl, 'Dynamics')
 
@@ -47,32 +50,62 @@ describe('packDynamics', () => {
   it('CTRL-02 lights exactly the key of the active phosphor', () => {
     const lit = (phosphor: typeof DEFAULT_SETTINGS.phosphor): number[] => {
       const at = pack({ ...base, settings: { ...DEFAULT_SETTINGS, phosphor } })
-      return [0, 1, 2, 3].map((index) => at('keys', index)[0] ?? Number.NaN)
+      return KEYS.map((index) => at('keys', index)[0] ?? Number.NaN)
     }
-    expect(lit('color')).toEqual([1, 0, 0, 0])
-    expect(lit('ice')).toEqual([0, 1, 0, 0])
-    expect(lit('green')).toEqual([0, 0, 1, 0])
-    expect(lit('amber')).toEqual([0, 0, 0, 1])
+    expect(lit('color')).toEqual([1, 0, 0, 0, 0])
+    expect(lit('ice')).toEqual([0, 1, 0, 0, 0])
+    expect(lit('green')).toEqual([0, 0, 1, 0, 0])
+    expect(lit('amber')).toEqual([0, 0, 0, 1, 0])
+    expect(lit('p7')).toEqual([0, 0, 0, 0, 1])
   })
 
   it('CTRL-02 presses only the held key, and none for -1 or a bad index', () => {
     const pressed = (pressedButton: number): number[] => {
-      const at = pack({ ...base, controls: { pressedButton, highlighted: null } })
-      return [0, 1, 2, 3].map((index) => at('keys', index)[1] ?? Number.NaN)
+      const at = pack({ ...base, controls: { ...UNTOUCHED, pressedButton } })
+      return KEYS.map((index) => at('keys', index)[1] ?? Number.NaN)
     }
-    expect(pressed(2)).toEqual([0, 0, 1, 0])
-    expect(pressed(-1)).toEqual([0, 0, 0, 0])
-    expect(pressed(9)).toEqual([0, 0, 0, 0])
+    expect(pressed(2)).toEqual([0, 0, 1, 0, 0])
+    expect(pressed(4)).toEqual([0, 0, 0, 0, 1])
+    expect(pressed(-1)).toEqual([0, 0, 0, 0, 0])
+    expect(pressed(9)).toEqual([0, 0, 0, 0, 0])
+  })
+
+  it('PANEL-01 pushes the name plate in for as long as it says so', () => {
+    expect(pack(base)('plate')[1]).toBe(0)
+    expect(pack({ ...base, controls: { ...UNTOUCHED, plateIn: true } })('plate')[1]).toBe(1)
   })
 
   it('CTRL-03 CTRL-04 CTRL-05 passes lamp brightness through, clamped to 0..1', () => {
-    expect(pack(base)('lamps')).toEqual([1, 0.5, 0.25, 0])
-    expect(pack({ ...base, leds: { power: 4, activity: -1, fault: Number.NaN } })('lamps')).toEqual([1, 0, 0, 0])
+    expect(pack(base)('lamps')).toEqual([1, 0.5, 0.25, 0.125])
+    expect(pack({ ...base, leds: { power: 4, activity: -1, fault: Number.NaN, call: 2 } })('lamps')).toEqual([1, 0, 0, 1])
   })
 
   it('CTRL-06 lights the speaker only while sound is on', () => {
     expect(pack(base)('speaker')[0]).toBe(0)
     expect(pack({ ...base, settings: { ...DEFAULT_SETTINGS, sound: true } })('speaker')[0]).toBe(1)
+  })
+
+  it('CHAN-08 turns the switch to the shown channel', () => {
+    for (const active of [1, 2, 5, 8]) {
+      const [x, y] = channelPointer(active)
+      const [px, py, highlight] = pack({ ...base, channels: { ...ONE_CHANNEL, active } })('channel')
+      expect(px).toBeCloseTo(x, 6)
+      expect(py).toBeCloseTo(y, 6)
+      expect(highlight).toBe(0)
+    }
+  })
+
+  it('CHAN-08 passes the light of all eight channel lamps through, clamped to 0..1', () => {
+    const at = pack({ ...base, channels: { active: 2, lamps: [0.25, 1, 0, 7, -1, Number.NaN, 0.5, 0.75] } })
+    expect([...at('channel_lamps', 0), ...at('channel_lamps', 1)]).toEqual([0.25, 1, 0, 1, 0, 0, 0.5, 0.75])
+  })
+
+  it('CHAN-08 leaves lamps dark that nobody mentions, and never writes past them', () => {
+    const at = pack({ ...base, channels: { active: 1, lamps: [1] } })
+    expect([...at('channel_lamps', 0), ...at('channel_lamps', 1)]).toEqual([1, 0, 0, 0, 0, 0, 0, 0])
+    const many = pack({ ...base, channels: { active: 1, lamps: Array.from({ length: 20 }, () => 1) } })
+    expect(many('speaker')[0]).toBe(0)
+    expect(many('raster_centre')).toEqual(pack(base)('raster_centre'))
   })
 
   it.each<[ControlId, string, number]>([
@@ -83,12 +116,18 @@ describe('packDynamics', () => {
     ['button-ice', 'keys', 1],
     ['button-green', 'keys', 2],
     ['button-amber', 'keys', 3],
+    ['button-p7', 'keys', 4],
+    ['knob-channel', 'channel', 0],
+    ['speaker', 'speaker', 0],
+    ['plate', 'plate', 0],
   ])('highlights only %s when it is under the pointer or focused', (highlighted, field, index) => {
-    const at = pack({ ...base, controls: { pressedButton: -1, highlighted } })
+    const at = pack({ ...base, controls: { ...UNTOUCHED, highlighted } })
     const flags = [
       ...[0, 1, 2].map((knob) => at('pointers', knob)[2]),
-      ...[0, 1, 2, 3].map((key) => at('keys', key)[2]),
-      at('speaker')[1],
+      ...KEYS.map((key) => at('keys', key)[2]),
+      at('channel')[2],
+      at('speaker')[2],
+      at('plate')[2],
     ]
     expect(flags.filter((flag) => flag === 1)).toHaveLength(1)
     expect(at(field, index)[2]).toBe(1)
@@ -120,10 +159,9 @@ describe('packDynamics', () => {
     expect(flash[0]).toBeGreaterThan(pack(base)('raster_edge')[0] ?? Number.NaN)
   })
 
-  it('highlights the speaker, and nothing when no control is highlighted', () => {
-    expect(pack({ ...base, controls: { pressedButton: -1, highlighted: 'speaker' } })('speaker')[1]).toBe(1)
+  it('highlights nothing when no control is highlighted', () => {
     const at = pack(base)
-    expect(at('speaker')[1]).toBe(0)
+    for (const field of ['speaker', 'channel', 'plate']) expect(at(field)[2]).toBe(0)
     expect(at('keys', 3)[2]).toBe(0)
   })
 })

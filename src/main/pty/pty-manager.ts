@@ -55,13 +55,18 @@ export class PtyManager {
     this.#sessions.get(id)?.acknowledge(chars)
   }
 
+  /** Hangs up on one shell; nothing more is reported about it. */
+  kill(id: string): void {
+    const session = this.#sessions.get(id)
+    if (session === undefined) return
+    this.#sessions.delete(id)
+    const end: Promise<void> = session.kill().finally(() => this.#ending.delete(end))
+    this.#ending.add(end)
+  }
+
   /** Resolves when no shell is left, including those of earlier calls. */
   async killAll(): Promise<void> {
-    for (const session of this.#sessions.values()) {
-      const end: Promise<void> = session.kill().finally(() => this.#ending.delete(end))
-      this.#ending.add(end)
-    }
-    this.#sessions.clear()
+    for (const id of [...this.#sessions.keys()]) this.kill(id)
     await Promise.all(this.#ending)
   }
 

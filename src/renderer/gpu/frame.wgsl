@@ -21,12 +21,17 @@ struct Frame {
   noise: f32,
   flash: f32,
   flicker: f32,
-  active_button: f32,     // 0..3
-  pressed_button: f32,    // 0..3 or -1
+  active_button: f32,     // 0..4
+  pressed_button: f32,    // 0..4 or -1
   sound: f32,             // 0 or 1
-  leds: vec4f,            // power, activity, fault, unused
+  leds: vec4f,            // power, activity, fault, call
   knobs: vec4f,           // brightness, glow, interference, unused; 0..1
   highlighted: f32,       // index into CONTROL_IDS or -1
+  degauss: f32,           // field of the coil, 0..1
+  degauss_age: f32,       // seconds since it was switched on
+  load: f32,              // of the machine, 0..1
+  glass: vec4f,           // dirt 0..1, place of the window x and y (-1..1), burn-in 0..1
+  sag: f32,               // for display_to_content
   pad0: f32,
   pad1: f32,
   pad2: f32,

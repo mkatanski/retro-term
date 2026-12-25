@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { CURVATURE_FULL, CURVATURE_SUBTLE, displayToContent } from '../src/renderer/gpu/crt-geometry'
+import { CURVATURE_FULL, CURVATURE_SUBTLE, displayToContent, SAG_FULL } from '../src/renderer/gpu/crt-geometry'
 import { expect, test } from './support/fixtures'
 import { difference, pixelAt } from './support/pixels'
 import type { Terminal } from './support/terminal'
@@ -16,7 +16,9 @@ async function survives(term: Terminal, lose: () => Promise<void>): Promise<void
   const frames = (await term.stats()).frames
   await lose()
   await expect.poll(async () => (await term.stats()).frames, { timeout: 3_000 }).toBeGreaterThan(frames)
-  await expect.poll(async () => difference(before, await term.shot(), screen).changed, { timeout: 3_000 }).toBeLessThan(0.03)
+  // While the GPU process starts again there is nothing to take a picture of.
+  const changed = (): Promise<number> => term.shot().then((after) => difference(before, after, screen).changed, () => 1)
+  await expect.poll(changed, { timeout: 3_000 }).toBeLessThan(0.03)
   expect(term.shellPids()).toEqual(shells)
   await term.press('Control+c')
   await term.waitForPrompt()
@@ -52,14 +54,14 @@ test('APP-07 with no adapter a readable message offers Retry and Quit and the sh
 
 test('CRT-01 the shader and the mouse mapping bend the glass alike', async ({ term }) => {
   const side = 33
-  const curvatures = [CURVATURE_FULL, CURVATURE_SUBTLE, 0]
+  const warps = [[CURVATURE_FULL, SAG_FULL], [CURVATURE_SUBTLE, 0], [0, 0]] as const
   const points = Array.from({ length: side * side }, (_, index) => ({ x: (index % side) / (side - 1), y: Math.floor(index / side) / (side - 1) }))
-  const inputs = curvatures.flatMap((curvature) => points.map(({ x, y }) => [x, y, curvature, 0])).flat()
+  const inputs = warps.flatMap(([curvature, sag]) => points.map(({ x, y }) => [x, y, curvature, sag])).flat()
   const code = `${readFileSync('src/renderer/gpu/crt-geometry.wgsl', 'utf8')}
 @group(0) @binding(0) var<storage, read_write> points: array<vec4f>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let point = points[id.x];
-  points[id.x] = vec4f(display_to_content(point.xy, point.z), point.zw);
+  points[id.x] = vec4f(display_to_content(point.xy, point.z, point.w), point.zw);
 }`
   const outputs = await term.page.evaluate(async ({ code: wgsl, inputs: values }) => {
     const device = await (await navigator.gpu.requestAdapter())?.requestDevice()
@@ -82,9 +84,9 @@ test('CRT-01 the shader and the mouse mapping bend the glass alike', async ({ te
     device.destroy()
     return read
   }, { code, inputs })
-  const worst = curvatures.flatMap((curvature, set) => points.map((point, index) => {
+  const worst = warps.flatMap(([curvature, sag], set) => points.map((point, index) => {
     const at = (set * points.length + index) * 4
-    const expected = displayToContent(point, curvature)
+    const expected = displayToContent(point, curvature, sag)
     return Math.max(Math.abs((outputs[at] ?? Number.NaN) - expected.x), Math.abs((outputs[at + 1] ?? Number.NaN) - expected.y))
   }))
   expect(worst).toHaveLength(3 * side * side)

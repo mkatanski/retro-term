@@ -1,12 +1,21 @@
 /** No closer than this, so one flash is over before the next begins. */
 const MIN_GAP = 0.35
 const MAX_PER_SECOND = 3
+/** A second is over when it is over: a flash exactly one second later would still belong to it. */
+const JUST_AFTER = 0.001
 
 export interface FlashGate {
   /** For what the user must not miss: the bell, a failed command. */
   allow(t: number): boolean
+  /** For what is only for show. It leaves the last place of a second to what must not be missed. */
+  allowShow(t: number): boolean
   /** For a large piece of fresh text, which can do without. */
   allowText(t: number): boolean
+  /**
+   * For what happens in any case: the moment from which it may be seen. Nothing else begins before that, nor during the
+   * `seconds` in which its light goes up and down of its own accord. With such a time it counts as two flashes.
+   */
+  book(t: number, seconds?: number): number
 }
 
 /**
@@ -20,19 +29,32 @@ export function createFlashGate(): FlashGate {
 
   const forget = (t: number): void => { recent = recent.filter((time) => t - time <= 1) }
 
+  const allowUpTo = (places: number, t: number): boolean => {
+    forget(t)
+    if (recent.length >= places || t - lastEvent < MIN_GAP) return false
+    recent = [...recent, t]
+    lastEvent = t
+    return true
+  }
+
   return {
-    allow(t) {
-      forget(t)
-      if (recent.length >= MAX_PER_SECOND || t - lastEvent < MIN_GAP) return false
-      recent = [...recent, t]
-      lastEvent = t
-      return true
-    },
+    allow: (t) => allowUpTo(MAX_PER_SECOND, t),
+    allowShow: (t) => allowUpTo(MAX_PER_SECOND - 1, t),
     allowText(t) {
       forget(t)
       if (recent.length > 0) return false
       recent = [t]
       return true
+    },
+    book(t, seconds = 0) {
+      forget(t)
+      const swings = seconds > 0
+      const inTheWay = recent.at((swings ? 1 : 0) - MAX_PER_SECOND)
+      const start = Math.max(t, lastEvent + MIN_GAP, inTheWay === undefined ? t : inTheWay + 1 + JUST_AFTER)
+      const end = start + seconds
+      recent = [...recent, start, ...(swings ? [end] : [])]
+      lastEvent = swings ? end - MIN_GAP : start
+      return start
     },
   }
 }

@@ -9,15 +9,22 @@ export interface KeyboardInputOptions {
   readonly geometry: () => ScreenGeometry
   readonly onActivity: (kind: 'key') => void
   readonly onPaste: () => void
+  /** The menu carries this key out. It hears only what the page leaves alone. */
+  readonly isShortcut: (event: KeyboardEvent) => boolean
   /** Aborting it removes every listener. */
   readonly signal: AbortSignal
+}
+
+export interface AttachedKeyboard {
+  /** Somebody else gets the keyboard. A composition ends: what was composed so far goes to the session that this is still attached to. */
+  finish(): void
 }
 
 /**
  * Sends what is typed into the hidden textarea. Keys are encoded on keydown; dead keys, input methods, the emoji
  * picker and dictation only ever produce text in the textarea, which is taken from there.
  */
-export function attachKeyboard(options: KeyboardInputOptions): void {
+export function attachKeyboard(options: KeyboardInputOptions): AttachedKeyboard {
   const { textarea, session, signal } = options
   let composing = false
 
@@ -29,21 +36,22 @@ export function attachKeyboard(options: KeyboardInputOptions): void {
   }
 
   const moveToCursor = (): void => {
-    const { layout, metrics, curvature } = options.geometry()
-    const { x, y } = cellToPoint(session.cursor, layout, metrics, curvature)
+    const { x, y } = cellToPoint(session.cursor, options.geometry())
     textarea.style.left = `${x}px`
     textarea.style.top = `${y}px`
   }
 
   textarea.addEventListener('keydown', (event) => {
+    if (options.isShortcut(event)) return
     const data = encodeKey(event, session.modes)
     if (data === null) return
     event.preventDefault()
     type(data)
   }, { signal })
 
-  textarea.addEventListener('input', () => {
-    if (composing) return
+  textarea.addEventListener('input', (event) => {
+    // A composition that began before this was attached belongs to somebody else.
+    if (composing || (event instanceof InputEvent && event.isComposing)) return
     const text = textarea.value
     textarea.value = ''
     type(encodePaste(text, false))
@@ -56,12 +64,13 @@ export function attachKeyboard(options: KeyboardInputOptions): void {
   }, { signal })
 
   textarea.addEventListener('compositionupdate', (event) => {
-    session.setPreedit(event.data)
+    if (composing) session.setPreedit(event.data)
   }, { signal })
 
   textarea.addEventListener('compositionend', (event) => {
-    composing = false
     textarea.value = ''
+    if (!composing) return
+    composing = false
     session.setPreedit('')
     type(encodePaste(event.data, false))
   }, { signal })
@@ -76,4 +85,15 @@ export function attachKeyboard(options: KeyboardInputOptions): void {
   textarea.addEventListener('blur', () => { session.setFocused(false) }, { signal })
   const { ownerDocument } = textarea
   session.setFocused(ownerDocument.hasFocus() && ownerDocument.activeElement === textarea)
+
+  return {
+    finish() {
+      // Losing the focus ends it as it does in every other text field.
+      if (composing) textarea.blur()
+      if (composing) session.setPreedit('')
+      composing = false
+      textarea.value = ''
+      session.setFocused(false)
+    },
+  }
 }

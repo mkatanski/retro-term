@@ -1,9 +1,10 @@
+import { MAX_CHANNELS } from '@shared/commands'
 import { DEFAULT_SETTINGS, PHOSPHOR_IDS, type PhosphorId, type Settings } from '@shared/settings'
 import { computeLayout, type ChassisLayout } from '../../chassis/layout'
 import { createChassisPass, type ChassisPassOptions } from '../../chassis/pass'
 import { createCellGrid } from '../../contracts/cell-grid'
-import { CONTROL_IDS, type ChassisPass, type ControlId, type RenderInput } from '../../contracts/render'
-import { STEADY_SIGNAL } from '../../contracts/signal'
+import { CONTROL_IDS, PLAIN_SCENE, type ChassisPass, type ControlId, type RenderInput } from '../../contracts/render'
+import { STEADY_SIGNAL, type ChannelState } from '../../contracts/signal'
 import { FRAME_BYTES, FRAME_FLOATS, packFrame } from '../../gpu/frame-uniforms'
 import frameWgsl from '../../gpu/frame.wgsl?raw'
 import { LIGHT_FORMAT } from '../../gpu/gpu-device'
@@ -67,6 +68,22 @@ const unit = (value: string | null, fallback: number): number => {
 
 const flag = (value: string | null): boolean => value === '1' || value === 'true' || value === 'on'
 
+const numbers = (value: string | null): number[] => (value ?? '').split(',').filter((item) => item !== '').map(Number)
+
+/** The channel switch from ?channel=2&open=1,2,5&calling=5&blink=0..1 (the light of a calling lamp). */
+function channelsFromParams(params: URLSearchParams): ChannelState {
+  const active = numbers(params.get('channel'))[0] ?? 1
+  const open = numbers(params.get('open'))
+  const calling = numbers(params.get('calling'))
+  const blink = unit(params.get('blink'), 1)
+  const light = (channel: number): number => {
+    if (calling.includes(channel)) return blink
+    if (channel === active) return 1
+    return open.includes(channel) ? 0.3 : 0
+  }
+  return { active, lamps: Array.from({ length: MAX_CHANNELS }, (_, index) => light(index + 1)) }
+}
+
 /** Builds a frame's input from the scene options, e.g. ?phosphor=green&knobs=0.6,0.4,0.2&pressed=1&sound=1&fault=1. */
 export function inputFromParams(params: URLSearchParams): RenderInput {
   const knobs = (params.get('knobs') ?? '').split(',')
@@ -87,9 +104,11 @@ export function inputFromParams(params: URLSearchParams): RenderInput {
     cursor: { col: 0, row: 0, visible: false, style: 'block', blink: false, focused: true, movedAt: 0 },
     settings,
     signal: { ...STEADY_SIGNAL, power: unit(params.get('glow'), 1) },
-    leds: { power: unit(params.get('power'), 1), activity: unit(params.get('activity'), 0), fault: unit(params.get('fault'), 0) },
-    controls: { pressedButton: Number.isInteger(pressed) ? pressed : -1, highlighted },
+    leds: { power: unit(params.get('power'), 1), activity: unit(params.get('activity'), 0), fault: unit(params.get('fault'), 0), call: unit(params.get('call'), 0) },
+    controls: { pressedButton: Number.isInteger(pressed) ? pressed : -1, plateIn: flag(params.get('open')), highlighted },
     reducedMotion: false,
+    ...PLAIN_SCENE,
+    channels: channelsFromParams(params),
   }
 }
 

@@ -2,9 +2,9 @@ import { PHOSPHOR_IDS } from '@shared/settings'
 import type { ChassisLayout, Circle, Rect } from '../layout'
 import type { LabelCell } from './labels'
 import { LABEL_COUNT } from './labels'
-import { LED_COLOURS, SPEAKER_PITCH, SPEAKER_SLOTS, keyColour, screwSlotAngles, ventSlots } from './parts'
+import { CHANNEL_LAMP_COLOUR, LED_COLOURS, SPEAKER_PITCH, SPEAKER_SLOTS, keyColour, screwSlotAngles, ventSlots } from './parts'
 
-export const CHASSIS_FLOATS = 184
+export const CHASSIS_FLOATS = 256
 export const CHASSIS_BYTES = CHASSIS_FLOATS * 4
 
 /** Writes the `Chassis` struct of chassis.wgsl. */
@@ -35,5 +35,8 @@ export function packChassis(target: Float32Array, layout: ChassisLayout, dpr: nu
     ...labels.flatMap((cell) => [cell.atlasX, cell.atlasY, cell.style === 'plate' ? 0 : 1, 0]),
     ...PHOSPHOR_IDS.flatMap((id) => [...keyColour(id), 1]),
     ...LED_COLOURS.flatMap((colour) => [...colour, 1]),
+    ...circle(layout.channelKnob),
+    ...layout.channelLamps.flatMap((lamp) => circle(lamp)),
+    ...CHANNEL_LAMP_COLOUR, 1,
   ])
 }

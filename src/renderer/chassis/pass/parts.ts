@@ -1,6 +1,7 @@
+import { MAX_CHANNELS } from '@shared/commands'
 import type { PhosphorId } from '@shared/settings'
 import { PHOSPHORS, type LinearRgb } from '../../gpu/phosphor'
-import type { ChassisLayout } from '../layout'
+import { channelAngle, type ChassisLayout } from '../layout'
 
 /** Sizes of the small parts, in reference px (multiply by `layout.scale` for CSS px). */
 export const VENT_PITCH = 11.2
@@ -18,10 +19,16 @@ export function knobAngle(value: number): number {
   return ((unit(value) - 0.5) * KNOB_SWEEP_DEGREES * Math.PI) / 180
 }
 
-/** Unit vector along the pointer line, y down as on screen. */
-export function knobPointer(value: number): readonly [number, number] {
-  const angle = knobAngle(value)
-  return [Math.sin(angle), -Math.cos(angle)]
+/** Unit vector, y down as on screen. */
+const pointerAt = (angle: number): readonly [number, number] => [Math.sin(angle), -Math.cos(angle)]
+
+/** Direction of the pointer line of a knob with a value 0..1. */
+export const knobPointer = (value: number): readonly [number, number] => pointerAt(knobAngle(value))
+
+/** Direction of the nose of the channel switch: at the lamp of the channel with this number, 1..MAX_CHANNELS. */
+export function channelPointer(channel: number): readonly [number, number] {
+  const position = Number.isFinite(channel) ? Math.round(channel) - 1 : 0
+  return pointerAt(channelAngle(Math.min(MAX_CHANNELS - 1, Math.max(0, position))))
 }
 
 export interface SlotRow {
@@ -56,9 +63,13 @@ export function keyColour(id: PhosphorId): LinearRgb {
   return phosphor.monochrome ? phosphor.dim : phosphor.text
 }
 
-/** Lamp colours at full brightness, linear RGB, in the order power, activity, fault. */
-export const LED_COLOURS: readonly [LinearRgb, LinearRgb, LinearRgb] = [
+/** Lamp colours at full brightness, linear RGB, in the order power, activity, fault, call. */
+export const LED_COLOURS: readonly [LinearRgb, LinearRgb, LinearRgb, LinearRgb] = [
   [1.0, 0.82, 0.62],
   [0.62, 0.84, 0.74],
   [1.0, 0.12, 0.04],
+  [1.0, 0.48, 0.06],
 ]
+
+/** The jewels around the channel switch, of the same amber as the call lamp. */
+export const CHANNEL_LAMP_COLOUR: LinearRgb = [1.0, 0.5, 0.1]

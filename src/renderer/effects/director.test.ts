@@ -27,7 +27,7 @@ describe('power on (FX-01)', () => {
     const director = make()
     expect(director.signal(0, FULL).power).toBe(0)
     expect(director.isOff(0)).toBe(true)
-    expect(director.leds(0)).toEqual({ power: 0, activity: 0, fault: 0 })
+    expect(director.leds(0)).toEqual({ power: 0, activity: 0, fault: 0, call: 0 })
   })
 
   it('warms up over about 1.2 s with a small overshoot and settles to the steady signal', () => {
@@ -92,7 +92,7 @@ describe('power off (FX-05)', () => {
     expect(director.isOff(10.5)).toBe(false)
     expect(director.isOff(10.61)).toBe(true)
     expect(director.signal(10.61, FULL)).toMatchObject({ power: 0, collapse: 1 })
-    expect(director.leds(10.01)).toEqual({ power: 0, activity: 0, fault: 0 })
+    expect(director.leds(10.01)).toEqual({ power: 0, activity: 0, fault: 0, call: 0 })
   })
 
   it('never gets brighter when the power goes during warm-up', () => {
@@ -243,6 +243,14 @@ describe('phosphor change', () => {
     expect(director.stats().glitches).toBe(0)
   })
 
+  it('takes its place among the flashes like the rest (NFR-08)', () => {
+    const director = running()
+    director.bell(10)
+    director.phosphorChanged(10.1)
+    expect(director.signal(10.15, FULL).glitch).toBe(0)
+    expect(director.signal(10.15, FULL).flash).toBeGreaterThan(0)
+  })
+
   it('does not wobble with reduced motion', () => {
     const director = running(true)
     director.phosphorChanged(10)
@@ -269,5 +277,303 @@ describe('lamps and activity', () => {
     director.activity(12, 1)
     expect(director.isAnimating(12.05)).toBe(true)
     expect(director.isAnimating(13)).toBe(false)
+  })
+})
+
+const PLAIN = [
+  ['reduced motion', true, FULL],
+  ['effects off', false, OFF],
+] as const
+
+describe('degauss (TUBE-03, TUBE-04)', () => {
+  it('switches the field on at once and lets it die away in about 1.4 s', () => {
+    const director = running()
+    expect(director.degauss(10)).toBe(true)
+    expect(director.signal(10, FULL)).toMatchObject({ degauss: 1, degaussAge: 0 })
+    const middle = director.signal(10.5, FULL)
+    expect(middle.degauss).toBeGreaterThan(0.2)
+    expect(middle.degauss).toBeLessThan(0.8)
+    expect(middle.degaussAge).toBeCloseTo(0.5)
+    expect(director.isAnimating(11.3)).toBe(true)
+    expect(director.signal(11.41, FULL)).toEqual(STEADY_SIGNAL)
+    expect(director.isAnimating(11.41)).toBe(false)
+    expect(director.stats().degausses).toBe(1)
+  })
+
+  it('refuses while the coil is hot, for 3 s, and disturbs nothing by it', () => {
+    const director = running()
+    expect(director.degauss(10)).toBe(true)
+    const before = director.signal(10.5, FULL)
+    expect(director.degauss(10.5)).toBe(false)
+    expect(director.signal(10.5, FULL)).toEqual(before)
+    expect(director.degauss(12.99)).toBe(false)
+    expect(director.stats().degausses).toBe(1)
+    expect(director.degauss(13)).toBe(true)
+    expect(director.stats().degausses).toBe(2)
+  })
+
+  it('pulls every lamp down for a moment, and none of them goes out', () => {
+    const director = running()
+    director.calls(1)
+    director.channelShown(8, true)
+    director.degauss(10)
+    director.activity(10, 1)
+    for (const level of Object.values(director.leds(10.05))) {
+      expect(level).toBeGreaterThan(0.3)
+      expect(level).toBeLessThan(0.75)
+    }
+    expect(director.leds(10.6)).toEqual({ power: 1, activity: 0, fault: 1, call: 1 })
+  })
+
+  it('swirls in subtle, too', () => {
+    const director = running(false, SUBTLE)
+    director.degauss(10)
+    expect(director.signal(10.7, SUBTLE).degauss).toBeGreaterThan(0)
+  })
+
+  it.each(PLAIN)('is a dip of 150 ms without any movement with %s', (_name, reduced, settings) => {
+    const director = running(reduced, settings)
+    expect(director.degauss(10)).toBe(true)
+    const states = sample(director, 10, 10.15, settings)
+    // The tube needs the field to know that its ghost is gone.
+    expect(states[0]?.degauss).toBe(1)
+    const lowest = Math.min(...states.map((state) => state.flicker))
+    expect(lowest).toBeLessThan(0.8)
+    expect(lowest).toBeGreaterThan(0.5)
+    for (const state of states) expect(state).toMatchObject({ glitch: 0, roll: 0, noise: 0, flash: 0, power: 1 })
+    expect(director.signal(10.16, settings)).toEqual(STEADY_SIGNAL)
+    expect(director.isAnimating(10.16)).toBe(false)
+    expect(director.leds(10.075).power).toBeLessThan(0.75)
+    expect(director.leds(10.16).power).toBe(1)
+    expect(director.degauss(12)).toBe(false)
+  })
+
+  it('waits for its turn when the bell has just used up the flashes of this second (NFR-08)', () => {
+    const director = running()
+    for (const t of [10, 10.36, 10.72]) director.bell(t)
+    expect(director.stats().flashes).toBe(3)
+    expect(director.degauss(10.75)).toBe(true)
+    expect(director.stats().degausses).toBe(1)
+    expect(director.signal(10.8, FULL).degauss).toBe(0)
+    expect(director.isAnimating(10.95)).toBe(true)
+    expect(director.signal(11.4, FULL).degauss).toBeGreaterThan(0.8)
+  })
+
+  it('leaves no room for other flashes while it swirls, for that has light and shade of its own (NFR-08)', () => {
+    const director = running()
+    director.degauss(10)
+    for (const t of [10.4, 10.8]) {
+      director.bell(t)
+      director.commandFinished(t, 1)
+      director.channelShown(t, true)
+    }
+    expect(director.stats()).toEqual({ glitches: 0, flashes: 0, degausses: 1 })
+    expect(director.signal(10.81, FULL)).toMatchObject({ glitch: 0, roll: 0, flash: 0 })
+    expect(director.leds(10.81).fault).toBeGreaterThan(0)
+    director.bell(11.1)
+    expect(director.stats().flashes).toBe(1)
+  })
+
+  it('is a single flash where it is only a dip, and the bell may follow (FX-04)', () => {
+    const director = running(false, OFF)
+    director.degauss(10)
+    director.bell(10.4)
+    expect(director.stats().flashes).toBe(1)
+  })
+
+  it('does not begin to swirl when the effects come on after the dip (TUBE-04, NFR-08)', () => {
+    const director = running(false, OFF)
+    director.degauss(10)
+    director.signal(10.2, OFF)
+    expect(director.signal(10.3, FULL)).toEqual(STEADY_SIGNAL)
+    expect(director.leds(10.3).power).toBe(1)
+    expect(director.isAnimating(10.3)).toBe(false)
+  })
+
+  it('stops swirling at once when motion is no longer wanted (FX-08)', () => {
+    let reduced = false
+    const director = createEffectsDirector({ reducedMotion: () => reduced, random: () => 0.5 })
+    director.powerOn(0)
+    director.signal(5, FULL)
+    director.degauss(10)
+    expect(director.signal(10.3, FULL).degauss).toBeGreaterThan(0.5)
+    reduced = true
+    expect(director.signal(10.31, FULL)).toEqual(STEADY_SIGNAL)
+    expect(director.isAnimating(10.31)).toBe(false)
+  })
+
+  it('does nothing in a dark tube, and ends when the power goes', () => {
+    const dark = make()
+    expect(dark.degauss(1)).toBe(false)
+    expect(dark.stats().degausses).toBe(0)
+    const director = running()
+    director.degauss(10)
+    director.powerOff(10.1)
+    expect(director.signal(10.2, FULL).degauss).toBe(0)
+  })
+})
+
+describe('another channel (CHAN-04)', () => {
+  it('loses sync for 0.2 s: roll and noise that settle', () => {
+    const director = running()
+    director.channelShown(10, false)
+    const first = director.signal(10.01, FULL)
+    expect(first.roll).toBeGreaterThan(0.2)
+    expect(first.roll).toBeLessThan(0.6)
+    expect(first.noise).toBeGreaterThan(0.2)
+    expect(first.glitch).toBeGreaterThan(0.1)
+    expect(director.signal(10.1, FULL).roll).toBeLessThan(first.roll)
+    expect(director.isAnimating(10.15)).toBe(true)
+    expect(director.signal(10.21, FULL)).toEqual(STEADY_SIGNAL)
+    expect(director.isAnimating(10.21)).toBe(false)
+    expect(director.stats()).toEqual({ glitches: 0, flashes: 0, degausses: 0 })
+  })
+
+  it('only snows a little in subtle, where nothing rolls', () => {
+    const director = running(false, SUBTLE)
+    director.channelShown(10, false)
+    const states = sample(director, 10, 10.2, SUBTLE)
+    expect(states.every(({ roll, glitch }) => roll === 0 && glitch === 0)).toBe(true)
+    expect(states[0]?.noise).toBeGreaterThan(0)
+    expect(states[0]?.noise).toBeLessThan(0.25)
+  })
+
+  it.each(PLAIN)('just shows it with %s', (_name, reduced, settings) => {
+    const director = running(reduced, settings)
+    director.channelShown(10, true)
+    for (const state of sample(director, 10, 10.3, settings)) expect(state).toEqual(STEADY_SIGNAL)
+    expect(director.isAnimating(10.01)).toBe(false)
+    expect(director.leds(10).fault).toBe(1)
+  })
+
+  it('brings its own fault lamp with it (CHAN-03)', () => {
+    const director = running()
+    director.commandFinished(10, 1)
+    director.channelShown(11, false)
+    expect(director.leds(11).fault).toBe(0)
+    director.channelShown(11.1, true)
+    expect(director.leds(11.1).fault).toBe(1)
+  })
+
+  it('leaves a flash for the bell when somebody steps through all channels (NFR-08)', () => {
+    const director = running()
+    for (const t of [10, 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7, 10.8]) director.channelShown(t, false)
+    director.bell(10.85)
+    expect(director.stats().flashes).toBe(1)
+  })
+})
+
+describe('settings opened or closed (CHAN-04, but shorter)', () => {
+  it('loses sync for less time and less far than a channel', () => {
+    const director = running()
+    director.screenChanged(10)
+    const first = director.signal(10, FULL)
+    expect(first.roll).toBeGreaterThan(0)
+    expect(first.noise).toBeGreaterThan(0)
+    director.channelShown(20, false)
+    const channel = director.signal(20, FULL)
+    expect(first.roll).toBeLessThan(channel.roll)
+    expect(first.noise).toBeLessThan(channel.noise)
+    expect(director.signal(10.13, FULL)).toEqual(STEADY_SIGNAL)
+  })
+
+  it.each(PLAIN)('changes nothing with %s', (_name, reduced, settings) => {
+    const director = running(reduced, settings)
+    director.screenChanged(10)
+    expect(director.signal(10.01, settings)).toEqual(STEADY_SIGNAL)
+  })
+
+  it('leaves the fault lamp as it is', () => {
+    const director = running()
+    director.commandFinished(10, 1)
+    director.screenChanged(11)
+    expect(director.leds(11).fault).toBe(1)
+  })
+})
+
+describe('load of the machine (LOAD-02, LOAD-04)', () => {
+  const loaded = (director: ReturnType<typeof make>, settings: Settings): number[] => {
+    director.signal(10, settings)
+    director.setLoad(1)
+    return sample(director, 10, 16, settings).map((state) => state.load)
+  }
+
+  it('follows with a lag of about 2 s, in full and subtle', () => {
+    for (const settings of [FULL, SUBTLE]) {
+      const loads = loaded(running(false, settings), settings)
+      expect(loads[0]).toBe(0)
+      expect(loads[200]).toBeLessThan(0.8)
+      expect(loads[400]).toBeGreaterThan(0.85)
+      expect(loads.at(-1)).toBe(1)
+    }
+  })
+
+  it('is no reason to draw at full rate, but says when it moves next (NFR-03)', () => {
+    const director = running()
+    expect(director.nextChange(10)).toBe(Infinity)
+    loaded(director, FULL)
+    director.setLoad(0.2)
+    expect(director.nextChange(16)).toBeLessThanOrEqual(16.1)
+    expect(director.isAnimating(16)).toBe(false)
+    sample(director, 16, 24)
+    expect(director.nextChange(24)).toBe(Infinity)
+  })
+
+  it.each([
+    ...PLAIN,
+    ['the setting off', false, { ...FULL, loadReaction: false }],
+  ] as const)('has no effect at all with %s', (_name, reduced, settings) => {
+    const director = running(reduced, settings)
+    expect(new Set(loaded(director, settings))).toEqual(new Set([0]))
+    expect(director.nextChange(16)).toBe(Infinity)
+  })
+
+  it('does not let the picture jump back to its size when the power goes', () => {
+    const director = running()
+    loaded(director, FULL)
+    director.powerOff(16)
+    expect(director.signal(16.01, FULL).load).toBeCloseTo(1)
+  })
+
+  it('is gone at once when the reaction is turned off, and creeps back afterwards', () => {
+    const director = running()
+    loaded(director, FULL)
+    director.setLoad(null)
+    expect(director.signal(16, FULL).load).toBe(0)
+    director.setLoad(0.5)
+    director.signal(17, FULL)
+    expect(director.signal(17.1, FULL).load).toBeLessThan(0.2)
+    expect(director.signal(24, FULL).load).toBeCloseTo(0.5)
+  })
+})
+
+describe('load that has been ignored for a while (LOAD-04)', () => {
+  it.each([
+    ['the setting', { ...FULL, loadReaction: false }],
+    ['the effects', OFF],
+  ])('pulls again only little by little when %s come back on', (_name, without) => {
+    const director = running()
+    director.setLoad(1)
+    sample(director, 10, 16)
+    expect(director.signal(17, without).load).toBe(0)
+    expect(director.signal(18, FULL).load).toBe(0)
+    expect(director.signal(18.1, FULL).load).toBeLessThan(0.2)
+    expect(director.signal(24, FULL).load).toBe(1)
+  })
+})
+
+describe('call lamp (CALL-03)', () => {
+  it('shines while anything calls and the power is on', () => {
+    const director = running()
+    expect(director.leds(10).call).toBe(0)
+    director.calls(2)
+    expect(director.leds(10).call).toBe(1)
+    director.calls(1)
+    expect(director.leds(10).call).toBe(1)
+    director.calls(0)
+    expect(director.leds(10).call).toBe(0)
+    director.calls(1)
+    director.powerOff(11)
+    expect(director.leds(11).call).toBe(0)
   })
 })

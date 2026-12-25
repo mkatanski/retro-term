@@ -4,6 +4,7 @@ import type { PtyExit, PtyProcess } from './pty-process'
 export class FakePty implements PtyProcess {
   readonly pid: number
   readonly calls: string[] = []
+  unread = 0
   #onData: (data: string) => void = () => undefined
   #onExit: (exit: PtyExit) => void = () => undefined
 

@@ -14,6 +14,14 @@ describe('displayToContent', () => {
     }
   })
 
+  it('LOAD-02 makes the picture smaller when the voltage sags, more so sideways', () => {
+    const right = displayToContent({ x: 1, y: 0.5 }, 0, 0.008)
+    const bottom = displayToContent({ x: 0.5, y: 1 }, 0, 0.008)
+    expect(right.x).toBeCloseTo(1.004, 10)
+    expect(bottom.y).toBeCloseTo(1.002, 10)
+    expect(displayToContent({ x: 0.5, y: 0.5 }, CURVATURE_FULL, 0.008)).toEqual({ x: 0.5, y: 0.5 })
+  })
+
   it('pushes corners outside the picture, symmetrically', () => {
     const topLeft = displayToContent({ x: 0, y: 0 }, CURVATURE_FULL)
     const bottomRight = displayToContent({ x: 1, y: 1 }, CURVATURE_FULL)

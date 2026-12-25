@@ -8,6 +8,7 @@ import type { ShellLaunch } from '../shell/shell-launch'
 import { HIGH_WATER_CHARS } from './flow-control'
 import { isProcessAlive, spawnNodePty } from './node-pty-spawn'
 import { PtyManager } from './pty-manager'
+import { MOST_UNREAD } from './pty-session'
 
 const TIMEOUT_MS = 8000
 
@@ -162,6 +163,16 @@ describe('a real shell behind PtyManager', () => {
     shell.type('\u0003')
     await shell.until(() => shell.output.slice(-80).includes('> '))
     expect(performance.now() - start).toBeLessThan(300)
+  })
+
+  it('NFR-09 keeps few answers for a program that reads none, and passes on what is typed behind them', async () => {
+    const shell = await open('/bin/sh', ['-c', 'stty raw -echo; echo ready; sleep 0.5; tr -ucd cq'])
+    await shell.until(() => shell.output.includes('ready'))
+    for (let index = 0; index < 50_000; index += 1) shell.type('\x1b[?1;2c')
+    shell.type('q')
+    await shell.until(() => shell.output.endsWith('q'))
+    // The queue, what the terminal device itself holds, and the one on its way.
+    expect(shell.output.split('c').length).toBeLessThan(MOST_UNREAD + 500)
   })
 
   it('APP-06 ends a shell whose output is held back', async () => {

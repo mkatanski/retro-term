@@ -19,7 +19,7 @@ describe('computeLabels', () => {
   it('CHASSIS-04 names the monitor RETRO-TERM and nothing else', () => {
     const labels = computeLabels(computeLayout({ width: 1283, height: 861 }))
     expect(labels).toHaveLength(LABEL_COUNT)
-    expect(labels.map((label) => label.text)).toEqual(['RETRO-TERM', 'BRT', 'GLOW', 'INT', 'COLOR', 'ICE', 'GREEN', 'AMBER'])
+    expect(labels.map((label) => label.text)).toEqual(['RETRO-TERM', 'BRT', 'GLOW', 'INT', 'COLOR', 'ICE', 'GREEN', 'AMBER', 'P7', 'CH'])
     expect(labels.filter((label) => label.style === 'plate').map((label) => label.text)).toEqual(['RETRO-TERM'])
   })
 
@@ -32,7 +32,7 @@ describe('computeLabels', () => {
       width: circle.radius * 2,
       height: circle.radius * 2,
     })
-    const obstacles = [layout.recess, layout.vents, layout.speaker, ...layout.buttons, ...layout.knobs.map(circleBox), ...layout.leds.map(circleBox)]
+    const obstacles = [layout.recess, layout.vents, layout.speaker, ...layout.buttons, ...layout.knobs.map(circleBox), ...layout.leds.map(circleBox), circleBox(layout.channelKnob), ...layout.channelLamps.map(circleBox)]
     if (plate === undefined) throw new Error('no plate label')
     expect(plate.rect.x).toBeGreaterThan(layout.plate.x)
     expect(plate.rect.y).toBeGreaterThan(layout.plate.y)
@@ -60,9 +60,24 @@ describe('computeLabels', () => {
     })
   })
 
+  it('CHAN-08 puts CH under the channel switch', () => {
+    for (const size of SIZES) {
+      const { channelKnob, ...layout } = computeLayout(size)
+      const legend = computeLabels({ ...layout, channelKnob }).find((label) => label.text === 'CH')
+      expect(legend && centreX(legend.rect)).toBeCloseTo(channelKnob.cx, 6)
+      expect(legend?.rect.y).toBeGreaterThan(channelKnob.cy + channelKnob.radius)
+    }
+  })
+
+  it('CHAN-08 CTRL-01 CTRL-02 never makes a legend too small to read, however small the window', () => {
+    for (const size of SIZES) {
+      for (const { rect } of computeLabels(computeLayout(size)).slice(1)) expect(rect.height).toBeGreaterThanOrEqual(5.5)
+    }
+  })
+
   it('CHASSIS-01 keeps neighbouring key legends apart', () => {
     for (const size of SIZES) {
-      const legends = computeLabels(computeLayout(size)).slice(4)
+      const legends = computeLabels(computeLayout(size)).slice(4, 9)
       legends.slice(1).forEach((legend, index) => {
         const previous = legends[index]
         expect(previous && previous.rect.x + previous.rect.width).toBeLessThan(legend.rect.x)

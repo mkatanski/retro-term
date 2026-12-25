@@ -57,16 +57,16 @@ describe('createLifecycle', () => {
     const { lifecycle, states, advance } = setup()
     lifecycle.powerOn(1.8)
     advance(0.3)
-    lifecycle.keyPressed()
+    lifecycle.skipBoot()
     expect(lifecycle.state).toBe('running')
-    lifecycle.keyPressed()
+    lifecycle.skipBoot()
     advance(3)
     expect(states).toEqual(['running'])
   })
 
   it('FX-01 a key pressed before the tube has power skips the sequence too', () => {
     const { lifecycle } = setup()
-    lifecycle.keyPressed()
+    lifecycle.skipBoot()
     lifecycle.powerOn(1.8)
     expect(lifecycle.state).toBe('running')
   })
@@ -74,7 +74,7 @@ describe('createLifecycle', () => {
   it('FX-05 leaves the last output on screen for a moment, collapses the picture, then closes, all within a second', () => {
     const { lifecycle, log, states, advance } = setup()
     lifecycle.powerOn(0)
-    lifecycle.shellEnded('close')
+    lifecycle.powerOff()
     expect(lifecycle.state).toBe('running')
     advance(2)
     expect(states).toEqual(['running', 'powering-off'])
@@ -83,23 +83,9 @@ describe('createLifecycle', () => {
     expect(log[2]).toMatch(/^close at 0\.[78]$/)
   })
 
-  it('SHELL-06 waits for a key when the shell has failed, then powers off', () => {
-    const { lifecycle, log, advance } = setup()
-    lifecycle.powerOn(1.8)
-    lifecycle.shellEnded('wait')
-    expect(lifecycle.state).toBe('running')
-    expect(lifecycle.hasFailed).toBe(true)
-    advance(60)
-    expect(log).toEqual(['on'])
-    lifecycle.keyPressed()
-    advance(2)
-    expect(lifecycle.state).toBe('powering-off')
-    expect(log.at(-1)).toMatch(/^close/)
-  })
-
-  it('SHELL-06 a shell that fails before the tube has power gets no boot sequence either', () => {
+  it('SHELL-06 a shell that fails before the tube has power gets no boot sequence', () => {
     const { lifecycle } = setup()
-    lifecycle.shellEnded('wait')
+    lifecycle.skipBoot()
     lifecycle.powerOn(1.8)
     expect(lifecycle.state).toBe('running')
   })
@@ -107,9 +93,9 @@ describe('createLifecycle', () => {
   it('keys change nothing while the tube goes out', () => {
     const { lifecycle, log, advance } = setup()
     lifecycle.powerOn(0)
-    lifecycle.shellEnded('close')
+    lifecycle.powerOff()
     advance(0.3)
-    lifecycle.keyPressed()
+    lifecycle.skipBoot()
     advance(3)
     expect(log.filter((entry) => entry.startsWith('close'))).toHaveLength(1)
   })

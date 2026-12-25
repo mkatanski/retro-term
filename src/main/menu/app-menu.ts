@@ -1,4 +1,5 @@
-import type { MenuCommand, WindowCommand } from '@shared/ipc'
+import { COMMAND_IDS, commandInfo, isMenuCommand, resolveShortcuts, type CommandId, type MenuCommand } from '@shared/commands'
+import type { WindowCommand } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
 import type { MenuItemConstructorOptions } from 'electron'
 
@@ -9,6 +10,7 @@ export interface MenuOptions {
   readonly settings: Settings
   readonly onCommand: (command: MenuCommand) => void
   readonly onWindowCommand: (command: WindowCommand) => void
+  readonly onDropDown: () => void
 }
 
 /** Menu items with a tick, and whether they have it. */
@@ -18,6 +20,7 @@ export function checkedCommands(settings: Settings): ReadonlyMap<MenuCommand, bo
     ['phosphor-ice', settings.phosphor === 'ice'],
     ['phosphor-green', settings.phosphor === 'green'],
     ['phosphor-amber', settings.phosphor === 'amber'],
+    ['phosphor-p7', settings.phosphor === 'p7'],
     ['toggle-sound', settings.sound],
     ['toggle-boot-sequence', settings.bootSequence],
   ])
@@ -37,93 +40,96 @@ export function updateTicks(getItem: (id: string) => TickableItem | null, settin
   }
 }
 
+const SEPARATOR: MenuItemConstructorOptions = { type: 'separator' }
+
 /**
  * The application menu. Item ids are the commands they send. Copy, paste and select all are commands
  * too: Electron's roles would act on the page, which holds no text the user can see.
  */
 export function createMenuTemplate(options: MenuOptions): MenuItemConstructorOptions[] {
-  const { appName, developer, settings, onCommand, onWindowCommand } = options
+  const { appName, developer, settings, onCommand, onWindowCommand, onDropDown } = options
   const checked = checkedCommands(settings)
+  const shortcuts = resolveShortcuts(settings.shortcuts)
 
-  const command = (id: MenuCommand, label: string, accelerator?: string): MenuItemConstructorOptions => ({
-    id,
-    label,
-    ...(accelerator === undefined ? {} : { accelerator }),
-    click: () => {
-      onCommand(id)
-    },
-  })
-  const toggle = (id: MenuCommand, label: string, accelerator?: string): MenuItemConstructorOptions => ({
-    ...command(id, label, accelerator),
-    type: 'checkbox',
-    checked: checked.get(id) ?? false,
-  })
-  const choice = (id: MenuCommand, label: string, accelerator: string): MenuItemConstructorOptions => ({
-    ...toggle(id, label, accelerator),
-    type: 'radio',
-  })
-  const windowCommand = (id: WindowCommand, label: string, accelerator: string): MenuItemConstructorOptions => ({
-    id,
-    label,
-    accelerator,
-    click: () => {
-      onWindowCommand(id)
-    },
-  })
-  const separator: MenuItemConstructorOptions = { type: 'separator' }
+  const run = (id: CommandId): void => {
+    if (isMenuCommand(id)) onCommand(id)
+    else if (id === 'drop-down') onDropDown()
+    else onWindowCommand(id)
+  }
+  const item = (id: CommandId, label: string = commandInfo(id).label): MenuItemConstructorOptions => {
+    const accelerator = shortcuts[id]
+    const tick = isMenuCommand(id) ? checked.get(id) : undefined
+    return {
+      id,
+      label,
+      ...(accelerator === null ? {} : { accelerator }),
+      ...(tick === undefined ? {} : { type: id.startsWith('phosphor-') ? 'radio' : 'checkbox', checked: tick }),
+      click: () => {
+        run(id)
+      },
+    }
+  }
+  const channels = COMMAND_IDS.filter((id) => /^channel-\d$/.test(id))
 
   return [
     {
       label: appName,
       submenu: [
         { role: 'about' },
-        separator,
+        SEPARATOR,
+        item('settings', 'Settings…'),
+        SEPARATOR,
         { role: 'services' },
-        separator,
+        SEPARATOR,
         { role: 'hide' },
         { role: 'hideOthers' },
         { role: 'unhide' },
-        separator,
+        SEPARATOR,
         { id: 'quit', role: 'quit', accelerator: 'Cmd+Q' },
       ],
     },
-    {
-      label: 'Edit',
-      submenu: [
-        command('copy', 'Copy', 'Cmd+C'),
-        command('paste', 'Paste', 'Cmd+V'),
-        command('select-all', 'Select All', 'Cmd+A'),
-        separator,
-        command('clear', 'Clear', 'Cmd+K'),
-      ],
-    },
+    { label: 'Edit', submenu: [item('copy'), item('paste'), item('select-all'), SEPARATOR, item('clear')] },
     {
       label: 'View',
       submenu: [
-        command('zoom-in', 'Zoom In', 'Cmd+='),
-        command('zoom-out', 'Zoom Out', 'Cmd+-'),
-        command('zoom-reset', 'Actual Size', 'Cmd+0'),
-        ...(developer ? [separator, { role: 'reload' } as const, { role: 'toggleDevTools' } as const] : []),
+        item('zoom-in'),
+        item('zoom-out'),
+        item('zoom-reset'),
+        ...(developer ? [SEPARATOR, { role: 'reload' } as const, { role: 'toggleDevTools' } as const] : []),
+      ],
+    },
+    {
+      label: 'Channel',
+      submenu: [
+        item('channel-new'),
+        item('channel-close'),
+        SEPARATOR,
+        item('channel-next'),
+        item('channel-previous'),
+        item('channel-calling'),
+        SEPARATOR,
+        ...channels.map((id) => item(id)),
       ],
     },
     {
       label: 'Monitor',
       submenu: [
-        choice('phosphor-color', 'Color', 'Cmd+1'),
-        choice('phosphor-ice', 'Ice', 'Cmd+2'),
-        choice('phosphor-green', 'Green', 'Cmd+3'),
-        choice('phosphor-amber', 'Amber', 'Cmd+4'),
-        separator,
-        command('cycle-effects', 'Next Effect Level', 'Cmd+Shift+E'),
-        toggle('toggle-sound', 'Sound', 'Cmd+Shift+S'),
-        toggle('toggle-boot-sequence', 'Boot Sequence'),
-        separator,
-        command('focus-controls', 'Focus Controls', 'Cmd+Shift+K'),
+        item('phosphor-color'),
+        item('phosphor-ice'),
+        item('phosphor-green'),
+        item('phosphor-amber'),
+        item('phosphor-p7'),
+        SEPARATOR,
+        item('cycle-effects'),
+        item('degauss'),
+        item('radar'),
+        SEPARATOR,
+        item('toggle-sound'),
+        item('toggle-boot-sequence'),
+        SEPARATOR,
+        item('focus-controls'),
       ],
     },
-    {
-      label: 'Window',
-      submenu: [windowCommand('minimize', 'Minimize', 'Cmd+M'), windowCommand('close', 'Close', 'Cmd+W')],
-    },
+    { label: 'Window', submenu: [item('minimize'), item('drop-down'), SEPARATOR, item('close')] },
   ]
 }

@@ -58,7 +58,7 @@ export function createKnob(document: Document, { label, resetTo, onValue, onRele
     'wheel',
     (event) => {
       event.preventDefault()
-      wheelRemainder += wheelChange(event)
+      wheelRemainder += wheelChange(event, event.shiftKey)
       const whole = Math.trunc(wheelRemainder)
       wheelRemainder -= whole
       turnTo(clampKnob(value + whole))

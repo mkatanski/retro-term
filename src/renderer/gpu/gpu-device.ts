@@ -2,6 +2,8 @@
 export const LIGHT_FORMAT: GPUTextureFormat = 'rgba16float'
 
 export interface Gpu {
+  /** What the machine draws with, such as "apple metal-3". */
+  readonly name: string
   readonly device: GPUDevice
   readonly context: GPUCanvasContext
   /** Format of the canvas texture. rgba16float so highlights can exceed SDR white on HDR displays. */
@@ -11,6 +13,10 @@ export interface Gpu {
 export class GpuUnavailableError extends Error {
   override readonly name = 'GpuUnavailableError'
 }
+
+/** Browsers tell little about the hardware, and may leave any of it out. */
+export const adapterName = ({ description, vendor, architecture }: Pick<GPUAdapterInfo, 'description' | 'vendor' | 'architecture'>): string =>
+  description === '' ? `${vendor} ${architecture}`.trim() : description
 
 export async function initGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
   if (!('gpu' in navigator)) throw new GpuUnavailableError('WebGPU is not available')
@@ -28,5 +34,5 @@ export async function initGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
   const format: GPUTextureFormat = 'rgba16float'
   // colorSpace srgb: the last shader must write sRGB-encoded, premultiplied values.
   context.configure({ device, format, alphaMode: 'premultiplied', colorSpace: 'srgb', toneMapping: { mode: 'extended' } })
-  return { device, context, format }
+  return { name: adapterName(adapter.info), device, context, format }
 }

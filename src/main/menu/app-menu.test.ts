@@ -1,17 +1,18 @@
-import { MENU_COMMANDS, type MenuCommand, type WindowCommand } from '@shared/ipc'
+import { COMMAND_IDS, COMMANDS, type CommandId, type ShortcutOverrides } from '@shared/commands'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import type { MenuItemConstructorOptions } from 'electron'
 import { describe, expect, it } from 'vitest'
 import { checkedCommands, createMenuTemplate, updateTicks } from './app-menu'
 
-function setup(developer = false) {
-  const commands: (MenuCommand | WindowCommand)[] = []
+function setup(developer = false, shortcuts: ShortcutOverrides = {}) {
+  const commands: (CommandId | 'toggle-fullscreen')[] = []
   const template = createMenuTemplate({
     appName: 'Retro-Term',
     developer,
-    settings: DEFAULT_SETTINGS,
+    settings: { ...DEFAULT_SETTINGS, shortcuts },
     onCommand: (command) => commands.push(command),
     onWindowCommand: (command) => commands.push(command),
+    onDropDown: () => commands.push('drop-down'),
   })
   const items = template.flatMap((menu) => (Array.isArray(menu.submenu) ? menu.submenu : []))
   const click = (item: MenuItemConstructorOptions | undefined): void => {
@@ -25,35 +26,24 @@ function setup(developer = false) {
 describe('APP-04 application menu', () => {
   it('holds every command exactly once and sends it when clicked', () => {
     const { items, commands, click } = setup()
-    for (const command of MENU_COMMANDS) {
+    for (const command of COMMAND_IDS) {
       const matching = items.filter((item) => item.id === command)
       expect(matching, command).toHaveLength(1)
       click(matching[0])
     }
-    expect(commands).toEqual([...MENU_COMMANDS])
+    expect(commands).toEqual([...COMMAND_IDS])
   })
 
-  it.each([
-    ['copy', 'Cmd+C'],
-    ['paste', 'Cmd+V'],
-    ['select-all', 'Cmd+A'],
-    ['clear', 'Cmd+K'],
-    ['zoom-in', 'Cmd+='],
-    ['zoom-out', 'Cmd+-'],
-    ['zoom-reset', 'Cmd+0'],
-    ['phosphor-color', 'Cmd+1'],
-    ['phosphor-ice', 'Cmd+2'],
-    ['phosphor-green', 'Cmd+3'],
-    ['phosphor-amber', 'Cmd+4'],
-    ['cycle-effects', 'Cmd+Shift+E'],
-    ['toggle-sound', 'Cmd+Shift+S'],
-    ['focus-controls', 'Cmd+Shift+K'],
-    ['minimize', 'Cmd+M'],
-    ['close', 'Cmd+W'],
-    ['quit', 'Cmd+Q'],
-    ['toggle-boot-sequence', undefined],
-  ])('gives %s the shortcut %s', (id, accelerator) => {
-    expect(setup().items.find((item) => item.id === id)?.accelerator).toBe(accelerator)
+  it('KEYS-01 gives every command its default shortcut', () => {
+    const { items } = setup()
+    for (const id of COMMAND_IDS) expect(items.find((item) => item.id === id)?.accelerator, id).toBe(COMMANDS[id].shortcut ?? undefined)
+    expect(items.find((item) => item.id === 'quit')?.accelerator).toBe('Cmd+Q')
+  })
+
+  it('KEYS-05 shows the shortcuts the user has chosen', () => {
+    const { items } = setup(false, { degauss: 'Cmd+K', settings: null })
+    const shortcutOf = (id: CommandId) => items.find((item) => item.id === id)?.accelerator
+    expect([shortcutOf('degauss'), shortcutOf('clear'), shortcutOf('settings')]).toEqual(['Cmd+K', undefined, undefined])
   })
 
   it('uses no shortcut twice', () => {
@@ -88,6 +78,7 @@ describe('checkedCommands', () => {
       'phosphor-ice': true,
       'phosphor-green': false,
       'phosphor-amber': false,
+      'phosphor-p7': false,
       'toggle-sound': true,
       'toggle-boot-sequence': false,
     })

@@ -13,7 +13,7 @@ fi
 
 # The hooks are defined before any file of the user is read, so no alias of theirs can change them.
 if [[ -o interactive ]]; then
-  typeset -g _retro_term_running= _retro_term_zle=
+  typeset -g _retro_term_running= _retro_term_first_prompt=1
 
   _retro_term_mark() {
     { builtin print -rn -- $'\e]133;'$1$'\a' >$TTY } 2>/dev/null
@@ -36,10 +36,16 @@ if [[ -o interactive ]]; then
     fi
     _retro_term_mark A
     (( $preexec_functions[(I)_retro_term_preexec] )) || preexec_functions+=(_retro_term_preexec)
-    # Only now: by the first prompt the user's own zle-line-init exists and is kept.
-    if [[ -z $_retro_term_zle ]]; then
-      _retro_term_zle=1
+    if [[ -n $_retro_term_first_prompt ]]; then
+      _retro_term_first_prompt=
+      # Only now: the user's own zle-line-init exists and is kept.
       builtin autoload -Uz +X add-zle-hook-widget 2>/dev/null && add-zle-hook-widget line-init _retro_term_line_init
+      # And their own imgcat, whatever it is, wins.
+      if builtin whence imgcat >/dev/null; then
+        builtin unfunction _retro_term_imgcat _retro_term_imgcat_usage
+      else
+        function imgcat { _retro_term_imgcat "$@" }
+      fi
     fi
   }
 

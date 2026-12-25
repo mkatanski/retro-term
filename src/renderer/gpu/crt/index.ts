@@ -1,3 +1,5 @@
+export { afterglow, decayOf, type Tube } from './afterglow'
+export { createBurnInPass, type CrtBurnInPass } from './burn-in-pass'
 export { createBloomPass } from './bloom-pass'
 export { createCompositePass, type CrtCompositePass } from './composite-pass'
 export { type CompositeEnvironment } from './composite-params'

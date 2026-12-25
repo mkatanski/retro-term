@@ -12,12 +12,14 @@ export interface LifecycleOptions extends Pick<LoopClock, 'now' | 'later'> {
 
 export interface Lifecycle {
   readonly state: AppState
-  /** The shell failed; the reason stays on screen until a key is pressed. */
-  readonly hasFailed: boolean
+  /** The last shell has ended, and nothing stops the monitor from going dark any more. */
+  readonly isEnding: boolean
   /** The picture can be shown from now on, or never will. `bootSeconds` is 0 without a boot sequence. */
   powerOn(bootSeconds: number): void
-  keyPressed(): void
-  shellEnded(then: 'close' | 'wait'): void
+  /** Somebody wants to see something else than the boot sequence. */
+  readonly skipBoot: () => void
+  /** The last shell has ended. */
+  powerOff(): void
 }
 
 /** So that output written just before the end can be seen before the picture collapses. */
@@ -32,7 +34,6 @@ export function createLifecycle({ now, later, tube, onState, close }: LifecycleO
   let state: AppState = 'booting'
   let hasPower = false
   let skipsBoot = false
-  let hasFailed = false
   let ending = false
   let cancelBoot: () => void = () => undefined
 
@@ -52,22 +53,12 @@ export function createLifecycle({ now, later, tube, onState, close }: LifecycleO
     else later(closeWhenDark, OFF_CHECK_INTERVAL)
   }
 
-  const powerOff = (): void => {
-    if (ending) return
-    ending = true
-    later(() => {
-      enter('powering-off')
-      tube.powerOff(now())
-      closeWhenDark()
-    }, LAST_LOOK)
-  }
-
   return {
     get state() {
       return state
     },
-    get hasFailed() {
-      return hasFailed
+    get isEnding() {
+      return ending
     },
     powerOn(bootSeconds) {
       if (hasPower) return
@@ -76,14 +67,16 @@ export function createLifecycle({ now, later, tube, onState, close }: LifecycleO
       if (skipsBoot || bootSeconds === 0) endBoot()
       else cancelBoot = later(endBoot, bootSeconds)
     },
-    keyPressed() {
-      if (hasFailed) powerOff()
-      else endBoot()
-    },
-    shellEnded(then) {
+    skipBoot: endBoot,
+    powerOff() {
+      if (ending) return
       endBoot()
-      if (then === 'close') powerOff()
-      else hasFailed = true
+      ending = true
+      later(() => {
+        enter('powering-off')
+        tube.powerOff(now())
+        closeWhenDark()
+      }, LAST_LOOK)
     },
   }
 }

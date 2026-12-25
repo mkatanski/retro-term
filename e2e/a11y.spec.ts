@@ -14,8 +14,8 @@ test('A11Y-02 the controls are widgets with names and states', async ({ term }) 
     await expect(term.knob(name)).toHaveAttribute('aria-valuenow', value)
   }
   const radios = term.page.getByRole('radiogroup', { name: 'Phosphor' }).getByRole('radio')
-  await expect(radios).toHaveCount(4)
-  for (const [id, checked] of [['color', 'false'], ['ice', 'false'], ['green', 'false'], ['amber', 'true']] as const) {
+  await expect(radios).toHaveCount(5)
+  for (const [id, checked] of [['color', 'false'], ['ice', 'false'], ['green', 'false'], ['amber', 'true'], ['p7', 'false']] as const) {
     await expect(term.phosphor(id)).toHaveAttribute('aria-checked', checked)
   }
   await expect(term.sound).toHaveAttribute('aria-checked', 'false')
@@ -56,7 +56,7 @@ test('A11Y-03 the focus is plain to see at every stop', async ({ launch }) => {
   await expect(term.osd).toHaveText('')
   const { window } = (await term.stats()).layout
   const unfocused = await term.settledShot()
-  const stops = [term.knob('Brightness'), term.knob('Glow'), term.knob('Interference'), term.phosphor('amber'), term.sound]
+  const stops = [term.knob('Brightness'), term.knob('Glow'), term.knob('Interference'), term.phosphor('amber'), term.channelSwitch, term.sound, term.settingsButton]
   await term.shortcut('Cmd+Shift+K')
   for (const stop of stops) {
     await expect(stop).toBeFocused()

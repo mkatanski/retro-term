@@ -1,0 +1,320 @@
+import { EventEmitter } from 'node:events'
+import { IPC } from '@shared/ipc'
+import { DEFAULT_SETTINGS } from '@shared/settings'
+import type { BrowserWindow } from 'electron'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { connectWindow, type WindowServices } from './connect-window'
+import { readRunMode } from './run-mode'
+import { SettingsStore } from './settings/settings-store'
+import { FakeRegistrar } from './shortcuts/fake-registrar'
+
+/** Stands in for macOS and Electron, so that the wiring of a real run can be tried without touching either. */
+const mac = vi.hoisted((): Mac => ({ log: [], active: true, busy: 0, listed: 0, app: null, screen: null, shortcuts: null }))
+interface Mac {
+  /** What the user would notice. */
+  readonly log: string[]
+  active: boolean
+  /** Milliseconds in which one of the two cores has worked. */
+  busy: number
+  /** Runs of ps. */
+  listed: number
+  readonly app: unknown
+  readonly screen: unknown
+  readonly shortcuts: unknown
+}
+
+vi.mock('electron', () => ({
+  get app() { return mac.app },
+  get screen() { return mac.screen },
+  get globalShortcut() { return mac.shortcuts },
+  systemPreferences: { getAnimationSettings: () => ({ prefersReducedMotion: false }) },
+  nativeImage: { createFromPath: () => ({ isEmpty: () => true }) },
+}))
+vi.mock('node:os', () => ({
+  cpus: () => [{ times: { user: mac.busy, nice: 0, sys: 0, irq: 0, idle: performance.now() * 2 - mac.busy } }],
+}))
+vi.mock('./system/list-processes', () => ({ listProcesses: () => Promise.resolve([{ pid: ++mac.listed }]) }))
+
+const HOME = { x: 200, y: 150, width: 1000, height: 700 }
+
+class FakeWindow extends EventEmitter {
+  readonly webContents = Object.assign(new EventEmitter(), {
+    isDestroyed: () => this.destroyed,
+    setIgnoreMenuShortcuts: (on: boolean) => { mac.log.push(`ignore menu ${on}`) },
+  })
+  destroyed = false
+  visible = false
+  focused = true
+  rect = { ...HOME }
+  isDestroyed(): boolean { return this.destroyed }
+  isVisible(): boolean { return this.visible }
+  isFocused(): boolean { return this.focused }
+  isMinimized(): boolean { return false }
+  isFullScreen(): boolean { return false }
+  getBounds() { return this.rect }
+  setBounds(rect: typeof HOME): void {
+    this.rect = rect
+    this.emit('move')
+  }
+  setPosition(x: number, y: number): void { this.setBounds({ ...this.rect, x, y }) }
+  setOpacity(): void { mac.log.push('opacity') }
+  setAlwaysOnTop(): void { /* Tested with the drop-down. */ }
+  setVisibleOnAllWorkspaces(): void { /* As above. */ }
+  setFullScreenable(): void { /* As above. */ }
+  setFullScreen(on: boolean): void { mac.log.push(`full screen ${on}`) }
+  minimize(): void { mac.log.push('minimize') }
+  show(): void {
+    if (this.visible) return
+    this.visible = true
+    this.emit('show')
+  }
+  hide(): void {
+    if (!this.visible) return
+    this.visible = false
+    this.emit('hide')
+  }
+  close(): void {
+    this.destroyed = true
+    this.emit('closed')
+  }
+}
+
+describe('connectWindow in a real run', () => {
+  let app: EventEmitter
+  let screen: EventEmitter
+  let shortcuts: FakeRegistrar
+  let window: FakeWindow
+  let settings: SettingsStore
+  let sent: [string, unknown][]
+  let services: WindowServices
+
+  const sentOn = (channel: string): unknown[] => sent.filter(([name]) => name === channel).map(([, payload]) => payload)
+  const setActive = (active: boolean): void => {
+    if (mac.active === active) return
+    mac.active = active
+    app.emit(active ? 'did-become-active' : 'did-resign-active')
+  }
+  const wait = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms)
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    Object.assign(mac, { log: [], active: true, busy: 0, listed: 0 })
+    app = Object.assign(new EventEmitter(), {
+      isPackaged: true,
+      isActive: () => mac.active,
+      focus: () => { setActive(true) },
+      hide: () => { setActive(false) },
+      setActivationPolicy: () => undefined,
+      dock: {
+        bounce: () => mac.log.push('bounce'),
+        cancelBounce: () => undefined,
+        setBadge: (text: string) => { mac.log.push(`badge ${text}`.trim()) },
+        hide: () => { mac.log.push('Dock icon away') },
+        show: () => {
+          mac.log.push('Dock icon back')
+          return Promise.resolve()
+        },
+      },
+    })
+    const display = { id: 1, bounds: { x: 0, y: 0, width: 1728, height: 1117 }, workArea: { x: 0, y: 38, width: 1728, height: 1010 } }
+    screen = Object.assign(new EventEmitter(), {
+      getPrimaryDisplay: () => display, getAllDisplays: () => [display], getDisplayMatching: () => display,
+      getDisplayNearestPoint: () => display, getCursorScreenPoint: () => ({ x: 0, y: 0 }),
+    })
+    shortcuts = new FakeRegistrar()
+    Object.assign(mac, { app, screen, shortcuts })
+    window = new FakeWindow()
+    settings = new SettingsStore({ read: () => DEFAULT_SETTINGS, save: () => undefined })
+    sent = []
+    services = connectWindow({
+      window: window as unknown as BrowserWindow,
+      mode: readRunMode({}),
+      settings,
+      send: (channel, payload) => sent.push([channel, payload]),
+    })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('shows the window when the page is ready', () => {
+    window.emit('ready-to-show')
+    expect(window.visible).toBe(true)
+    expect(window.rect).toEqual(HOME)
+  })
+
+  it('leaves the monitor where it is when the shortcut was faster than the page', async () => {
+    shortcuts.press('Ctrl+Alt+T')
+    window.emit('ready-to-show')
+    await wait(500)
+    expect(services.isAway()).toBe(true)
+  })
+
+  it('does nothing any more that a lost page has asked for', async () => {
+    window.show()
+    setActive(false)
+    services.watchProcesses(true)
+    services.onCallsWaiting(1)
+    await wait(0)
+    services.onPageLost()
+    expect(mac.log.at(-1)).toBe('badge')
+    const { listed } = mac
+    await wait(10_000)
+    expect(mac.listed).toBe(listed)
+  })
+
+  it('LOAD-01 RADAR-04 measures and lists only while the window can be seen', async () => {
+    services.watchProcesses(true)
+    await wait(5000)
+    expect([sentOn(IPC.systemLoad), mac.listed]).toEqual([[], 0])
+    window.show()
+    mac.busy += 2000
+    await wait(2000)
+    expect(sentOn(IPC.systemLoad)).toEqual([0.5])
+    expect(sentOn(IPC.processes)).not.toEqual([])
+    window.hide()
+    await wait(0)
+    const before = [sent.length, mac.listed]
+    mac.busy += 4000
+    await wait(10_000)
+    expect([sent.length, mac.listed]).toEqual(before)
+  })
+
+  it('tells a page that has been loaded anew where the window is and how busy the machine', async () => {
+    window.show()
+    mac.busy += 2000
+    await wait(2000)
+    sent.length = 0
+    window.webContents.emit('dom-ready')
+    expect(sent).toEqual([[IPC.windowPlace, { x: expect.any(Number) as number, y: expect.any(Number) as number }], [IPC.systemLoad, 0.5]])
+  })
+
+  it('GLASS-02 reports a window that is dragged', () => {
+    window.setPosition(0, 0)
+    expect(sentOn(IPC.windowPlace)).toEqual([{ x: -1, y: -1 }])
+  })
+
+  it('CALL-05 calls from the Dock only while another app is in front, and only if that is wanted', () => {
+    services.onCallsWaiting(1)
+    expect(mac.log).toEqual([])
+    setActive(false)
+    services.onCallsWaiting(2)
+    expect(mac.log).toEqual(['badge 1', 'badge 2', 'bounce'])
+    settings.set({ callDock: false })
+    expect(mac.log.slice(3)).toEqual(['badge'])
+  })
+
+  describe('KEYS-09 recording a shortcut', () => {
+    it.each([
+      ['the page says so', () => { services.captureShortcut(false) }],
+      ['the window loses the focus', () => { window.emit('blur') }],
+      ['the page is gone', () => { services.onPageLost() }],
+    ])('makes menu and global shortcut deaf until %s', (_when, end) => {
+      services.captureShortcut(true)
+      expect(mac.log).toEqual(['ignore menu true'])
+      expect(shortcuts.registered).toEqual([])
+      end()
+      expect(mac.log).toEqual(['ignore menu true', 'ignore menu false'])
+      expect(shortcuts.registered).toEqual(['Ctrl+Alt+T'])
+    })
+
+    it('does not start in a window without the focus', () => {
+      window.focused = false
+      services.captureShortcut(true)
+      expect(mac.log).toEqual([])
+      expect(shortcuts.registered).toEqual(['Ctrl+Alt+T'])
+    })
+  })
+
+  it('DROP-05 KEYS-08 a new shortcut works at once, and one that is taken is reported and tried again', () => {
+    expect(services.dropDownState()).toBe('ready')
+    shortcuts.taken.add('Cmd+Alt+G')
+    settings.set({ shortcuts: { 'drop-down': 'Cmd+Alt+G' } })
+    expect(shortcuts.registered).toEqual([])
+    expect(sentOn(IPC.dropDownChanged)).toEqual(['ready', 'taken'])
+    shortcuts.taken.clear()
+    setActive(false)
+    setActive(true)
+    expect(shortcuts.registered).toEqual(['Cmd+Alt+G'])
+    expect(services.dropDownState()).toBe('ready')
+  })
+
+  describe('DROP the monitor from anywhere', () => {
+    const lower = async (): Promise<void> => {
+      window.show()
+      setActive(false)
+      shortcuts.press('Ctrl+Alt+T')
+      await wait(500)
+    }
+
+    it('DROP-01 DROP-02 comes over another app, and its place there is not remembered', async () => {
+      const remembered: unknown[] = []
+      window.on('move', () => { if (!services.isAway()) remembered.push(window.rect) })
+      await lower()
+      expect(window.rect).toEqual({ ...HOME, x: 364, y: 38 })
+      expect(mac.active).toBe(true)
+      expect(services.isAway()).toBe(true)
+      shortcuts.press('Ctrl+Alt+T')
+      await wait(500)
+      expect(window.visible).toBe(false)
+      expect(mac.active).toBe(false)
+      expect(remembered).toEqual([HOME])
+      await wait(2000)
+      expect(mac.log).toEqual(['Dock icon away', 'Dock icon back'])
+    })
+
+    it('DROP-04 leaves with the focus, unless turned off', async () => {
+      await lower()
+      settings.set({ dropDownHides: false })
+      setActive(false)
+      await wait(500)
+      expect(window.visible).toBe(true)
+      setActive(true)
+      settings.set({ dropDownHides: true })
+      setActive(false)
+      await wait(500)
+      expect(window.visible).toBe(false)
+    })
+
+    it.each(['activate', 'second-instance'])('DROP-02 a click in the Dock or a second start (%s) shows the ordinary window', async (event) => {
+      await lower()
+      app.emit(event)
+      expect(window.rect).toEqual(HOME)
+      expect(window.visible).toBe(true)
+      expect(services.isAway()).toBe(false)
+    })
+
+    it('only goes up when it is to be minimised, and is not minimised or made full-screen on its way', async () => {
+      await lower()
+      services.onWindowCommand('toggle-fullscreen')
+      expect(services.isAway()).toBe(true)
+      services.onWindowCommand('minimize')
+      await wait(50)
+      services.onWindowCommand('toggle-fullscreen')
+      services.onWindowCommand('minimize')
+      await wait(500)
+      expect(window.visible).toBe(false)
+      expect(mac.log.filter((entry) => !entry.startsWith('Dock'))).toEqual([])
+      services.onWindowCommand('minimize')
+      services.onWindowCommand('toggle-fullscreen')
+      expect(mac.log.slice(-2)).toEqual(['minimize', 'full screen true'])
+    })
+  })
+
+  it('lets go of everything with the window, whatever still happens until the app has quit', async () => {
+    window.show()
+    services.watchProcesses(true)
+    services.captureShortcut(true)
+    window.close()
+    await wait(0)
+    sent.length = 0
+    mac.log.length = 0
+    expect(shortcuts.registered).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
+    for (const event of ['did-resign-active', 'did-become-active', 'activate', 'second-instance']) app.emit(event)
+    for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.emit(event)
+    services.onDropDown()
+    await wait(5000)
+    expect([sent, mac.log, shortcuts.registered]).toEqual([[], [], []])
+  })
+})

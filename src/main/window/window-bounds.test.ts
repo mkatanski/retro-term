@@ -1,6 +1,6 @@
 import { MIN_WINDOW } from '../../renderer/chassis/layout'
 import { describe, expect, it } from 'vitest'
-import { resolveWindowBounds } from './window-bounds'
+import { keepReachable, resolveWindowBounds } from './window-bounds'
 
 const LAPTOP = { x: 0, y: 38, width: 1728, height: 1040 }
 const MONITOR = { x: 1728, y: -200, width: 2560, height: 1415 }
@@ -53,5 +53,16 @@ describe('SET-04 resolveWindowBounds', () => {
     for (const junk of [null, [], 'x', {}, { x: 1, y: 2, width: '3', height: 4 }, { x: 1, y: Number.NaN, width: 900, height: 700 }]) {
       expect(resolveWindowBounds(junk, [LAPTOP])).toEqual(standard)
     }
+  })
+})
+
+describe('DROP-02 keepReachable', () => {
+  it('changes nothing about a window the user can get at, however large', () => {
+    const huge = { x: -50, y: 60, width: 5000, height: 3000 }
+    expect(keepReachable(huge, [LAPTOP])).toBe(huge)
+  })
+
+  it('brings one back whose display is gone', () => {
+    expect(keepReachable({ x: 2000, y: 100, width: 1000, height: 800 }, [LAPTOP])).toEqual({ x: 364, y: 158, width: 1000, height: 800 })
   })
 })

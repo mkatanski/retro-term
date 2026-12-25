@@ -1,3 +1,4 @@
+import { PROMPT } from './support/app'
 import { expect, test } from './support/fixtures'
 import { difference, hue, meanColor, saturation } from './support/pixels'
 import type { Terminal } from './support/terminal'
@@ -57,9 +58,13 @@ test('CTRL-01 the drawn pointer turns with the knob', async ({ term }) => {
   const { layout } = await term.stats()
   const region = around(layout.knobs[2])
   await term.setKnob('Interference', 0)
+  // The on-screen display throws some light on the chassis while it stands there.
+  await expect(term.osd).toHaveText('')
   const low = await term.settledShot(region)
+  // The pointer covers 1 % of the knob before and 1 % after; nothing else on it may move.
+  expect(difference(low, await term.settledShot(region), region).changed).toBeLessThan(0.001)
   await term.setKnob('Interference', 100)
-  await expect.poll(async () => difference(low, await term.shot(), region).changed).toBeGreaterThan(0.02)
+  await expect.poll(async () => difference(low, await term.shot(), region).changed).toBeGreaterThan(0.015)
 })
 
 test('CTRL-02 exactly one button is lit, amber at first, in the colour of its preset', async ({ term }) => {
@@ -107,8 +112,12 @@ test('CTRL-05 the fault lamp shows whether the last command failed', async ({ te
 
   await term.run('true')
   await expect(fault).toHaveAttribute('data-on', 'false')
+  const prompts = async (): Promise<number> => (await term.lines()).filter((line) => line.startsWith(PROMPT)).length
+  const before = await prompts()
   await term.press('Enter')
   await term.press('Control+c')
+  // Letters typed while the shell still makes its next prompt would be echoed twice.
+  await expect.poll(prompts).toBe(before + 2)
   await term.run('echo flush')
   await expect(fault).toHaveAttribute('data-on', 'false')
 })

@@ -9,34 +9,43 @@ export interface Surroundings {
   readonly headroom: number
 }
 
+/** How a picture differs from the one on the screen: `nudged` when only the machine's load moves it. */
+export type Difference = 'none' | 'nudged' | 'new'
+
 export interface PictureMemory {
-  /** True when drawing this would show something else than the picture remembered last. */
-  isNew(input: RenderInput, around: Surroundings): boolean
+  compare(input: RenderInput, around: Surroundings): Difference
   remember(input: RenderInput, around: Surroundings): void
   /** The canvas no longer shows it. */
-  forget(): void
+  readonly forget: () => void
 }
 
 /** Everything visible that changes from outside; time and flicker move a picture only while it is restless. */
-function facts({ grid, cursor, settings, signal, leds, controls, reducedMotion }: RenderInput, { layout, dpr, headroom }: Surroundings): readonly unknown[] {
+function facts({ grid, cursor, settings, signal, leds, channels, controls, vectors, images, place, reducedMotion }: RenderInput, { layout, dpr, headroom }: Surroundings): readonly unknown[] {
   return [
     grid, grid.revision, cursor, settings, reducedMotion,
     signal.power, signal.collapse, signal.glitch, signal.roll, signal.noise, signal.flash,
-    leds.power, leds.activity, leds.fault,
-    controls.pressedButton, controls.highlighted,
+    signal.degauss, signal.degaussAge,
+    leds.power, leds.activity, leds.fault, leds.call,
+    channels.active, ...channels.lamps, vectors, vectors?.revision, place.x, place.y,
+    controls.pressedButton, controls.plateIn, controls.highlighted,
     layout, dpr, headroom,
+    ...images.flatMap(({ id, x, y, width, height, revealed }) => [id, x, y, width, height, revealed]),
   ]
 }
 
 export function createPictureMemory(): PictureMemory {
   let shown: readonly unknown[] | null = null
+  let load = 0
 
   return {
-    isNew(input, around) {
-      return shown === null || facts(input, around).some((fact, index) => fact !== shown?.[index])
+    compare(input, around) {
+      const next = facts(input, around)
+      if (next.length !== shown?.length || next.some((fact, index) => fact !== shown?.[index])) return 'new'
+      return input.signal.load === load ? 'none' : 'nudged'
     },
     remember(input, around) {
       shown = facts(input, around)
+      load = input.signal.load
     },
     forget() {
       shown = null

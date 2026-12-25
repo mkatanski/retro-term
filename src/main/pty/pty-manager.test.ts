@@ -5,7 +5,7 @@ import { FakePty } from './fake-pty'
 import { HIGH_WATER_CHARS } from './flow-control'
 import { FLUSH_INTERVAL_MS } from './output-batcher'
 import { PtyManager } from './pty-manager'
-import { HANGUP_GRACE_MS, RESIZE_INTERVAL_MS } from './pty-session'
+import { HANGUP_GRACE_MS, MOST_UNREAD, RESIZE_INTERVAL_MS } from './pty-session'
 
 const LAUNCH: ShellLaunch = { file: '/bin/zsh', args: ['-l'], cwd: '/Users/me', env: { TERM: 'xterm-256color' }, name: 'zsh', integrated: true }
 
@@ -84,6 +84,17 @@ describe('PtyManager', () => {
     ])
     expect(first.pty.calls).toEqual([])
     expect(second.pty.calls).toEqual(['write ls\r'])
+  })
+
+  it('NFR-09 drops answers that a program does not read, but nothing that was typed', () => {
+    const { id, pty } = start()
+    pty.unread = MOST_UNREAD - 1
+    manager.write(id, '\x1b[?1;2c')
+    pty.unread = MOST_UNREAD
+    manager.write(id, '\x1b[?1;2c')
+    manager.write(id, '\x03')
+    manager.write(id, '\x1b[200~text\x1b[201~')
+    expect(pty.calls).toEqual(['write \x1b[?1;2c', 'write \x03', 'write \x1b[200~text\x1b[201~'])
   })
 
   it('ignores ids it does not know', () => {
@@ -206,5 +217,20 @@ describe('PtyManager', () => {
     pty.exit({ exitCode: 0 })
     await vi.advanceTimersByTimeAsync(0)
     expect(done).toBe(true)
+  })
+
+  it('CHAN-05 hangs up on one shell and leaves the others alone', async () => {
+    const [first, second] = [start(), start()]
+    manager.kill(first.id)
+    manager.kill(first.id)
+    manager.kill('nobody')
+    first.pty.print('late')
+    second.pty.print('here')
+    first.pty.exit({ exitCode: 0, signal: 1 })
+    await vi.advanceTimersByTimeAsync(10 * FLUSH_INTERVAL_MS)
+    expect(first.pty.calls).toEqual(['kill SIGHUP'])
+    expect(second.pty.calls).toEqual([])
+    expect(data.map(({ id }) => id)).toEqual([second.id])
+    expect(exits).toEqual([])
   })
 })

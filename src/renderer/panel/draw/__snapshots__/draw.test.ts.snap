@@ -1,0 +1,1239 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`PANEL-01 the picture at 60 x 16 cells > shows PICTURE with a changed, focused slider 1`] = `
+"
+  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+
+  PHOSPHOR              COLOR  ICE  GREEN  AMBER  P7
+  BRIGHTNESS                                              72
+ ^^^^^^^^^^^^^^^^^^^^^^
+  GLOW                                                    50
+  INTERFERENCE                                            25
+  EFFECTS               OFF  SUBTLE  FULL
+  TEXT SIZE, PERCENT    50  75  100  125  150  175  200
+
+  BURN-IN                                                 35
+  GLASS                                                   15
+
+  DEGAUSS                  NOW
+
+  Strength of the beam. Also the knob marked BRT.
+      turn   RETURN type   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 1`] = `
+"
+  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+
+  BOOT SEQUENCE         OFF ▐ON▌
+ ^^^^^^^^^^^^^^^^^^^^^^      ^^
+
+  REACT TO LOAD         OFF  ON
+
+  DRAW PICTURES SLOWLY  OFF  ON
+
+
+  RADAR AFTER, MINUTES  NEVER  1  3  5  10  30
+
+  RADAR                    SHOW NOW
+
+
+  The monitor tests itself when it is switched on.
+      turn   RETURN switch   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 2`] = `
+"
+  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+
+  SOUND                ▐OFF▌ ON
+ ^^^^^^^^^^^^^^^^^^^^^^ ^^^
+
+
+  VOLUME                                                IDLE
+
+  MAINS HUM                                             IDLE
+
+  KEY CLICKS            OFF  ON
+
+
+
+
+  Every sound the monitor makes.
+      turn   RETURN switch   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 3`] = `
+"
+  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+
+  CALL AFTER            NEVER  5S ▐10S▌ 30S  1M  5M
+ ^^^^^^^^^^^^^^^^^^^^^^            ^^^
+
+  PROGRAMS MAY CALL     OFF  ON
+
+
+  SHOW IN THE DOCK      OFF  ON
+
+
+
+
+
+
+  Calls when a command ends that ran longer than this.
+      turn   RETURN next   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 4`] = `
+"
+  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+
+  DROP-DOWN KEY         CTRL  OPT  T
+ ^^^^^^^^^^^^^^^^^^^^^^
+
+  STATE OF THE KEY      OFF
+
+  HIDE ON APP SWITCH    OFF  ON
+
+
+
+
+
+
+
+  Drops the monitor from the top edge, in any app.
+  RETURN record   DELETE no shortcut   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 5`] = `
+"
+  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+
+  EDIT
+  COPY                     CMD  C
+ ^^^^^^^^^^^^^^^^^^^^^^^^^
+  PASTE                    CMD  V
+  SELECT ALL               CMD  A
+  CLEAR                    CMD  K
+  CHANNELS
+  NEW CHANNEL              CMD  T
+  CLOSE CHANNEL            CMD  W
+  NEXT CHANNEL             CMD  SHIFT  ]
+  PREVIOUS CHANNEL         CMD  SHIFT  [
+  ANSWER CALL              CMD  J
+
+  RETURN records a new shortcut for it.
+      group   RETURN record   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 6`] = `
+"
+  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+
+  VERSION               RETRO-TERM 0.2.0
+ ^^^^^^^^^^^^^^^^^^^^^^
+  ELECTRON              45.8.2
+  CHROME                156.0.7613.42
+  GPU                   APPLE M3 PRO
+  SHELL                 /bin/zsh
+  UPTIME                4 MIN
+  CHANNELS              3 OF 8 OPEN
+
+  FACTORY SETTINGS         RESTORE
+
+
+
+  For a bug report. RETURN copies all the lines.
+  RETURN copy   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 60 x 16 cells > shows the recorder asking, the restore question, find and a typed value 1`] = `
+"
+  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+
+  DEGAUSS                  CMD  SHIFT  E
+  DEGAUSS  CMD SHIFT D > CMD SHIFT E
+  NEXT EFFECT LEVEL  CMD SHIFT E > NONE
+   MOVE IT    LEAVE IT
+  ^^^^^^^^^
+
+   ESC F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12
+   \`  1  2  3  4  5  6  7  8  9  0  -  =  DEL
+   TAB  Q  W  E  R  T  Y  U  I  O  P  [  ]  \\
+             ^^^
+   CAPS  A  S  D  F  G  H  J  K  L  ;  '  RET
+   SHIFT  Z  X  C  V  B  N  M  ,  .  /  SHIFT
+  ^^^^^^^                              ^^^^^^^
+   FN  CTRL  OPT  CMD            CMD
+                 ^^^^^          ^^^^^
+
+  NEXT EFFECT LEVEL has this shortcut. Move it?
+      choose   RETURN do it   ESC leave it
+"
+`;
+
+exports[`PANEL-01 the picture at 60 x 16 cells > shows the recorder asking, the restore question, find and a typed value 2`] = `
+"
+  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+
+  DROP-DOWN KEY         CTRL  C
+  That key belongs to the shell.
+  Hold CMD, or CTRL and OPT, or use F13 to F20.
+  DELETE no shortcut   ESC leave it
+
+   ESC F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12
+   \`  1  2  3  4  5  6  7  8  9  0  -  =  DEL
+   TAB  Q  W  E  R  T  Y  U  I  O  P  [  ]  \\
+   CAPS  A  S  D  F  G  H  J  K  L  ;  '  RET
+   SHIFT  Z  X  C  V  B  N  M  ,  .  /  SHIFT
+               ^^^
+   FN  CTRL  OPT  CMD            CMD
+      ^^^^^^
+
+  No shortcut does anything while this one is asked for.
+  ANY SHORTCUT try another
+"
+`;
+
+exports[`PANEL-01 the picture at 60 x 16 cells > shows the recorder asking, the restore question, find and a typed value 3`] = `
+"
+  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+
+  BRIGHTNESS            72 > 65
+  TEXT SIZE, PERCENT    125 > 100
+  GLASS                 15 > 40
+  DEGAUSS               CMD SHIFT Y > CMD SHIFT D
+  FACTORY SETTINGS
+  Puts 3 settings and 1 shortcut back.
+   KEEP MINE    RESTORE
+  ^^^^^^^^^^^
+
+
+
+
+
+  Puts every setting and shortcut back. Asks first.
+      choose   RETURN do it   ESC keep mine
+"
+`;
+
+exports[`PANEL-01 the picture at 60 x 16 cells > shows the recorder asking, the restore question, find and a typed value 4`] = `
+"
+ / GL_
+
+  PICTURE
+  GLOW                                                    50
+ ^^^^^^^^^^^^^^^^^^^^^^
+  INTERFERENCE                                            25
+  GLASS                                                   15
+  WINDOW
+  DROP-DOWN KEY         CTRL  OPT  T
+
+
+
+
+
+
+  Light that spreads in the glass. Also the knob GLOW.
+      turn   RETURN type   TAB its page   ESC back
+"
+`;
+
+exports[`PANEL-01 the picture at 60 x 16 cells > shows the recorder asking, the restore question, find and a typed value 5`] = `
+"
+  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+
+  PHOSPHOR              COLOR  ICE  GREEN  AMBER  P7
+  BRIGHTNESS                                           ▐  4_
+ ^^^^^^^^^^^^^^^^^^^^^^                                 ^^^^
+  GLOW                                                    50
+  INTERFERENCE                                            25
+  EFFECTS               OFF  SUBTLE  FULL
+  TEXT SIZE, PERCENT    50  75  100  125  150  175  200
+
+  BURN-IN                                                 35
+  GLASS                                                   40
+
+  DEGAUSS                  NOW
+
+  Strength of the beam. Also the knob marked BRT.
+  0-9 type   RETURN set   ESC cancel
+"
+`;
+
+exports[`PANEL-01 the picture at 80 x 18 cells > shows PICTURE with a changed, focused slider 1`] = `
+"
+  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+
+
+  PHOSPHOR              COLOR  ICE  GREEN  AMBER  P7
+  BRIGHTNESS                                         72
+ ^^^^^^^^^^^^^^^^^^^^^^
+  GLOW                                               50
+  INTERFERENCE                                       25
+
+  EFFECTS               OFF  SUBTLE  FULL
+  TEXT SIZE, PERCENT    50  75  100  125  150  175  200
+                                                                 ████████
+  BURN-IN                                            35
+  GLASS                                              15
+
+  DEGAUSS                  NOW
+
+  Strength of the beam. Also the knob marked BRT.
+      turn   RETURN type   R back to 65   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 1`] = `
+"
+  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+
+
+  BOOT SEQUENCE         OFF ▐ON▌
+ ^^^^^^^^^^^^^^^^^^^^^^      ^^
+
+  REACT TO LOAD         OFF  ON
+
+  DRAW PICTURES SLOWLY  OFF  ON
+
+
+  RADAR AFTER, MINUTES  NEVER  1  3  5  10  30
+
+  RADAR                    SHOW NOW
+
+
+
+  The monitor tests itself when it is switched on.
+      turn   RETURN switch   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 2`] = `
+"
+  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+
+
+  SOUND                ▐OFF▌ ON
+ ^^^^^^^^^^^^^^^^^^^^^^ ^^^
+
+
+  VOLUME                                           IDLE
+
+  MAINS HUM                                        IDLE
+
+  KEY CLICKS            OFF  ON
+
+
+
+
+
+  Every sound the monitor makes.
+      turn   RETURN switch   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 3`] = `
+"
+  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+
+
+  CALL AFTER            NEVER  5S ▐10S▌ 30S  1M  5M
+ ^^^^^^^^^^^^^^^^^^^^^^            ^^^
+
+  PROGRAMS MAY CALL     OFF  ON
+
+
+  SHOW IN THE DOCK      OFF  ON
+
+
+
+
+
+
+
+  Calls when a command ends that ran longer than this.
+      turn   RETURN next   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 4`] = `
+"
+  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+
+
+  DROP-DOWN KEY         CTRL  OPT  T
+ ^^^^^^^^^^^^^^^^^^^^^^
+
+  STATE OF THE KEY      OFF
+
+  HIDE ON APP SWITCH    OFF  ON
+
+
+
+
+
+
+
+
+  Drops the monitor from the top edge, in any app.
+  RETURN record   DELETE no shortcut   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 5`] = `
+"
+  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+
+
+  EDIT
+  COPY                     CMD  C
+ ^^^^^^^^^^^^^^^^^^^^^^^^^
+  PASTE                    CMD  V
+  SELECT ALL               CMD  A
+  CLEAR                    CMD  K
+  CHANNELS
+  NEW CHANNEL              CMD  T
+  CLOSE CHANNEL            CMD  W
+  NEXT CHANNEL             CMD  SHIFT  ]
+  PREVIOUS CHANNEL         CMD  SHIFT  [
+  ANSWER CALL              CMD  J
+  CHANNEL 1                OPT  CMD  1
+
+  RETURN records a new shortcut for it.
+      group   RETURN record   DELETE no shortcut   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 6`] = `
+"
+  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+
+
+  VERSION               RETRO-TERM 0.2.0
+ ^^^^^^^^^^^^^^^^^^^^^^
+  ELECTRON              45.8.2
+  CHROME                156.0.7613.42
+  GPU                   APPLE M3 PRO
+  SHELL                 /bin/zsh
+  UPTIME                4 MIN
+  CHANNELS              3 OF 8 OPEN
+
+  FACTORY SETTINGS         RESTORE
+
+
+
+
+  For a bug report. RETURN copies all the lines.
+  RETURN copy   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 80 x 18 cells > shows the recorder asking, the restore question, find and a typed value 1`] = `
+"
+  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+
+
+  DEGAUSS                  CMD  SHIFT  E
+  DEGAUSS  CMD SHIFT D > CMD SHIFT E
+  NEXT EFFECT LEVEL  CMD SHIFT E > NONE
+   MOVE IT    LEAVE IT
+  ^^^^^^^^^
+
+   ESC F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12    F13 F14 F15 F16
+   \`  1  2  3  4  5  6  7  8  9  0  -  =  DEL    F17 F18 F19 F20
+   TAB  Q  W  E  R  T  Y  U  I  O  P  [  ]  \\       FREE
+             ^^^
+   CAPS  A  S  D  F  G  H  J  K  L  ;  '  RET       TAKEN
+   SHIFT  Z  X  C  V  B  N  M  ,  .  /  SHIFT       NOT YOURS
+  ^^^^^^^                              ^^^^^^^
+   FN  CTRL  OPT  CMD            CMD                HELD
+                 ^^^^^          ^^^^^
+
+
+  NEXT EFFECT LEVEL has this shortcut. Move it?
+      choose   RETURN do it   ANY SHORTCUT try another   ESC leave it
+"
+`;
+
+exports[`PANEL-01 the picture at 80 x 18 cells > shows the recorder asking, the restore question, find and a typed value 2`] = `
+"
+  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+
+
+  DROP-DOWN KEY         CTRL  C
+  That key belongs to the shell.
+  Hold CMD, or CTRL and OPT, or use F13 to F20.
+  DELETE no shortcut   ESC leave it
+
+   ESC F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12    F13 F14 F15 F16
+   \`  1  2  3  4  5  6  7  8  9  0  -  =  DEL    F17 F18 F19 F20
+   TAB  Q  W  E  R  T  Y  U  I  O  P  [  ]  \\       FREE
+   CAPS  A  S  D  F  G  H  J  K  L  ;  '  RET       TAKEN
+   SHIFT  Z  X  C  V  B  N  M  ,  .  /  SHIFT       NOT YOURS
+               ^^^
+   FN  CTRL  OPT  CMD            CMD                HELD
+      ^^^^^^
+
+
+  No shortcut does anything while this one is asked for.
+  ANY SHORTCUT try another
+"
+`;
+
+exports[`PANEL-01 the picture at 80 x 18 cells > shows the recorder asking, the restore question, find and a typed value 3`] = `
+"
+  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+
+
+  BRIGHTNESS            72 > 65
+  TEXT SIZE, PERCENT    125 > 100
+  GLASS                 15 > 40
+  DEGAUSS               CMD SHIFT Y > CMD SHIFT D
+  FACTORY SETTINGS
+  Puts 3 settings and 1 shortcut back.
+   KEEP MINE    RESTORE
+  ^^^^^^^^^^^
+
+
+
+
+
+
+  Puts every setting and shortcut back. Asks first.
+      choose   RETURN do it   ESC keep mine
+"
+`;
+
+exports[`PANEL-01 the picture at 80 x 18 cells > shows the recorder asking, the restore question, find and a typed value 4`] = `
+"
+ / GL_
+
+
+  PICTURE
+  GLOW                                               50
+ ^^^^^^^^^^^^^^^^^^^^^^
+  INTERFERENCE                                       25
+  GLASS                                              15
+  WINDOW
+  DROP-DOWN KEY         CTRL  OPT  T
+
+
+
+
+
+
+
+  Light that spreads in the glass. Also the knob GLOW.
+      turn   RETURN type   TAB its page   ESC back
+"
+`;
+
+exports[`PANEL-01 the picture at 80 x 18 cells > shows the recorder asking, the restore question, find and a typed value 5`] = `
+"
+  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+
+
+  PHOSPHOR              COLOR  ICE  GREEN  AMBER  P7
+  BRIGHTNESS                                      ▐  4_▌
+ ^^^^^^^^^^^^^^^^^^^^^^                            ^^^^
+  GLOW                                               50
+  INTERFERENCE                                       25
+
+  EFFECTS               OFF  SUBTLE  FULL
+  TEXT SIZE, PERCENT    50  75  100  125  150  175  200
+                                                                 ████████
+  BURN-IN                                            35
+  GLASS                                              40
+
+  DEGAUSS                  NOW
+
+  Strength of the beam. Also the knob marked BRT.
+  0-9 type   RETURN set   ESC cancel
+"
+`;
+
+exports[`PANEL-01 the picture at 110 x 20 cells > shows PICTURE with a changed, focused slider 1`] = `
+"
+  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+
+
+                                                          TEST CARD                    ALL 8 STEPS SHOULD SHOW
+  PHOSPHOR              COLOR  ICE  GREEN  AMBER  P7
+  BRIGHTNESS                                         72
+ ^^^^^^^^^^^^^^^^^^^^^^
+  GLOW                                               50
+  INTERFERENCE                                       25
+
+  EFFECTS               OFF  SUBTLE  FULL
+  TEXT SIZE, PERCENT    50  75  100  125  150  175  200
+
+  BURN-IN                                            35                     ████████████████
+  GLASS                                              15
+
+  DEGAUSS                  NOW
+
+
+  Strength of the beam. Also the knob marked BRT.                                     3 CHANNELS KEEP RUNNING
+      turn   RETURN type   R back to 65   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 1`] = `
+"
+  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+
+
+                                                          SWITCH-ON                       SHOWN AT EVERY START
+  BOOT SEQUENCE         OFF ▐ON▌
+ ^^^^^^^^^^^^^^^^^^^^^^      ^^
+
+  REACT TO LOAD         OFF  ON
+
+  DRAW PICTURES SLOWLY  OFF  ON
+
+
+  RADAR AFTER, MINUTES  NEVER  1  3  5  10  30
+
+  RADAR                    SHOW NOW
+
+
+
+
+  The monitor tests itself when it is switched on.                                    3 CHANNELS KEEP RUNNING
+      turn   RETURN switch   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 2`] = `
+"
+  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+
+
+                                                          LOUDSPEAKER                                   SILENT
+  SOUND                ▐OFF▌ ON
+ ^^^^^^^^^^^^^^^^^^^^^^ ^^^
+
+
+  VOLUME                                           IDLE
+
+  MAINS HUM                                        IDLE
+
+  KEY CLICKS            OFF  ON
+
+
+
+
+
+
+  Every sound the monitor makes.                                                      3 CHANNELS KEEP RUNNING
+      turn   RETURN switch   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 3`] = `
+"
+  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+
+
+                                                          WHO CALLS                           CALLS AFTER 10 S
+  CALL AFTER            NEVER  5S ▐10S▌ 30S  1M  5M
+ ^^^^^^^^^^^^^^^^^^^^^^            ^^^
+                                                           LS
+  PROGRAMS MAY CALL     OFF  ON
+                                                           GIT PUSH
+
+  SHOW IN THE DOCK      OFF  ON                            TESTS
+
+                                                           BUILD
+
+
+                                                                            1S         10S      1M        10M
+
+
+
+  Calls when a command ends that ran longer than this.                                3 CHANNELS KEEP RUNNING
+      turn   RETURN next   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 4`] = `
+"
+  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+
+
+                                                          ANY DISPLAY                            NO KEY IS SET
+  DROP-DOWN KEY         CTRL  OPT  T
+ ^^^^^^^^^^^^^^^^^^^^^^
+
+  STATE OF THE KEY      OFF
+
+  HIDE ON APP SWITCH    OFF  ON
+
+
+
+
+
+
+
+
+
+  Drops the monitor from the top edge, in any app.                                    3 CHANNELS KEEP RUNNING
+  RETURN record   DELETE no shortcut   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 5`] = `
+"
+  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+
+  EDIT                                     CHANNELS                           MONITOR
+  COPY                            CMD+C    NEW CHANNEL               CMD+T    SETTINGS                   CMD+,
+ ^^^^^^
+  PASTE                           CMD+V    CLOSE CHANNEL             CMD+W    COLOR                      CMD+1
+  SELECT ALL                      CMD+A    NEXT CHANNEL        CMD+SHIFT+]    ICE                        CMD+2
+  CLEAR                           CMD+K    PREVIOUS CHANNEL    CMD+SHIFT+[    GREEN                      CMD+3
+                                           ANSWER CALL               CMD+J    AMBER                      CMD+4
+  VIEW                                     CHANNEL 1             OPT+CMD+1    P7                         CMD+5
+  ZOOM IN                         CMD+=    CHANNEL 2             OPT+CMD+2    NEXT EFFECT LEVEL    CMD+SHIFT+E
+  ZOOM OUT                        CMD+-    CHANNEL 3             OPT+CMD+3    DEGAUSS              CMD+SHIFT+Y
+  ACTUAL SIZE                     CMD+0    CHANNEL 4             OPT+CMD+4    SOUND                CMD+SHIFT+S
+                                           CHANNEL 5             OPT+CMD+5    BOOT SEQUENCE               NONE
+  WINDOW                                   CHANNEL 6             OPT+CMD+6    PROCESS RADAR        CMD+SHIFT+R
+  DROP DOWN FROM ANYWHERE    CTRL+OPT+T    CHANNEL 7             OPT+CMD+7    FOCUS CONTROLS       CMD+SHIFT+K
+  MINIMIZE                        CMD+M    CHANNEL 8             OPT+CMD+8
+  CLOSE WINDOW              CMD+SHIFT+W
+
+  RETURN records a new shortcut for it.                                               3 CHANNELS KEEP RUNNING
+      column   RETURN record   DELETE no shortcut   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 6`] = `
+"
+  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+
+
+                                                          TUBE                                  PHOSPHOR AMBER
+  VERSION               RETRO-TERM 0.2.0
+ ^^^^^^^^^^^^^^^^^^^^^^
+  ELECTRON              45.8.2
+  CHROME                156.0.7613.42
+  GPU                   APPLE M3 PRO
+  SHELL                 /bin/zsh
+  UPTIME                4 MIN
+  CHANNELS              3 OF 8 OPEN
+
+  FACTORY SETTINGS         RESTORE
+
+
+                                                                   GUN      COILS               GLASS
+
+
+  For a bug report. RETURN copies all the lines.                                      3 CHANNELS KEEP RUNNING
+  RETURN copy   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 110 x 20 cells > shows the recorder asking, the restore question, find and a typed value 1`] = `
+"
+  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+
+
+                                                          KEYBOARD                              WITH CMD SHIFT
+  MONITOR
+  GREEN                    CMD  3                                   F13 F14 F15 F16 F17 F18 F19 F20
+  AMBER                    CMD  4
+  P7                       CMD  5                              ESC F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12
+  NEXT EFFECT LEVEL        CMD  SHIFT  E                       \`  1  2  3  4  5  6  7  8  9  0  -  =  DEL
+  DEGAUSS                  CMD  SHIFT  E                       TAB  Q  W  E  R  T  Y  U  I  O  P  [  ]  \\
+                                                                         ^^^
+  DEGAUSS  CMD SHIFT D > CMD SHIFT E                           CAPS  A  S  D  F  G  H  J  K  L  ;  '  RET
+  NEXT EFFECT LEVEL  CMD SHIFT E > NONE                        SHIFT  Z  X  C  V  B  N  M  ,  .  /  SHIFT
+                                                              ^^^^^^^                              ^^^^^^^
+   MOVE IT    LEAVE IT                                         FN  CTRL  OPT  CMD            CMD
+  ^^^^^^^^^                                                                  ^^^^^          ^^^^^
+  SOUND                    CMD  SHIFT  S
+  BOOT SEQUENCE            NONE                                    FREE     TAKEN     NOT YOURS     HELD
+  PROCESS RADAR            CMD  SHIFT  R
+  FOCUS CONTROLS           CMD  SHIFT  K
+
+  NEXT EFFECT LEVEL has this shortcut. Move it?                                       3 CHANNELS KEEP RUNNING
+      choose   RETURN do it   ANY SHORTCUT try another   ESC leave it
+"
+`;
+
+exports[`PANEL-01 the picture at 110 x 20 cells > shows the recorder asking, the restore question, find and a typed value 2`] = `
+"
+  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+
+
+                                                          CTRL ALONE BELONGS TO THE SHELL
+  DROP-DOWN KEY         CTRL  C
+  That key belongs to the shell.                                    F13 F14 F15 F16 F17 F18 F19 F20
+  Hold CMD, or CTRL and OPT, or use F13 to F20.
+  DELETE no shortcut   ESC leave it                            ESC F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12
+                                                               \`  1  2  3  4  5  6  7  8  9  0  -  =  DEL
+  STATE OF THE KEY      OFF                                    TAB  Q  W  E  R  T  Y  U  I  O  P  [  ]  \\
+                                                               CAPS  A  S  D  F  G  H  J  K  L  ;  '  RET
+  HIDE ON APP SWITCH    OFF  ON                                SHIFT  Z  X  C  V  B  N  M  ,  .  /  SHIFT
+                                                                           ^^^
+                                                               FN  CTRL  OPT  CMD            CMD
+                                                                  ^^^^^^
+
+                                                                   FREE     TAKEN     NOT YOURS     HELD
+
+
+
+  No shortcut does anything while this one is asked for.                              3 CHANNELS KEEP RUNNING
+  ANY SHORTCUT try another
+"
+`;
+
+exports[`PANEL-01 the picture at 110 x 20 cells > shows the recorder asking, the restore question, find and a typed value 3`] = `
+"
+  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+
+
+                                                          BACK TO THE FACTORY                        4 CHANGES
+  VERSION               RETRO-TERM 0.2.0
+  ELECTRON              45.8.2                              BRIGHTNESS          72 > 65
+  CHROME                156.0.7613.42                       TEXT SIZE, PERCENT  125 > 100
+  GPU                   APPLE M3 PRO                        GLASS               15 > 40
+  SHELL                 /bin/zsh                            DEGAUSS             CMD SHIFT Y > CMD SHIFT D
+  UPTIME                4 MIN
+  CHANNELS              3 OF 8 OPEN
+
+  FACTORY SETTINGS
+  Puts 3 settings and 1 shortcut back.
+   KEEP MINE    RESTORE
+  ^^^^^^^^^^^
+
+
+
+  Puts every setting and shortcut back. Asks first.                                   3 CHANNELS KEEP RUNNING
+      choose   RETURN do it   ESC keep mine
+"
+`;
+
+exports[`PANEL-01 the picture at 110 x 20 cells > shows the recorder asking, the restore question, find and a typed value 4`] = `
+"
+ / GL_
+
+
+                                                          TEST CARD                    LINES SHOULD STAY APART
+  PICTURE
+  GLOW                                               50
+ ^^^^^^^^^^^^^^^^^^^^^^
+  INTERFERENCE                                       25
+  GLASS                                              15
+  WINDOW
+  DROP-DOWN KEY         CTRL  OPT  T
+
+
+                                                                            ████████████████
+
+
+
+
+
+  Light that spreads in the glass. Also the knob GLOW.                                3 CHANNELS KEEP RUNNING
+      turn   RETURN type   TAB its page   ESC back
+"
+`;
+
+exports[`PANEL-01 the picture at 110 x 20 cells > shows the recorder asking, the restore question, find and a typed value 5`] = `
+"
+  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+
+
+                                                          TEST CARD                    ALL 8 STEPS SHOULD SHOW
+  PHOSPHOR              COLOR  ICE  GREEN  AMBER  P7
+  BRIGHTNESS                                      ▐  4_▌
+ ^^^^^^^^^^^^^^^^^^^^^^                            ^^^^
+  GLOW                                               50
+  INTERFERENCE                                       25
+
+  EFFECTS               OFF  SUBTLE  FULL
+  TEXT SIZE, PERCENT    50  75  100  125  150  175  200
+
+  BURN-IN                                            35                     ████████████████
+  GLASS                                              40
+
+  DEGAUSS                  NOW
+
+
+  Strength of the beam. Also the knob marked BRT.                                     3 CHANNELS KEEP RUNNING
+  0-9 type   RETURN set   ESC cancel
+"
+`;
+
+exports[`PANEL-01 the picture at 180 x 24 cells > shows PICTURE with a changed, focused slider 1`] = `
+"
+ 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+
+
+                                                                             TEST CARD                                                                       ALL 8 STEPS SHOULD SHOW
+  PHOSPHOR              COLOR  ICE  GREEN  AMBER  P7
+  BRIGHTNESS                                                            72
+ ^^^^^^^^^^^^^^^^^^^^^^
+  GLOW                                                                  50
+  INTERFERENCE                                                          25
+
+  EFFECTS               OFF  SUBTLE  FULL
+  TEXT SIZE, PERCENT    50  75  100  125  150  175  200
+
+  BURN-IN                                                               35
+  GLASS                                                                 15
+                                                                                                                         ████████████████
+  DEGAUSS                  NOW
+
+
+
+
+
+
+  Strength of the beam. Also the knob marked BRT.                                                                                                           3 CHANNELS KEEP RUNNING
+      turn   RETURN type   R back to 65   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 1`] = `
+"
+ 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+
+
+                                                                             SWITCH-ON                                                                          SHOWN AT EVERY START
+  BOOT SEQUENCE         OFF ▐ON▌
+ ^^^^^^^^^^^^^^^^^^^^^^      ^^
+
+  REACT TO LOAD         OFF  ON
+
+  DRAW PICTURES SLOWLY  OFF  ON
+
+
+  RADAR AFTER, MINUTES  NEVER  1  3  5  10  30
+
+  RADAR                    SHOW NOW
+
+
+
+
+
+
+
+
+  The monitor tests itself when it is switched on.                                                                                                          3 CHANNELS KEEP RUNNING
+      turn   RETURN switch   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 2`] = `
+"
+ 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+
+
+                                                                             LOUDSPEAKER                                                                                      SILENT
+  SOUND                ▐OFF▌ ON
+ ^^^^^^^^^^^^^^^^^^^^^^ ^^^
+
+
+  VOLUME                                                              IDLE
+
+  MAINS HUM                                                           IDLE
+
+  KEY CLICKS            OFF  ON
+
+
+
+
+
+
+
+
+
+
+  Every sound the monitor makes.                                                                                                                            3 CHANNELS KEEP RUNNING
+      turn   RETURN switch   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 3`] = `
+"
+ 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+
+
+                                                                             WHO CALLS                                                                              CALLS AFTER 10 S
+  CALL AFTER            NEVER  5S ▐10S▌ 30S  1M  5M
+ ^^^^^^^^^^^^^^^^^^^^^^            ^^^
+
+  PROGRAMS MAY CALL     OFF  ON
+                                                                              LS
+
+  SHOW IN THE DOCK      OFF  ON                                               GIT PUSH
+
+                                                                              TESTS
+
+                                                                              BUILD
+
+
+                                                                                                         1S                       10S                  1M                       10M
+
+
+
+
+
+  Calls when a command ends that ran longer than this.                                                                                                      3 CHANNELS KEEP RUNNING
+      turn   RETURN next   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 4`] = `
+"
+ 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+
+
+                                                                             ANY DISPLAY                                                                               NO KEY IS SET
+  DROP-DOWN KEY         CTRL  OPT  T
+ ^^^^^^^^^^^^^^^^^^^^^^
+
+  STATE OF THE KEY      OFF
+
+  HIDE ON APP SWITCH    OFF  ON
+
+
+
+
+
+
+
+
+
+
+
+
+
+  Drops the monitor from the top edge, in any app.                                                                                                          3 CHANNELS KEEP RUNNING
+  RETURN record   DELETE no shortcut   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 5`] = `
+"
+ 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+
+  EDIT                                                            CHANNELS                                                  MONITOR
+  COPY                                                   CMD+C    NEW CHANNEL                                      CMD+T    SETTINGS                                           CMD+,
+ ^^^^^^
+  PASTE                                                  CMD+V    CLOSE CHANNEL                                    CMD+W    COLOR                                              CMD+1
+  SELECT ALL                                             CMD+A    NEXT CHANNEL                               CMD+SHIFT+]    ICE                                                CMD+2
+  CLEAR                                                  CMD+K    PREVIOUS CHANNEL                           CMD+SHIFT+[    GREEN                                              CMD+3
+                                                                  ANSWER CALL                                      CMD+J    AMBER                                              CMD+4
+  VIEW                                                            CHANNEL 1                                    OPT+CMD+1    P7                                                 CMD+5
+  ZOOM IN                                                CMD+=    CHANNEL 2                                    OPT+CMD+2    NEXT EFFECT LEVEL                            CMD+SHIFT+E
+  ZOOM OUT                                               CMD+-    CHANNEL 3                                    OPT+CMD+3    DEGAUSS                                      CMD+SHIFT+Y
+  ACTUAL SIZE                                            CMD+0    CHANNEL 4                                    OPT+CMD+4    SOUND                                        CMD+SHIFT+S
+                                                                  CHANNEL 5                                    OPT+CMD+5    BOOT SEQUENCE                                       NONE
+  WINDOW                                                          CHANNEL 6                                    OPT+CMD+6    PROCESS RADAR                                CMD+SHIFT+R
+  DROP DOWN FROM ANYWHERE                           CTRL+OPT+T    CHANNEL 7                                    OPT+CMD+7    FOCUS CONTROLS                               CMD+SHIFT+K
+  MINIMIZE                                               CMD+M    CHANNEL 8                                    OPT+CMD+8
+  CLOSE WINDOW                                     CMD+SHIFT+W
+
+
+
+
+
+  RETURN records a new shortcut for it.                                                                                                                     3 CHANNELS KEEP RUNNING
+      column   RETURN record   DELETE no shortcut   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 6`] = `
+"
+ 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+
+
+                                                                             TUBE                                                                                     PHOSPHOR AMBER
+  VERSION               RETRO-TERM 0.2.0
+ ^^^^^^^^^^^^^^^^^^^^^^
+
+  ELECTRON              45.8.2
+
+  CHROME                156.0.7613.42
+
+  GPU                   APPLE M3 PRO
+
+  SHELL                 /bin/zsh
+
+  UPTIME                4 MIN
+
+  CHANNELS              3 OF 8 OPEN
+                                                                                                               GUN      COILS                GLASS
+
+  FACTORY SETTINGS         RESTORE
+
+
+  For a bug report. RETURN copies all the lines.                                                                                                            3 CHANNELS KEEP RUNNING
+  RETURN copy   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 180 x 24 cells > shows the recorder asking, the restore question, find and a typed value 1`] = `
+"
+ 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+
+
+                                                                             KEYBOARD                                                                                 WITH CMD SHIFT
+  MONITOR
+  COLOR                    CMD  1
+  ICE                      CMD  2
+  GREEN                    CMD  3                                                                               F13 F14 F15 F16 F17 F18 F19 F20
+  AMBER                    CMD  4
+  P7                       CMD  5                                                                          ESC F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12
+  NEXT EFFECT LEVEL        CMD  SHIFT  E                                                                   \`  1  2  3  4  5  6  7  8  9  0  -  =  DEL
+  DEGAUSS                  CMD  SHIFT  E                                                                   TAB  Q  W  E  R  T  Y  U  I  O  P  [  ]  \\
+                                                                                                                     ^^^
+  DEGAUSS  CMD SHIFT D > CMD SHIFT E                                                                       CAPS  A  S  D  F  G  H  J  K  L  ;  '  RET
+  NEXT EFFECT LEVEL  CMD SHIFT E > NONE                                                                    SHIFT  Z  X  C  V  B  N  M  ,  .  /  SHIFT
+                                                                                                          ^^^^^^^                              ^^^^^^^
+   MOVE IT    LEAVE IT                                                                                     FN  CTRL  OPT  CMD            CMD
+  ^^^^^^^^^                                                                                                              ^^^^^          ^^^^^
+  SOUND                    CMD  SHIFT  S
+  BOOT SEQUENCE            NONE                                                                                FREE     TAKEN     NOT YOURS     HELD
+  PROCESS RADAR            CMD  SHIFT  R
+  FOCUS CONTROLS           CMD  SHIFT  K
+  VIEW
+  ZOOM IN                  CMD  =
+
+  NEXT EFFECT LEVEL has this shortcut. Move it?                                                                                                             3 CHANNELS KEEP RUNNING
+      choose   RETURN do it   ANY SHORTCUT try another   ESC leave it
+"
+`;
+
+exports[`PANEL-01 the picture at 180 x 24 cells > shows the recorder asking, the restore question, find and a typed value 2`] = `
+"
+ 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+
+
+                                                                             CTRL ALONE BELONGS TO THE SHELL
+  DROP-DOWN KEY         CTRL  C
+  That key belongs to the shell.
+  Hold CMD, or CTRL and OPT, or use F13 to F20.
+  DELETE no shortcut   ESC leave it                                                                             F13 F14 F15 F16 F17 F18 F19 F20
+
+  STATE OF THE KEY      OFF                                                                                ESC F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12
+                                                                                                           \`  1  2  3  4  5  6  7  8  9  0  -  =  DEL
+  HIDE ON APP SWITCH    OFF  ON                                                                            TAB  Q  W  E  R  T  Y  U  I  O  P  [  ]  \\
+                                                                                                           CAPS  A  S  D  F  G  H  J  K  L  ;  '  RET
+                                                                                                           SHIFT  Z  X  C  V  B  N  M  ,  .  /  SHIFT
+                                                                                                                       ^^^
+                                                                                                           FN  CTRL  OPT  CMD            CMD
+                                                                                                              ^^^^^^
+
+                                                                                                               FREE     TAKEN     NOT YOURS     HELD
+
+
+
+
+
+  No shortcut does anything while this one is asked for.                                                                                                    3 CHANNELS KEEP RUNNING
+  ANY SHORTCUT try another
+"
+`;
+
+exports[`PANEL-01 the picture at 180 x 24 cells > shows the recorder asking, the restore question, find and a typed value 3`] = `
+"
+ 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+
+
+                                                                             BACK TO THE FACTORY                                                                           4 CHANGES
+  VERSION               RETRO-TERM 0.2.0
+  ELECTRON              45.8.2                                                 BRIGHTNESS          72 > 65
+  CHROME                156.0.7613.42                                          TEXT SIZE, PERCENT  125 > 100
+  GPU                   APPLE M3 PRO                                           GLASS               15 > 40
+  SHELL                 /bin/zsh                                               DEGAUSS             CMD SHIFT Y > CMD SHIFT D
+  UPTIME                4 MIN
+  CHANNELS              3 OF 8 OPEN
+
+  FACTORY SETTINGS
+  Puts 3 settings and 1 shortcut back.
+   KEEP MINE    RESTORE
+  ^^^^^^^^^^^
+
+
+
+
+
+
+
+  Puts every setting and shortcut back. Asks first.                                                                                                         3 CHANNELS KEEP RUNNING
+      choose   RETURN do it   ESC keep mine
+"
+`;
+
+exports[`PANEL-01 the picture at 180 x 24 cells > shows the recorder asking, the restore question, find and a typed value 4`] = `
+"
+ / GL_
+
+
+                                                                             TEST CARD                                                                       LINES SHOULD STAY APART
+  PICTURE
+  GLOW                                                                  50
+ ^^^^^^^^^^^^^^^^^^^^^^
+  INTERFERENCE                                                          25
+  GLASS                                                                 15
+  WINDOW
+  DROP-DOWN KEY         CTRL  OPT  T
+
+
+
+
+                                                                                                                         ████████████████
+
+
+
+
+
+
+
+  Light that spreads in the glass. Also the knob GLOW.                                                                                                      3 CHANNELS KEEP RUNNING
+      turn   RETURN type   TAB its page   ESC back
+"
+`;
+
+exports[`PANEL-01 the picture at 180 x 24 cells > shows the recorder asking, the restore question, find and a typed value 5`] = `
+"
+ 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+
+
+                                                                             TEST CARD                                                                       ALL 8 STEPS SHOULD SHOW
+  PHOSPHOR              COLOR  ICE  GREEN  AMBER  P7
+  BRIGHTNESS                                                         ▐  4_▌
+ ^^^^^^^^^^^^^^^^^^^^^^                                               ^^^^
+  GLOW                                                                  50
+  INTERFERENCE                                                          25
+
+  EFFECTS               OFF  SUBTLE  FULL
+  TEXT SIZE, PERCENT    50  75  100  125  150  175  200
+
+  BURN-IN                                                               35
+  GLASS                                                                 40
+                                                                                                                         ████████████████
+  DEGAUSS                  NOW
+
+
+
+
+
+
+  Strength of the beam. Also the knob marked BRT.                                                                                                           3 CHANNELS KEEP RUNNING
+  0-9 type   RETURN set   ESC cancel
+"
+`;

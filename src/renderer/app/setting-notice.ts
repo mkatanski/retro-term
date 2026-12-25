@@ -9,7 +9,9 @@ export interface Notice {
 const percent = (value: number): number => Math.round(value * 100)
 const onOff = (on: boolean): string => (on ? 'ON' : 'OFF')
 
-const NOTICES: { readonly [Key in keyof Settings]: (settings: Settings) => Notice } = {
+type Announced = 'brightness' | 'glow' | 'interference' | 'phosphor' | 'effects' | 'sound' | 'bootSequence' | 'fontSize'
+
+const NOTICES: Readonly<Record<Announced, (settings: Settings) => Notice>> = {
   brightness: ({ brightness }) => ({ label: 'BRIGHTNESS', value: percent(brightness) }),
   glow: ({ glow }) => ({ label: 'GLOW', value: percent(glow) }),
   interference: ({ interference }) => ({ label: 'INTERFERENCE', value: percent(interference) }),
@@ -22,6 +24,6 @@ const NOTICES: { readonly [Key in keyof Settings]: (settings: Settings) => Notic
 
 /** What the on-screen display says about a change of the settings (FX-06). */
 export function settingNotice(next: Settings, previous: Settings): Notice | null {
-  const changed = (Object.keys(NOTICES) as (keyof Settings)[]).find((key) => next[key] !== previous[key])
+  const changed = (Object.keys(NOTICES) as Announced[]).find((key) => next[key] !== previous[key])
   return changed === undefined ? null : NOTICES[changed](next)
 }

@@ -1,4 +1,4 @@
-import { CellFlag, type CellGrid } from '../contracts/cell-grid'
+import { CellFlag, type CellGrid, type CursorState } from '../contracts/cell-grid'
 
 const BAR_CELLS = 10
 const BLANK = CellFlag.DefaultFg | CellFlag.DefaultBg
@@ -10,24 +10,37 @@ const bar = (percent: number): string => {
   return '▮'.repeat(filled) + '▯'.repeat(BAR_CELLS - filled)
 }
 
-/** The panel's lines, shortened until they fit the grid: bar and border go first. */
-export function composePanel(label: string, value: number | string, size: { cols: number; rows: number }): string[] {
-  const short = `${label} ${value}`
-  const choices = typeof value === 'number' ? [`${label} ${bar(value)} ${value}`, short] : [short]
+/** What to write about a control, the best first: a bar makes sense for a number only. */
+export const controlLines = (label: string, value: number | string): readonly string[] =>
+  typeof value === 'number' ? [`${label} ${bar(value)} ${value}`, `${label} ${value}`] : [`${label} ${value}`]
+
+/** The panel's lines: the first text that fits, with a border where there is room for one. */
+export function composePanel(choices: readonly string[], size: { cols: number; rows: number }): string[] {
   const boxed = size.rows >= 3 ? choices.find((line) => line.length + FRAME_WIDTH <= size.cols) : undefined
   if (boxed !== undefined) {
     const edge = '─'.repeat(boxed.length + 2)
     return [`┌${edge}┐`, `│ ${boxed} │`, `└${edge}┘`]
   }
-  return [choices.find((line) => line.length <= size.cols) ?? short.slice(0, size.cols)]
+  return [choices.find((line) => line.length <= size.cols) ?? choices.at(-1)?.slice(0, size.cols) ?? '']
 }
 
-/** Writes the lines into the lower left corner of the grid. */
-export function drawPanel(grid: CellGrid, lines: readonly string[], extraFlags: number): void {
-  if (grid.cols === 0 || grid.rows < lines.length) return
+type Place = Pick<CursorState, 'col' | 'row' | 'visible'>
+
+/**
+ * The first row of a panel on the right: at the top, where a shell is least likely to be written to at the moment, or
+ * at the bottom when the cursor is up there (FX-06).
+ */
+export function panelRow({ cols, rows }: Pick<CellGrid, 'cols' | 'rows'>, lines: readonly string[], { col, row, visible }: Place): number {
+  const isInTheWay = visible && row < lines.length && col >= cols - (lines[0]?.length ?? 0)
+  return isInTheWay ? Math.max(0, rows - lines.length) : 0
+}
+
+/** Writes the lines at the right edge of the grid, from the given row down. */
+export function drawPanel(grid: CellGrid, lines: readonly string[], firstRow: number, extraFlags: number): void {
+  if (grid.cols === 0 || grid.rows < firstRow + lines.length) return
   lines.forEach((line, index) => {
-    const start = (grid.rows - lines.length + index) * grid.cols
     const chars = [...line]
+    const start = (firstRow + index + 1) * grid.cols - chars.length
     chars.forEach((char, col) => {
       const cell = start + col
       grid.chars[cell] = char === ' ' ? '' : char
@@ -36,11 +49,11 @@ export function drawPanel(grid: CellGrid, lines: readonly string[], extraFlags: 
       grid.flags[cell] = BLANK | extraFlags
       grid.changedAt[cell] = Number.NEGATIVE_INFINITY
     })
-    // A wide character cut in half by the panel's edge must not leave its tail behind.
-    const after = start + chars.length
-    if (chars.length < grid.cols && ((grid.flags[after] ?? 0) & CellFlag.WideTail) !== 0) {
-      grid.chars[after] = ''
-      grid.flags[after] = BLANK
+    // Half of a wide character must not be left at the panel's edge.
+    const before = start - 1
+    if (chars.length < grid.cols && ((grid.flags[before] ?? 0) & CellFlag.Wide) !== 0) {
+      grid.chars[before] = ''
+      grid.flags[before] = BLANK
     }
   })
 }

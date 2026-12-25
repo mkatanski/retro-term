@@ -1,16 +1,17 @@
+import { MAX_CHANNELS } from '@shared/commands'
 import { PHOSPHOR_IDS } from '@shared/settings'
 import type { ControlId, RenderInput } from '../../contracts/render'
 import { brightnessGain } from '../../gpu/crt/crt-math'
 import { PHOSPHORS, type LinearRgb } from '../../gpu/phosphor'
-import { knobPointer } from './parts'
+import { channelPointer, knobPointer } from './parts'
 
-export const DYNAMICS_FLOATS = 44
+export const DYNAMICS_FLOATS = 64
 export const DYNAMICS_BYTES = DYNAMICS_FLOATS * 4
 
-export type DynamicsInput = Pick<RenderInput, 'settings' | 'leds' | 'controls' | 'signal'>
+export type DynamicsInput = Pick<RenderInput, 'settings' | 'leds' | 'channels' | 'controls' | 'signal'>
 
 const KNOB_IDS: readonly ControlId[] = ['knob-brightness', 'knob-glow', 'knob-interference']
-const KEY_IDS: readonly ControlId[] = ['button-color', 'button-ice', 'button-green', 'button-amber']
+const KEY_IDS: readonly ControlId[] = ['button-color', 'button-ice', 'button-green', 'button-amber', 'button-p7']
 
 const unit = (value: number): number => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0)
 
@@ -27,7 +28,7 @@ function tubeLight({ settings, signal }: DynamicsInput, raster: LinearRgb): numb
 /** Writes the `Dynamics` struct of chassis.wgsl: the state of everything on the chassis that moves or lights up. */
 export function packDynamics(target: Float32Array, input: DynamicsInput): void {
   if (target.length !== DYNAMICS_FLOATS) throw new Error(`The dynamics uniform needs ${DYNAMICS_FLOATS} floats, got ${target.length}`)
-  const { settings, leds, controls } = input
+  const { settings, leds, channels, controls } = input
   const highlight = (id: ControlId | undefined): number => (id !== undefined && controls.highlighted === id ? 1 : 0)
   const knobs = [settings.brightness, settings.glow, settings.interference]
 
@@ -39,8 +40,11 @@ export function packDynamics(target: Float32Array, input: DynamicsInput): void {
       highlight(KEY_IDS[index]),
       0,
     ]),
-    unit(leds.power), unit(leds.activity), unit(leds.fault), 0,
-    settings.sound ? 1 : 0, highlight('speaker'), 0, 0,
+    unit(leds.power), unit(leds.activity), unit(leds.fault), unit(leds.call),
+    ...channelPointer(channels.active), highlight('knob-channel'), 0,
+    ...Array.from({ length: MAX_CHANNELS }, (_, index) => unit(channels.lamps[index] ?? 0)),
+    settings.sound ? 1 : 0, 0, highlight('speaker'), 0,
+    0, controls.plateIn ? 1 : 0, highlight('plate'), 0,
     ...tubeLight(input, PHOSPHORS[settings.phosphor].rasterCentre),
     ...tubeLight(input, PHOSPHORS[settings.phosphor].rasterEdge),
   ])

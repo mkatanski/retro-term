@@ -7,6 +7,11 @@ export const FADE_SECONDS = 0.15
 export const GLITCH_SECONDS = 0.35
 export const FLASH_SECONDS = 0.18
 export const WOBBLE_SECONDS = 0.3
+export const DEGAUSS_SECONDS = 1.4
+export const LAMP_DIP_SECONDS = 0.5
+export const SYNC_LOSS_SECONDS = 0.2
+/** Opening and closing a screen of the monitor's own: just enough to be felt. */
+export const SCREEN_CHANGE_SECONDS = 0.12
 
 export const clamp01 = (value: number): number => Math.min(1, Math.max(0, value))
 
@@ -37,9 +42,27 @@ export const glitchAt = (age: number): number => (age >= 0 && age < GLITCH_SECON
 
 export const flashAt = (age: number): number => (age >= 0 && age < FLASH_SECONDS ? (1 - age / FLASH_SECONDS) ** 2 : 0)
 
-/** The dying swing of a degauss coil. */
+/** The dying swing of a coil. Only the first one is strong enough to count as a flash (NFR-08). */
 export function wobbleAt(age: number): number {
   if (age < 0 || age >= WOBBLE_SECONDS) return 0
   const p = age / WOBBLE_SECONDS
-  return 0.35 * (1 - p) * Math.abs(Math.sin(3 * Math.PI * p))
+  return 0.5 * (1 - p) ** 3 * Math.abs(Math.sin(3 * Math.PI * p))
 }
+
+/** Field of the degauss coil: all there at once, then it fades with the current, as its resistor heats up. */
+export const degaussAt = (age: number, seconds = DEGAUSS_SECONDS): number =>
+  age >= 0 && age < seconds ? (1 - age / seconds) ** 2 : 0
+
+/** Degaussing with reduced motion or effects off: down and up again, once (TUBE-04). */
+export const dipAt = (age: number): number => (age > 0 && age < FADE_SECONDS ? Math.sin((Math.PI * age) / FADE_SECONDS) : 0)
+
+const LAMP_FALL_SECONDS = 0.05
+
+/** The coil's inrush pulls the supply down, and the lamps with it. */
+export function lampDipAt(age: number): number {
+  if (age <= 0 || age >= LAMP_DIP_SECONDS) return 0
+  return smoothstep(progress(age, 0, LAMP_FALL_SECONDS)) * (1 - progress(age, LAMP_FALL_SECONDS, LAMP_DIP_SECONDS)) ** 2
+}
+
+/** What is left of the disturbance while the receiver locks on to another signal. */
+export const syncLossAt = (age: number, seconds: number): number => (age >= 0 && age < seconds ? (1 - age / seconds) ** 2 : 0)

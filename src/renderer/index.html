@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-state="booting">
+<html lang="en" data-state="booting" data-screen="boot" data-channel="1">
   <head>
     <meta charset="utf-8" />
     <!-- The same policy as the header the main process sends (window/renderer-source.ts), for any other way of loading. -->
@@ -23,6 +23,7 @@
     ></textarea>
     <div data-testid="terminal-mirror" role="log" aria-label="Terminal output"></div>
     <div data-testid="osd" role="status"></div>
+    <div data-testid="radar" role="status" tabindex="-1"></div>
     <div data-testid="message" role="alert"></div>
     <script type="module" src="./main.ts"></script>
   </body>

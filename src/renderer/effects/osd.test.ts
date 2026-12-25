@@ -18,12 +18,15 @@ const filled = (cols: number, rows: number): CellGrid => {
   return grid
 }
 
+/** Where the cursor usually is: nowhere near. */
+const BELOW = { col: 0, row: 4, visible: true }
+
 describe('OSD (FX-06)', () => {
   it('is empty and leaves the grid alone while hidden', () => {
     const osd = createOsd()
     const grid = filled(40, 10)
     expect(osd.text(0)).toBe('')
-    expect(osd.apply(grid, 0)).toBe(grid)
+    expect(osd.apply(grid, BELOW, 0)).toBe(grid)
     expect(grid.revision).toBe(7)
   })
 
@@ -35,31 +38,63 @@ describe('OSD (FX-06)', () => {
     osd.show('BRIGHTNESS', 65, 11.4)
     expect(osd.text(12.8)).toBe('BRIGHTNESS 65')
     expect(osd.text(13.3)).toBe('')
-    const fading = osd.apply(filled(40, 10), 13)
-    expect((fading.flags[8 * 40 + 2] ?? 0) & CellFlag.Dim).toBeTruthy()
-    expect((osd.apply(filled(40, 10), 11.5).flags[8 * 40 + 2] ?? 0) & CellFlag.Dim).toBeFalsy()
+    const fading = osd.apply(filled(40, 10), BELOW, 13)
+    expect((fading.flags[40 + 37] ?? 0) & CellFlag.Dim).toBeTruthy()
+    expect((osd.apply(filled(40, 10), BELOW, 11.5).flags[40 + 37] ?? 0) & CellFlag.Dim).toBeFalsy()
   })
 
-  it('draws a bar panel in three rows of the lower left without touching the source', () => {
+  it('draws a bar panel in three rows of the upper right without touching the source', () => {
     const osd = createOsd()
     const grid = filled(40, 10)
     osd.show('BRIGHTNESS', 60, 0)
-    const shown = osd.apply(grid, 0)
+    const shown = osd.apply(grid, BELOW, 0)
     expect(shown).not.toBe(grid)
-    expect(screen(shown).slice(7)).toEqual([
-      '┌──────────────────────────┐xxxxxxxxxxxx',
-      '│ BRIGHTNESS ▮▮▮▮▮▮▯▯▯▯ 60 │xxxxxxxxxxxx',
-      '└──────────────────────────┘xxxxxxxxxxxx',
+    expect(screen(shown).slice(0, 3)).toEqual([
+      'xxxxxxxxxxxx┌──────────────────────────┐',
+      'xxxxxxxxxxxx│ BRIGHTNESS ▮▮▮▮▮▮▯▯▯▯ 60 │',
+      'xxxxxxxxxxxx└──────────────────────────┘',
     ])
-    expect(screen(shown).slice(0, 7)).toEqual(screen(grid).slice(0, 7))
+    expect(screen(shown).slice(3)).toEqual(screen(grid).slice(3))
     expect(grid.chars.every((char) => char === 'x')).toBe(true)
+  })
+
+  it('makes way for a cursor that would be under it, and only for that', () => {
+    const osd = createOsd()
+    osd.show('SOUND', 'ON', 0)
+    const grid = createCellGrid(30, 10)
+    const rowOf = (cursor: { col: number; row: number; visible: boolean }): number =>
+      screen(osd.apply(grid, cursor, 0)).findIndex((line) => line.includes('SOUND ON'))
+    expect(rowOf({ col: 3, row: 0, visible: true })).toBe(1)
+    expect(rowOf({ col: 18, row: 0, visible: true })).toBe(8)
+    expect(rowOf({ col: 29, row: 2, visible: true })).toBe(8)
+    expect(rowOf({ col: 29, row: 3, visible: true })).toBe(1)
+    expect(rowOf({ col: 29, row: 2, visible: false })).toBe(1)
   })
 
   it('shows a word value without a bar', () => {
     const osd = createOsd()
     osd.show('SOUND', 'ON', 0)
     expect(osd.text(0)).toBe('SOUND ON')
-    expect(screen(osd.apply(createCellGrid(30, 5), 0))[3]).toBe('│ SOUND ON │')
+    expect(screen(osd.apply(createCellGrid(30, 5), BELOW, 0))[1]?.trim()).toBe('│ SOUND ON │')
+  })
+
+  it('shows a notice that has no value, such as another channel (CHAN-04)', () => {
+    const osd = createOsd()
+    osd.notice('CHANNEL 2', 0)
+    expect(osd.text(0)).toBe('CHANNEL 2')
+    expect(screen(osd.apply(createCellGrid(30, 5), BELOW, 0)).slice(0, 3).map((line) => line.trim())).toEqual(['┌───────────┐', '│ CHANNEL 2 │', '└───────────┘'])
+    osd.notice('COIL IS HOT', 1)
+    expect(osd.text(2.4)).toBe('COIL IS HOT')
+    expect(osd.text(2.9)).toBe('')
+  })
+
+  it.each([
+    [40, 1, 'ALL CHANNELS IN USE'],
+    [12, 5, 'ALL CHANNELS'],
+  ])('cuts a notice only where a %s x %s grid has no room for it (CHAN-02)', (cols, rows, expected) => {
+    const osd = createOsd()
+    osd.notice('ALL CHANNELS IN USE', 0)
+    expect(screen(osd.apply(createCellGrid(cols, rows), BELOW, 0)).map((line) => line.trim()).filter((line) => line !== '')).toEqual([expected])
   })
 
   it.each([
@@ -71,7 +106,7 @@ describe('OSD (FX-06)', () => {
   ])('fits a %s x %s grid', (cols, rows, expected) => {
     const osd = createOsd()
     osd.show('BRIGHTNESS', 60, 0)
-    const lines = screen(osd.apply(createCellGrid(cols, rows), 0)).filter((line) => line !== '')
+    const lines = screen(osd.apply(createCellGrid(cols, rows), BELOW, 0)).map((line) => line.trim()).filter((line) => line !== '')
     expect(lines.length).toBeLessThanOrEqual(3)
     expect(lines.every((line) => line.length <= cols)).toBe(true)
     expect(lines).toEqual(expected)
@@ -80,40 +115,41 @@ describe('OSD (FX-06)', () => {
   it('survives a grid with no room at all', () => {
     const osd = createOsd()
     osd.show('BRIGHTNESS', 60, 0)
-    expect(() => osd.apply(createCellGrid(0, 0), 0)).not.toThrow()
+    expect(() => osd.apply(createCellGrid(0, 0), BELOW, 0)).not.toThrow()
   })
 
   it('leaves no half of a wide character at its edge', () => {
     const grid = createCellGrid(40, 5)
-    const edge = 3 * 40 + 11
+    const edge = 40 + 40 - 12 - 1
     grid.chars[edge] = '漢'
     grid.flags[edge] = CellFlag.Wide
     grid.flags[edge + 1] = CellFlag.WideTail
     const osd = createOsd()
     osd.show('SOUND', 'ON', 0)
-    const shown = osd.apply(grid, 0)
-    expect(shown.chars[edge + 1]).toBe('')
-    expect((shown.flags[edge + 1] ?? 0) & CellFlag.WideTail).toBe(0)
+    const shown = osd.apply(grid, BELOW, 0)
+    expect(shown.chars[edge + 1]).toBe('│')
+    expect(shown.chars[edge]).toBe('')
+    expect((shown.flags[edge] ?? 0) & CellFlag.Wide).toBe(0)
   })
 
   it('moves the revision forward whenever the picture changes, including when it hides', () => {
     const osd = createOsd()
     const grid = filled(40, 10)
-    const seen: number[] = [osd.apply(grid, 0).revision]
+    const seen: number[] = [osd.apply(grid, BELOW, 0).revision]
     osd.show('GLOW', 50, 1)
-    const shown = osd.apply(grid, 1)
+    const shown = osd.apply(grid, BELOW, 1)
     seen.push(shown.revision)
-    expect(osd.apply(grid, 1.1)).toBe(shown)
+    expect(osd.apply(grid, BELOW, 1.1)).toBe(shown)
     osd.show('GLOW', 55, 1.2)
-    seen.push(osd.apply(grid, 1.2).revision)
+    seen.push(osd.apply(grid, BELOW, 1.2).revision)
     grid.revision += 1
-    seen.push(osd.apply(grid, 1.3).revision)
-    seen.push(osd.apply(grid, 2.8).revision)
-    seen.push(osd.apply(grid, 3.5).revision)
+    seen.push(osd.apply(grid, BELOW, 1.3).revision)
+    seen.push(osd.apply(grid, BELOW, 2.8).revision)
+    seen.push(osd.apply(grid, BELOW, 3.5).revision)
     seen.forEach((revision, index) => {
       if (index > 0) expect(revision).toBeGreaterThan(seen[index - 1] ?? Infinity)
     })
-    expect(osd.apply(grid, 3.6)).toBe(grid)
+    expect(osd.apply(grid, BELOW, 3.6)).toBe(grid)
     expect(grid.revision).toBe(seen.at(-1))
   })
 })

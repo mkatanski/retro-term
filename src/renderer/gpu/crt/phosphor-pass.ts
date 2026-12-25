@@ -3,12 +3,15 @@ import type { PassContext, PhosphorPass } from '../../contracts/render'
 import { LIGHT_FORMAT } from '../gpu-device'
 import { lightTextureSize } from '../light-texture'
 import { PHOSPHORS } from '../phosphor'
+import { AFTERGLOW_AMOUNT } from './afterglow'
 import { AFTERGLOW_CUTOFF, TAIL_KNEE } from './crt-math'
 import { createFullscreenPipeline, drawFullscreen } from './fullscreen-pipeline'
 import type { PassProfiler } from './pass-profiler'
 import phosphorWgsl from './phosphor.wgsl?raw'
+import { TWO_LAYERS } from './two-layers'
 
-const EFFECT_AMOUNT = { off: 0, subtle: 0.5, full: 1 } as const
+/** Of the struct Afterglow in phosphor.wgsl. */
+const UNIFORM_FLOATS = 20
 
 interface Target {
   readonly texture: GPUTexture
@@ -18,7 +21,8 @@ interface Target {
 /**
  * Phosphor persistence. Keeps the glow of the previous frame in a second texture and swaps the two
  * every frame: the picture is the brighter of the fresh text and the decayed afterglow, so a still
- * picture is exactly its text.
+ * picture is exactly its text. The texture of the previous frame stays intact while the next one is
+ * drawn; the burn-in pass relies on that.
  */
 export function createPhosphorPass(device: GPUDevice, profiler?: PassProfiler): PhosphorPass {
   const layout = device.createBindGroupLayout({
@@ -38,8 +42,8 @@ export function createPhosphorPass(device: GPUDevice, profiler?: PassProfiler): 
     layout,
   })
   const sampler = device.createSampler({ label: 'phosphor text', magFilter: 'linear', minFilter: 'linear' })
-  const uniforms = device.createBuffer({ label: 'afterglow', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
-  const data = new Float32Array(8)
+  const uniforms = device.createBuffer({ label: 'afterglow', size: UNIFORM_FLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
+  const data = new Float32Array(UNIFORM_FLOATS)
 
   let targets: readonly [Target, Target] | null = null
   let current = 0
@@ -92,13 +96,19 @@ export function createPhosphorPass(device: GPUDevice, profiler?: PassProfiler): 
       if (targets === null) throw new Error('PhosphorPass.encode called before resize')
       const { settings } = context.input
       const phosphor = PHOSPHORS[settings.phosphor]
-      const amount = EFFECT_AMOUNT[settings.effects]
+      const amount = AFTERGLOW_AMOUNT[settings.effects]
       // Afterglow of another tube would keep the old hue: start again from the text (COLOR-01).
       const keep = !fresh && tube === settings.phosphor && amount > 0
+      const layers = TWO_LAYERS[settings.phosphor]
+      data.fill(0)
       data.set([
         phosphor.decay[0] * amount, phosphor.decay[1] * amount, phosphor.decay[2] * amount, context.dt,
-        TAIL_KNEE, AFTERGLOW_CUTOFF, keep ? 1 : 0, 0,
+        layers?.knee ?? TAIL_KNEE, AFTERGLOW_CUTOFF, keep ? 1 : 0, layers === undefined ? 0 : 1,
       ])
+      if (layers !== undefined) {
+        const { struck, struckFrom, struckFull, drop, held } = layers
+        data.set([...struck, struckFrom, drop[0] * amount, drop[1] * amount, drop[2] * amount, struckFull, ...held], 8)
+      }
       device.queue.writeBuffer(uniforms, 0, data)
       fresh = false
       tube = settings.phosphor

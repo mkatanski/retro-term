@@ -1,4 +1,5 @@
 import type { PtySpawnOptions } from '@shared/ipc'
+import { isTyped } from '@shared/is-typed'
 import { FlowControl } from './flow-control'
 import { OutputBatcher } from './output-batcher'
 import type { PtyExit, PtyProcess } from './pty-process'
@@ -6,6 +7,8 @@ import type { PtyExit, PtyProcess } from './pty-process'
 /** Every resize makes full-screen programs redraw, so a window drag must not send them all. */
 export const RESIZE_INTERVAL_MS = 50
 const DRAIN_CHECK_MS = 50
+/** Writes that may wait for a program. No program has this many questions open and still wants the next answer. */
+export const MOST_UNREAD = 1000
 /** A shell may ignore the hangup, and a stopped one does not even notice it. */
 export const HANGUP_GRACE_MS = 1000
 
@@ -62,7 +65,12 @@ export class PtySession {
     })
   }
 
+  /**
+   * A program can put questions to the terminal for ever without reading one answer. Those would pile up here, so
+   * they are dropped at some point; what the user types never is (NFR-09).
+   */
   write(data: string): void {
+    if (this.#pty.unread >= MOST_UNREAD && !isTyped(data)) return
     this.#pty.write(data)
   }
 

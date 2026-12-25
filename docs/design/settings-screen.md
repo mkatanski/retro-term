@@ -1,0 +1,250 @@
+# The settings screen
+
+Chosen from three designs that were drawn through the real picture chain and judged twice. The base is "the dial" (branch `design/settings-constraints`, mock-up code in `src/renderer/lab/settings-constraints/` there, pictures in `.lab/design/constraints/`). Find, undo and the wording of conflicts come from `design/settings-keyboard`, the figure per row and the overview of all shortcuts from `design/settings-atmosphere`. Where this document and a picture differ, this document counts.
+
+## 1. The idea
+
+**Everything is a scale with a needle.** Pages are stations on a tuning dial, a slider is a scale, a choice is a scale with named stops, a switch is one with two, the scroll bar is one. One form, one gesture, one pair of keys (left, right).
+
+**What is left over is a measuring field**, wired to the focused row, on which the monitor shows what that row does. It is never needed to use a page.
+
+**Every change counts at once and is saved; undo takes it back.** There is no OK and no Cancel.
+
+No meaning depends on colour. States differ by frame, fill, hatching and light, so all five phosphors and `off` get the same screen. No bold: it closes the letters at 18.75 px. Capitals mean a control, mixed case a sentence.
+
+## 2. Layout
+
+**Text size:** `panelFontSize(window, dpr)` in `src/renderer/panel/panel-font-size.ts`: the largest of `FONT_SIZES` from 25 up that gives at least 104 x 20 cells, else 18.75. Never smaller when the window grows. The radar uses it too.
+
+| Rows of the screen | R >= 18 | R < 18 |
+|---|---|---|
+| Dial: names, then scale | 0, 1 | 0, 1 |
+| Blank (KEYS uses it for its overview) | 2 | - |
+| Content | 3 .. R-4 | 2 .. R-4 |
+| Rule (stroke at 0.6 of the row) | R-3 | R-3 |
+| Help of the focused row | R-2 | R-2 |
+| Keys that work now | R-1 | R-1 |
+
+Every help text fits into the smallest window. A message that is longer (`DEGAUSS is now ... NEXT EFFECT LEVEL has no shortcut.`) takes the line of the keys as well while it lasts.
+
+**Columns.**
+- **C >= 104, wide:** controls `P = clamp(floor(C / 2), 55, 74)` columns from 0; field from P + 3 to C with its title in its first row, so control rows start one row lower.
+- **74 <= C < 104, narrow:** controls take 55 columns; from column 58 a small field without title and graph paper shows the same figure in its compact form. With 9 or more rows left below the controls the field goes there instead, at full width.
+- **C < 74:** controls only, in all columns.
+
+**A row:** 0 changed lamp; label from 2, at most 20 letters; from 24 on 31 columns of control: a slider has 24 for the scale and 7 for the reading, right-aligned; a choice, a switch and an action may use all 31. What P has beyond 55 goes to the scales.
+
+**Names on a scale:** one whole-cell gap for all, at least 2 blanks, the remainder left at the end; on the dial the gap is as large as the width allows and the remainder is split between both ends, so that the stations span the whole scale. A base line at 0.97 H below them, without ticks; the factory value is a dot on that line with at least 2 px of dark above it. The dial keeps its ticks, they point down.
+
+**Free space, in this order:** larger text; blank lines between groups (the last group first), then between all rows; longer scales up to P = 74; the rest is field. In the field nothing is enlarged to fill it: squares are 2 columns wide, a larger field has more of them, the figure stands in the middle.
+
+**Too little height:** the page scrolls round the focused row and shows a scroll scale at the right end of the controls, its group notches clickable.
+
+Checked sizes: 720x520 at 1x (55 x 11) and 2x (74 x 15), 720x1000, 1283x861 (104 x 20), 1800x1100 (122 x 22), 2560x1440 (114 x 20), 1800x520 (218 x 15).
+
+## 3. Pages
+
+`*` changed, `#` focused, `[ ]` chosen, `o` factory, `|` needle, `-` dim base line.
+
+```
+ 0  [1 PICTURE]   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+ 1 '''''''|''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
+    PHOSPHOR               COLOR  ICE  GREEN [AMBER] P7        AFTERGLOW   58 MS TO 10 %
+  *#BRIGHTNESS##########   ===============o==|______    72 --o +-------------------------+
+    GLOW                   ============|____________    50     |                         |
+    INTERFERENCE           ======|__________________    25     |   the figure of the     |
+                                                               |   focused row on        |
+    EFFECTS                OFF  SUBTLE [FULL]                  |   graph paper           |
+  * TEXT SIZE, PERCENT     50  75  100 [125] 150  175  200     |                         |
+                                                               |                         |
+    BURN-IN                ========|________________    35     |                         |
+  * GLASS                  ===|______o______________    15     |                         |
+    DEGAUSS                [> NOW ]                            +-------------------------+
+    -----------------------------------------------------------------------------------
+    Strength of the beam. Also the knob marked BRT.               3 CHANNELS KEEP RUNNING
+    < > turn   RETURN type   R back to 65   U undo   / find   ESC close
+```
+
+| Page | Rows: setting, control |
+|---|---|
+| 1 PICTURE | PHOSPHOR choice · BRIGHTNESS, GLOW, INTERFERENCE sliders · EFFECTS choice · TEXT SIZE, PERCENT choice (`FONT_SIZES` as 50 to 200) · BURN-IN, GLASS sliders · DEGAUSS `NOW` |
+| 2 BEHAVIOUR | BOOT SEQUENCE, REACT TO LOAD, DRAW PICTURES SLOWLY switches · RADAR AFTER, MINUTES choice (NEVER 1 3 5 10 30) · RADAR `SHOW NOW` |
+| 3 SOUND | SOUND switch · VOLUME, MAINS HUM sliders · KEY CLICKS switch |
+| 4 CALLS | CALL AFTER choice (NEVER 5S 10S 30S 1M 5M) · PROGRAMS MAY CALL, SHOW IN THE DOCK switches |
+| 5 WINDOW | DROP-DOWN KEY shortcut · STATE OF THE KEY information (READY, TAKEN, OFF) · HIDE ON APP SWITCH switch |
+| 6 KEYS | all commands with their shortcuts, section 4 |
+| 7 SERVICE | VERSION, ELECTRON, CHROME, GPU, SHELL, UPTIME, CHANNELS information · FACTORY SETTINGS `RESTORE` |
+
+**The dial** carries a small lamp in front of a page that holds changed values, and a filled one when something is wrong there (5 WINDOW while its key is taken). With the focus on the dial the help line says it in words: `Amber, 72. 2 changed.`
+
+**The field** follows the focus, and the pointer while it rests on another row; so does the help line. Title left, reading right.
+
+| Row | Figure and reading |
+|---|---|
+| Dial, BRIGHTNESS, GLOW, INTERFERENCE | test card: circle, seven converging lines, gratings, 8 grey steps, corner circles; the part to look at is lit. `ALL 8 STEPS SHOULD SHOW`, `LINES SHOULD STAY APART`, `CIRCLE SHOULD STAND STILL` |
+| PHOSPHOR | afterglow curves of the chosen tube, one per colour channel; time to 10 % with the effects as they are; `NONE WHILE EFFECTS OFF` |
+| EFFECTS | a raster grid on the glass, bent and lined as the level says |
+| TEXT SIZE | a ladder of cells in the sizes, the chosen one lit; `TERMINAL 83 x 16` |
+| BURN-IN | a figure and its faint ghost beside it, as strong as set; `FULL AFTER 20 MINUTES` |
+| GLASS | dust, streaks and a fingerprint, as many as set |
+| DEGAUSS | coil and its dying field; `COIL READY` |
+| BOOT SEQUENCE | four moments of the start as small screens |
+| REACT TO LOAD | the last minute of real load as a trace, below it the picture getting narrower; `LOAD 23 %` |
+| DRAW PICTURES SLOWLY | a picture half drawn, with the line that is being written |
+| RADAR (both) | idle clock: 30 minutes on a face, the idle time as a heavy arc, a sweep where it ends; `RADAR AFTER 10 MIN` |
+| VOLUME | needle meter |
+| SOUND, MAINS HUM, KEY CLICKS | loudspeaker trace: hum and clicks at the present level, a flat line when off; `SILENT` |
+| CALLS (all) | LS, GIT PUSH, TESTS, BUILD on a logarithmic time axis; those past the limit call; `CALLS AFTER 10 S` |
+| WINDOW (all) | the monitor coming down over other windows; `ABOVE EVERY APP` |
+| SERVICE | the tube in section with its beam; `PHOSPHOR AMBER`. On FACTORY SETTINGS: the list of section 8 |
+
+The live ones (load, uptime) redraw once a second at most and stand still otherwise.
+
+## 4. KEYS
+
+**Overview**, from 104 x 20 cells while nothing is being recorded: all commands in three columns over the full width, rows 2 .. R-4, no field. Left EDIT, VIEW, WINDOW; middle CHANNELS; right MONITOR. Label, dim leader dots, shortcut as `CMD+SHIFT+E` (`NONE` dim). Each column is as wide as its longest label and shortcut need and the rest is shared, so that no default label is cut at 104 columns. Two blanks between label and shortcut at least; a long shortcut shortens the label with `…`, never itself. Left and Right change the column, staying in the row where possible.
+
+**List**, in smaller screens and while recording: `COMMAND_GROUPS` and `COMMAND_IDS` in order, one under the other; the first line always names the group of the next. Shortcuts as key caps. Left and Right jump to the previous and next group. When recording starts from the overview the list stands with that command in view; afterwards the overview returns with the focus on it.
+
+**Buttons** in drawers are framed like an action, without its arrow; the brackets in this text only stand for the frame. **Key caps:** letters keep a quarter of a column from the frame on both sides. Frame 1.25 px from 0.12 to 0.84 H with a heavier lower edge, 2 columns apart. Names: CTRL OPT CMD SHIFT, then the key, in the order of the canonical spelling.
+
+### Recorder
+
+Return, Space, a click on the shortcut or a double click on the row opens a drawer below the row: a heavy frame round the row and the next lines, on the upper edge of the first and inside the last, so that it touches no key cap and no button; the rows below move down. The field shows the keyboard. In narrow screens the list shrinks to the drawer and the keyboard stands below it, beginning where the words of the drawer do. Where it has no lines to spare there, F13 to F20 (in two rows) and the legend stand on its right.
+
+The keyboard shows, for the modifiers held: free keys in a thin frame, taken ones hatched, those of macOS and of the shell crossed out, held ones filled, with dark letters or a dark arrow; above it a row F13 to F20; below it a legend, and the name of the command whose key the pointer is on. Keys and modifiers can be clicked: a modifier latches, a key completes the shortcut, so the mouse alone can record. With Ctrl alone, Alt alone, Shift alone all keys are crossed out and the title says `CTRL ALONE BELONGS TO THE SHELL`.
+
+| State | In the drawer | Leaves by |
+|---|---|---|
+| waiting | `PRESS THE NEW SHORTCUT` / `Hold CMD, or CTRL and OPT, or use F13 to F20.` | keys: checked |
+| holding | caps of what is held and an empty one | released: waiting |
+| refused, `needs-command` | the caps, crossed out / `That key belongs to the shell. Hold CMD, or CTRL and OPT, or use F13 to F20.` | another shortcut: checked |
+| refused, `reserved` | the caps, crossed out / `That one belongs to macOS. Try another.` | another shortcut: checked |
+| free, or the same as before | - | saved, drawer closes |
+| taken | two lines: `DEGAUSS  CMD SHIFT D > CMD SHIFT E` / `NEXT EFFECT LEVEL  CMD SHIFT E > NONE`, and two buttons `[MOVE IT] [LEAVE IT]`, the first focused | Return or the same shortcut again: saved; Left, Right choose; Esc: both stay; another shortcut: checked |
+
+While both rows of a conflict are in view the losing one is crossed out and a hot line with an arrowhead runs to it through the gutter. In every state but `taken`, bare Delete means no shortcut, bare Esc leaves things as they were; both stand in the drawer and nowhere else. The help line says `No shortcut does anything while this one is asked for.`, the key line `ANY SHORTCUT record it`, after a refused one `ANY SHORTCUT try another`. While a taken one waits for an answer the help line asks `PASTE has this shortcut. Move it?` and the key line says `< > choose   RETURN do it   ANY SHORTCUT try another   ESC leave it`.
+
+After saving the help line says for 4 s `DEGAUSS is now CMD SHIFT E. NEXT EFFECT LEVEL has no shortcut.` When macOS refuses the global one, 5 WINDOW shows STATE OF THE KEY `TAKEN` and the help line `Another app holds this key. Record a different one.`
+
+While the recorder or the find line is open, no shortcut of the menu acts and the global one is released (`captureShortcut(true)`); it always ends when the drawer or line closes, the screen closes or the window loses focus.
+
+The same drawer serves DROP-DOWN KEY on 5 WINDOW.
+
+## 5. Rows and their states
+
+Strokes in CSS px at a row pitch of 26.5, growing with it; light in brackets. H is the row pitch.
+
+| Kind | Normal | Focused |
+|---|---|---|
+| Label | text, full light | the 22 columns 1 .. 22 filled, text dark |
+| Slider | base line at 0.80 H and 21 ticks (0.4), bar 0.15 H thick (0.8), needle 3 (1.2) from 0.12 to 0.90 H | base line 0.75, bar 1.2, needle 2.0, reading hot |
+| Choice, switch | names dim, the chosen one in full light in a frame (1.5, 1.0) half a column wider each side | the chosen one filled, no frame |
+| Action | frame 2.5 (0.9) with an arrow | filled, the same arrow dark |
+| Information | label dim, value plain | value hot |
+
+| State | Looks like |
+|---|---|
+| Focused, wide | a wire from the last thing drawn in the row to a lamp on the edge of the field; the twin on the chassis (knob, phosphor key) is highlighted |
+| Hovered | four corner marks round the label, pointer cursor. Hover never moves the focus |
+| Dragged | needle 5 wide |
+| Changed | lamp in column 0, factory dot on the scale, `R back to 65` in the key line |
+| Without effect now | base line dashed and `IDLE` in place of the reading, but for the focused row, whose number counts; still adjustable; the help line says why |
+
+**When the picture is hard to read** (brightness < 25; with effects on, glow > 80 or interference > 70) dim text is drawn in full light. What would be filled gets a heavy frame (2.5, 2.0) and hot letters instead: light that spreads closes dark letters.
+
+## 6. Keyboard
+
+| Key | Does |
+|---|---|
+| Up, Down | previous, next row, information included; Up from the first row reaches the dial. No wrapping |
+| Tab, Shift+Tab | dial, rows, dial |
+| Left, Right | slider: to the next multiple of 5, with Shift by 1; choice: one stop, no wrapping; switch: OFF, ON; dial: page; KEYS: column or group |
+| Home, End | on a slider and a choice its first, last value; elsewhere the first, last row |
+| Page Up, Page Down | a view in a list that scrolls |
+| Return | slider: type a value in the reading (digits, Return sets, Esc cancels); switch flips; choice: next stop, wrapping; action runs; shortcut: recorder; information: copies all lines |
+| Space | as Return, but nothing on a slider |
+| R | factory value of the row, also of a shortcut (asks like the recorder when it is taken) |
+| Delete | on a shortcut: none. Nowhere else |
+| U, Cmd+Z; Shift+U, Cmd+Shift+Z | undo; redo |
+| 1 to 7 | page |
+| / | find |
+| Esc | drag: the value before it; typed value, drawer, question, find: closes that; else closes the screen |
+| the shortcut of SETTINGS | closes, from everywhere but the recorder |
+
+Shortcuts of MONITOR, VIEW, Minimize and Close Window work, and their row follows; Process Radar closes the screen first; Answer Call closes it and answers; the others do nothing. The menu item, the name plate and Esc work also when SETTINGS has no shortcut.
+
+**Undo** has 100 steps since the screen was opened, changes on the chassis and by shortcut included. Changes of the same setting less than 2 s apart are one step, so is a drag, a moved shortcut and a restore. The focus goes to the row that changed, and the help line says `BRIGHTNESS is back at 65.`; `Nothing to undo.`
+
+**Find** (`/`, or a click on `/ find`) replaces the dial's names by a line `/ GL_`. Below it the matching rows of all pages, live: Up, Down, Left, Right, Return, R work on them at once. Every typed character goes to the line, so U, R and digits do not act there; Backspace deletes. The text may stand anywhere in label, page name or the plain words of section 9. Empty, it lists everything that differs from the factory. A pressed shortcut is looked up instead of carried out: its owner, or `CMD SHIFT Y is free.`, with its keys filled on the keyboard in the field. Tab goes to the row's page, Esc back to where one was. Nothing found: `Nothing here is called XYZ.`
+
+## 7. Mouse
+
+- A position goes through `pointToPicture(client, geometry())` before anything is looked up. A row is hit over its whole height and width.
+- **Slider:** press moves the needle there and takes it; within 8 px of the needle it is taken without a jump. The pointer is captured, only x counts, and the value changes only once the pointer has moved 1 px, so a sagging picture does not creep. The needle catches the factory dot within 1. A click on the reading types a value.
+- **Choice, dial:** click a name, or drag the frame. **Switch:** a click anywhere on it flips it. A click on a label only focuses the row.
+- **Every hint in the key line is a button** and does what its key does.
+- The wheel scrolls lists and never changes a value. Knobs and keys of the chassis keep working, and so do all shortcuts but those for the text behind the settings; a channel's closes them, and so does Cmd+W. What the monitor has to say, `COIL IS HOT` or `PHOSPHOR GREEN`, stands in the help line instead of an OSD.
+
+## 8. Restore
+
+`RESTORE` opens the drawer: `Puts 4 settings and 1 shortcut back.` and two buttons `[KEEP MINE] [RESTORE]` with the focus on the first. Left, Right choose, Return does, Esc keeps. Key repeat, and any Return or click within 300 ms of the opening, is ignored, so neither a held key nor a double click restores. The field lists each change from present to factory, `GLOW  72 > 50`, `ANSWER CALL  CMD SHIFT D > CMD J`, and `AND 3 MORE` when it is full, to which Up, Down and the wheel lead while the question is open. The small field puts each value below its name, or names only where that has no room; without a wide field the list takes the place of the information rows while the drawer is open. Afterwards: `Restored. U brings your settings back.` With nothing changed the row is information: `NOTHING CHANGED`, and Return is not offered.
+
+## 9. Words
+
+Help lines have at most 53 characters. In brackets the plain words that find also matches.
+
+| Row | Help |
+|---|---|
+| PHOSPHOR (colour, theme) | `Coating of the tube. Also the five square keys.` |
+| BRIGHTNESS (contrast) / GLOW (bloom, blur) | `Strength of the beam. Also the knob marked BRT.` / `Light that spreads in the glass. Also the knob GLOW.` |
+| INTERFERENCE (noise, snow, glitch) | `Snow and shaking lines. Also the knob marked INT.` |
+| EFFECTS (crt, curve, scanlines) / TEXT SIZE (font, zoom) | `OFF gives flat, steady, crisp text.` / `Size of the text in the terminal, not on this screen.` |
+| BURN-IN (ghost) / GLASS (dust, reflection) | `How strongly a still picture stays in the phosphor.` / `Dust, fingerprints and the reflection on the glass.` |
+| DEGAUSS (coil) | `Shakes the stains out of the picture. Takes a moment.` |
+| BOOT SEQUENCE (start) / REACT TO LOAD (cpu) | `The monitor tests itself when it is switched on.` / `Hum and picture follow how hard the Mac is working.` |
+| DRAW PICTURES SLOWLY (images, scan) | `Pictures appear line by line instead of at once.` |
+| RADAR AFTER (idle, processes, screensaver) / RADAR | `Shows the running processes when nothing happens.` / `Closes this screen and shows the process radar.` |
+| SOUND / VOLUME / MAINS HUM / KEY CLICKS | `Every sound the monitor makes.` / `Loudness of everything.` / `Share of the mains hum in it.` / `A relay answers every key.` |
+| CALL AFTER (notify, done) / PROGRAMS MAY CALL (bell, claude) / SHOW IN THE DOCK (badge) | `Calls when a command ends that ran longer than this.` / `Programs may call too: bell, notice or a question.` / `A call also shows on the icon in the Dock.` |
+| DROP-DOWN KEY (global, hotkey) / HIDE ON APP SWITCH | `Drops the monitor from the top edge, in any app.` / `The dropped monitor leaves when you use another app.` |
+| STATE OF THE KEY: READY / TAKEN / OFF | `macOS gives this key to Retro-Term.` / `Another app holds this key. Record a different one.` / `No key is set, so nothing drops down.` |
+| SERVICE rows / FACTORY SETTINGS (reset, default) | `For a bug report. RETURN copies all the lines.` / `Puts every setting and shortcut back. Asks first.` |
+| a command | `RETURN records a new shortcut for it.` |
+| without effect | `Shows nothing while EFFECTS is OFF.` / `Not heard while SOUND is OFF.` |
+
+Key line: `< > turn`, `RETURN type` / `next` / `switch` / `do it` / `record` / `copy`, `DELETE no shortcut`, `R back to <value>` (only on a changed row), `U undo` (only when there is something), `/ find`, `ESC close`. It drops hints from the left of `/ find` when they do not fit, never `ESC close`.
+
+On wide screens the right of the help line says `3 CHANNELS KEEP RUNNING` (those whose shell has not ended), or filled `CHANNEL 2 CALLS`: a click on that, or the shortcut of Answer Call, closes the screen and answers.
+
+## 10. Motion
+
+| Open | 0 ms | | done at 240 ms |
+|---|---|---|---|
+| | the dial grows from its middle, 0-80 | rows written from the top, 40-180 | the beam draws the field, 80-240 |
+
+A page: the needle slides in 100 ms, rows are written in 100 ms, the field in 160 ms. Closing takes 0 ms: the terminal is there in the next frame and the settings fade as afterglow. Find, drawer, question, values and messages come at once. Input counts from the first frame and ends the motion. Values never ease. Nothing blinks. With `off` or reduced motion every change is one frame. With key clicks on, keys click here as in the terminal; the screen has no other sounds.
+
+The layout is a function of window, pixel ratio, page and state. The state holds page, focused row, drawer, find text and undo, never a pixel, so a resize cannot lose the focus. A resize ends a drag and keeps its value. The screen reopens on the last page and row.
+
+## 11. Semantic DOM
+
+`role=dialog` "Settings" (`data-testid="settings"`, `data-page`), modal; the terminal mirror is `inert` meanwhile. Real focus sits on the elements, it is the drawn focus, and their key events drive the screen, so nothing can reach the shell.
+
+| Drawn | Element |
+|---|---|
+| dial | `tablist` "Pages", 7 `tab`s named without number ("Picture"), one `tabpanel` |
+| slider | `slider`, 0 to 100, name in sentence case without the unit ("Burn-in"), value text `72, factory 65` |
+| typed value | `spinbutton` of the same name |
+| choice | `radiogroup` with `radio`s ("Text size": "125 %") |
+| switch | `switch` |
+| action | `button` "Degauss now", "Show the radar now", "Restore factory settings" |
+| shortcut | `button` "Degauss", `aria-keyshortcuts` and a description "Command Shift D, changed" |
+| information | `term` and `definition` |
+| recorder | `alertdialog` "New shortcut for Degauss", its lines a live region; buttons "Move it", "Leave it" |
+| restore | `alertdialog` "Restore factory settings?", buttons "Keep mine", "Restore" |
+| find | `searchbox` "Find"; the results are the same widgets |
+| help line and messages | one `status` |
+| hints | `button`s without tab stop, named by their words ("Close", "Find", "Undo", "Back to 65") |
+
+Each element lies over its drawing, mapped through the curvature, with `pointer-events: none`: the mouse goes through section 7, tests may click with coordinates or act by keys. A changed row has `data-changed="true"`, one without effect `aria-description` with the reason.

@@ -7,7 +7,7 @@ import { registerIpc, type IpcEndpoint } from './register-ipc'
 
 type Listener = (event: string, ...args: unknown[]) => unknown
 
-const INFO: AppInfo = { e2e: true, version: '1.0.0', skipBoot: true, simulateNoGpu: false }
+const INFO: AppInfo = { e2e: true, version: '1.0.0', skipBoot: true, simulateNoGpu: false, electron: '45', chrome: '156' }
 
 describe('registerIpc', () => {
   const calls: unknown[][] = []
@@ -38,10 +38,15 @@ describe('registerIpc', () => {
         write: (...args) => calls.push(['write', ...args]),
         resize: (...args) => calls.push(['resize', ...args]),
         ack: (...args) => calls.push(['ack', ...args]),
+        kill: (...args) => calls.push(['kill', ...args]),
       },
       settings: new SettingsStore({ read: () => undefined, save: () => undefined }),
       clipboard: createMemoryClipboard(),
       onWindowCommand: (command) => calls.push(['window', command]),
+      onCallsWaiting: (count) => calls.push(['calls', count]),
+      watchProcesses: (on) => calls.push(['watch', on]),
+      captureShortcut: (on) => calls.push(['capture', on]),
+      dropDownState: () => 'taken',
     })
   })
   afterEach(() => {
@@ -57,11 +62,13 @@ describe('registerIpc', () => {
     send(IPC.ptyWrite, 'one', 'ls\r')
     send(IPC.ptyResize, 'one', 100, 30)
     send(IPC.ptyAck, 'one', 5)
+    send(IPC.ptyKill, 'one')
     expect(calls).toEqual([
       ['spawn', { cols: 80, rows: 24 }],
       ['write', 'one', 'ls\r'],
       ['resize', 'one', 100, 30],
       ['ack', 'one', 5],
+      ['kill', 'one'],
     ])
   })
 
@@ -74,6 +81,14 @@ describe('registerIpc', () => {
   it('reads and writes the clipboard', async () => {
     await invoke(IPC.clipboardWrite, 'copied')
     expect(await invoke(IPC.clipboardRead)).toBe('copied')
+  })
+
+  it('passes calls, the process watch and shortcut recording on', async () => {
+    send(IPC.callsWaiting, 2)
+    send(IPC.watchProcesses, true)
+    send(IPC.captureShortcut, false)
+    expect(calls).toEqual([['calls', 2], ['watch', true], ['capture', false]])
+    expect(await invoke(IPC.dropDownState)).toBe('taken')
   })
 
   it('passes window commands on', () => {
@@ -95,6 +110,11 @@ describe('registerIpc', () => {
     [IPC.ptyAck, ['one', -5]],
     [IPC.ptyAck, ['one', '5']],
     [IPC.windowCommand, ['explode']],
+    [IPC.ptyKill, [7]],
+    [IPC.callsWaiting, [9]],
+    [IPC.callsWaiting, [-1]],
+    [IPC.watchProcesses, ['yes']],
+    [IPC.captureShortcut, []],
   ])('NFR-06 drops a malformed %s message', (channel, args) => {
     send(channel, ...args)
     expect(calls).toEqual([])
@@ -111,7 +131,10 @@ describe('registerIpc', () => {
   })
 
   it('covers every channel that starts in the renderer', () => {
-    const fromMain: string[] = [IPC.ptyData, IPC.ptyExit, IPC.settingsChanged, IPC.menuCommand]
+    const fromMain: string[] = [
+      IPC.ptyData, IPC.ptyExit, IPC.settingsChanged, IPC.menuCommand,
+      IPC.windowPlace, IPC.windowLowered, IPC.systemLoad, IPC.processes, IPC.dropDownChanged,
+    ]
     expect([...handlers.keys(), ...listeners.keys()].sort()).toEqual(Object.values(IPC).filter((channel) => !fromMain.includes(channel)).sort())
   })
 })

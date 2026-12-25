@@ -17,16 +17,20 @@ const overlap = (a: Rect, b: Rect): Size => ({
 export function resolveWindowBounds(saved: unknown, workAreas: readonly [Rect, ...Rect[]]): Rect {
   const bounds = parseBounds(saved)
   const home = bounds && findDisplay(bounds, workAreas)
-  if (bounds && home) return { x: bounds.x, y: bounds.y, ...fit(bounds, home) }
+  if (bounds && home) return { x: bounds.x, y: bounds.y, ...fitSize(bounds, home) }
 
   const primary = workAreas[0]
-  const size = fit(bounds ?? DEFAULT_SIZE, primary)
+  const size = fitSize(bounds ?? DEFAULT_SIZE, primary)
   return {
     x: Math.max(primary.x, Math.round(primary.x + (primary.width - size.width) / 2)),
     y: Math.max(primary.y, Math.round(primary.y + (primary.height - size.height) / 2)),
     ...size,
   }
 }
+
+/** The same bounds while the user can get at the window, otherwise a place on the primary display. */
+export const keepReachable = (bounds: Rect, workAreas: readonly [Rect, ...Rect[]]): Rect =>
+  findDisplay(bounds, workAreas) === undefined ? resolveWindowBounds(bounds, workAreas) : bounds
 
 /** The display that shows the largest part of the window, or undefined when it is out of reach. */
 function findDisplay(bounds: Rect, workAreas: readonly Rect[]): Rect | undefined {
@@ -37,7 +41,8 @@ function findDisplay(bounds: Rect, workAreas: readonly Rect[]): Rect | undefined
   return visible[0]?.area
 }
 
-const fit = (size: Size, area: Rect): Size => ({
+/** The size, or as much of it as the area has room for, but never less than the smallest window. */
+export const fitSize = (size: Size, area: Rect): Size => ({
   width: clamp(size.width, MIN_WINDOW.width, area.width),
   height: clamp(size.height, MIN_WINDOW.height, area.height),
 })

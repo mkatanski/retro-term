@@ -40,6 +40,7 @@ body {
 /* Read by assistive technology, never seen. */
 [data-testid='terminal-mirror'],
 [data-testid='osd'],
+[data-testid='radar'],
 [data-testid='message'][data-quiet] {
   position: fixed;
   width: 1px;
@@ -48,6 +49,12 @@ body {
   clip-path: inset(50%);
   white-space: pre;
   pointer-events: none;
+  outline: none;
+}
+
+/* Nothing on the radar can be pointed at. */
+[data-screen='radar'] [data-testid='screen'] {
+  cursor: none;
 }
 
 [data-testid='message']:not(:empty, [data-quiet]) {

@@ -1,12 +1,12 @@
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { describe, expect, it, vi } from 'vitest'
-import { createSettingsStore } from './settings-store'
+import { createSettingsStore, type ChangedBy } from './settings-store'
 
 /** Main as seen from the renderer: answers in the order it was asked, whenever the test lets it. */
 function setup() {
   let stored = DEFAULT_SETTINGS
   const answers: (() => void)[] = []
-  const onChange = vi.fn<(next: Settings, previous: Settings) => void>()
+  const onChange = vi.fn<(next: Settings, previous: Settings, by: ChangedBy) => void>()
   const store = createSettingsStore({
     initial: DEFAULT_SETTINGS,
     save: (patch) => {
@@ -29,7 +29,23 @@ describe('createSettingsStore', () => {
     const { store, onChange } = setup()
     store.set({ brightness: 0.7 })
     expect(store.current.brightness).toBe(0.7)
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...DEFAULT_SETTINGS, brightness: 0.7 }, DEFAULT_SETTINGS)
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...DEFAULT_SETTINGS, brightness: 0.7 }, DEFAULT_SETTINGS, 'monitor')
+  })
+
+  it('PANEL-03 tells whether the settings screen made the change', () => {
+    const { store, onChange } = setup()
+    store.set({ glow: 1 }, 'panel')
+    expect(onChange.mock.lastCall?.[2]).toBe('panel')
+    store.set({ glow: 0 })
+    expect(onChange.mock.lastCall?.[2]).toBe('monitor')
+  })
+
+  it('KEYS-08 a copy of the same shortcuts is no change', async () => {
+    const { store, onChange, answer } = setup()
+    store.set({ shortcuts: { degauss: 'Cmd+J' } })
+    await answer()
+    store.receive({ ...store.current, shortcuts: { ...store.current.shortcuts } })
+    expect(onChange).toHaveBeenCalledTimes(1)
   })
 
   it('does not report a change to the same value, or the answer of main to its own change', async () => {

@@ -4,6 +4,7 @@ export interface AudioParamLike {
   setValueAtTime(value: number, time: number): unknown
   linearRampToValueAtTime(value: number, time: number): unknown
   exponentialRampToValueAtTime(value: number, time: number): unknown
+  setTargetAtTime(target: number, time: number, timeConstant: number): unknown
   cancelScheduledValues(time: number): unknown
 }
 

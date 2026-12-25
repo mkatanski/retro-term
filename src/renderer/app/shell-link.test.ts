@@ -18,8 +18,9 @@ function setup() {
     write: (...args) => { calls.push(['write', ...args]) },
     resize: (...args) => { calls.push(['resize', ...args]) },
     ack: (...args) => { calls.push(['ack', ...args]) },
-    onData: (listener) => { data = listener; return () => undefined },
-    onExit: (listener) => { exit = listener; return () => undefined },
+    kill: (...args) => { calls.push(['kill', ...args]) },
+    onData: (listener) => { data = listener; return () => { data = () => undefined } },
+    onExit: (listener) => { exit = listener; return () => { exit = () => undefined } },
   }
   const session = new TerminalSession({ cols: 20, rows: 4, now: () => 0, mayFlash: () => true })
   const text = (): string => {
@@ -110,6 +111,55 @@ describe('createShellLink', () => {
     failed(new Error('no shell'))
     await expect(started).rejects.toThrow('no shell')
     session.input('x')
+    expect(calls).toEqual([['spawn', 20, 4]])
+  })
+
+  it('CHAN-05 kills the shell when it is disposed of, and hears and says nothing more', async () => {
+    const { link, calls, data, exit, spawned, session, events } = setup()
+    await spawned(link.start({ cols: 20, rows: 4 }))
+    data('in flight')
+    events.onOutput.mockClear()
+    link.dispose()
+    link.dispose()
+    data('late')
+    exit(1)
+    session.input('x')
+    link.resize(9, 9)
+    await new Promise((resolve) => { session.write('', () => { resolve(null) }) })
+    expect(calls).toEqual([['spawn', 20, 4], ['kill', 'one']])
+    expect(events.onOutput).not.toHaveBeenCalled()
+    expect(events.onParsed).not.toHaveBeenCalled()
+    expect(events.onExit).not.toHaveBeenCalled()
+  })
+
+  it('CHAN-05 kills a shell that was still starting as soon as it is there', async () => {
+    const { link, calls, data, session, spawned, events } = setup()
+    const started = link.start({ cols: 20, rows: 4 })
+    session.input('rm -rf x\r')
+    data('early')
+    link.dispose()
+    expect(calls).toEqual([['spawn', 20, 4]])
+    await spawned(started)
+    expect(calls).toEqual([['spawn', 20, 4], ['kill', 'one']])
+    expect(events.onOutput).not.toHaveBeenCalled()
+  })
+
+  it('CHAN-05 does not report the end of a shell once it is disposed of', async () => {
+    const { link, data, exit, spawned, session, events } = setup()
+    await spawned(link.start({ cols: 20, rows: 4 }))
+    data('bye')
+    exit(0)
+    link.dispose()
+    await new Promise((resolve) => { session.write('', () => { resolve(null) }) })
+    expect(events.onExit).not.toHaveBeenCalled()
+  })
+
+  it('CHAN-05 kills nothing when the shell has already ended', async () => {
+    const { link, calls, exit, spawned, events } = setup()
+    await spawned(link.start({ cols: 20, rows: 4 }))
+    exit(0)
+    await vi.waitFor(() => { expect(events.onExit).toHaveBeenCalled() })
+    link.dispose()
     expect(calls).toEqual([['spawn', 20, 4]])
   })
 })

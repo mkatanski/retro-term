@@ -48,6 +48,23 @@ describe('TerminalSession: what the grid holds', () => {
     expect([fg[3], bg[3], flags[3]]).toEqual([0x010203, 0xfa8007, CellFlag.Inverse])
   })
 
+  it('NFR-09 draws no more than the first of many marks on one letter, and copies them all', async () => {
+    const { session, frame } = createTestSession(20, 2)
+    await frame(`e${'\u0301'.repeat(100_000)}x`)
+    expect(session.grid.chars[0]?.length).toBeLessThanOrEqual(64)
+    expect(rowText(session, 0).endsWith('x')).toBe(true)
+    session.selectAll()
+    expect(session.selection.text().length).toBeGreaterThan(100_000)
+  })
+
+  it('keeps characters whole wherever a long chunk is cut', async () => {
+    const { session, frame } = createTestSession(20, 2)
+    for (const filler of [2046, 2047, 2048, 4095]) {
+      await frame(`\x1b[2J\x1b[H\x1b[0m${'\x07'.repeat(filler - 11)}😀 x`)
+      expect(rowText(session, 0)).toBe('😀  x')
+    }
+  })
+
   it('erases with the background colour', async () => {
     const { session, frame } = createTestSession(6, 2)
     await frame('abc\x1b[48;2;9;9;9m\x1b[2J')

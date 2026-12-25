@@ -1,12 +1,15 @@
-import type { CompositeInputs, CompositePass, PassContext } from '../../contracts/render'
+import type { CompositeInputs, CompositePass } from '../../contracts/render'
 import crtGeometryWgsl from '../crt-geometry.wgsl?raw'
 import frameWgsl from '../frame.wgsl?raw'
 import { COMPOSITE_FLOATS, packCompositeParams } from './composite-params'
 import compositeWgsl from './composite.wgsl?raw'
+import degaussWgsl from './degauss.wgsl?raw'
 import { createFullscreenPipeline, drawFullscreen } from './fullscreen-pipeline'
+import { createGlassDirt } from './glass-dirt'
+import glassWgsl from './glass.wgsl?raw'
 import type { PassProfiler } from './pass-profiler'
 
-/** The composite pass plus the one fact about the display that no frame carries. */
+/** The composite pass of the contract, which also takes one fact about the display that no frame carries. */
 export interface CrtCompositePass extends CompositePass {
   /** Brightest value the display shows in units of SDR white (1 = SDR). Highlights roll off towards it. */
   setHeadroom(headroom: number): void
@@ -26,11 +29,13 @@ export function createCompositePass(device: GPUDevice, targetFormat: GPUTextureF
       { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+      { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+      { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
     ],
   })
   const pipeline = createFullscreenPipeline(device, {
     label: 'composite',
-    prelude: [frameWgsl, crtGeometryWgsl],
+    prelude: [frameWgsl, crtGeometryWgsl, degaussWgsl, glassWgsl],
     fragment: compositeWgsl,
     entryPoint: 'composite_fragment',
     format: targetFormat,
@@ -42,11 +47,12 @@ export function createCompositePass(device: GPUDevice, targetFormat: GPUTextureF
 
   let dpr = 1
   let headroom = 1
-  let bound: { frame: GPUBuffer; inputs: CompositeInputs; group: GPUBindGroup } | null = null
+  const glass = createGlassDirt(device)
+  let bound: { readonly resources: readonly (GPUBuffer | GPUTextureView)[]; readonly group: GPUBindGroup } | null = null
 
-  const bindGroupFor = (frame: GPUBuffer, inputs: CompositeInputs): GPUBindGroup => {
-    const same = bound?.frame === frame && bound.inputs.phosphor === inputs.phosphor && bound.inputs.bloom === inputs.bloom && bound.inputs.chassis === inputs.chassis
-    if (bound !== null && same) return bound.group
+  const bindGroupFor = (frame: GPUBuffer, { phosphor, bloom, chassis, burnIn }: CompositeInputs, dirt: GPUTextureView): GPUBindGroup => {
+    const resources = [frame, phosphor, bloom, chassis, burnIn, dirt]
+    if (bound?.resources.every((resource, index) => resource === resources[index]) === true) return bound.group
     const group = device.createBindGroup({
       label: 'composite',
       layout,
@@ -54,35 +60,40 @@ export function createCompositePass(device: GPUDevice, targetFormat: GPUTextureF
         { binding: 0, resource: { buffer: frame } },
         { binding: 1, resource: { buffer: uniforms } },
         { binding: 2, resource: sampler },
-        { binding: 3, resource: inputs.phosphor },
-        { binding: 4, resource: inputs.bloom },
-        { binding: 5, resource: inputs.chassis },
+        { binding: 3, resource: phosphor },
+        { binding: 4, resource: bloom },
+        { binding: 5, resource: chassis },
+        { binding: 6, resource: burnIn },
+        { binding: 7, resource: dirt },
       ],
     })
-    bound = { frame, inputs: { ...inputs }, group }
+    bound = { resources, group }
     return group
   }
 
   return {
-    resize(_layout, pixelRatio) {
+    resize(chassis, pixelRatio) {
       dpr = pixelRatio
+      glass.resize(chassis, pixelRatio)
     },
     setHeadroom(value) {
       headroom = value
     },
-    encode(context: PassContext, inputs: CompositeInputs, target: GPUTextureView): void {
-      const { settings, signal, reducedMotion } = context.input
-      packCompositeParams(data, settings, signal, { dpr, headroom, reducedMotion })
+    encode(context, inputs, target) {
+      const { settings, signal, reducedMotion, place } = context.input
+      packCompositeParams(data, settings, signal, { dpr, headroom, reducedMotion, place })
+      const dirt = glass.encode(context.encoder, settings.glass > 0 && settings.effects !== 'off')
       device.queue.writeBuffer(uniforms, 0, data)
       drawFullscreen(context.encoder, {
         label: 'composite',
         target,
         pipeline,
-        bindGroup: bindGroupFor(context.frame, inputs),
+        bindGroup: bindGroupFor(context.frame, inputs, dirt),
         timestampWrites: profiler?.timestampWrites('composite'),
       })
     },
     dispose() {
+      glass.dispose()
       uniforms.destroy()
       bound = null
     },

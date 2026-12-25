@@ -1,0 +1,78 @@
+import { commandInfo } from '@shared/commands'
+import { accelerator, capsText } from '../catalog/caps'
+import { rowOf } from '../catalog/rows'
+import { restoreSummary, shortcutOf } from '../catalog/values'
+import type { ButtonId } from './events'
+import type { PanelState, RecorderState } from './state'
+
+export interface DrawerButton {
+  readonly id: ButtonId
+  /** A key that does the same, where the button stands for one. */
+  readonly key: string | null
+  readonly text: string
+  readonly chosen: boolean
+}
+
+export interface DrawerWords {
+  /** Name of the question, as it is read out. */
+  readonly name: string
+  /** What stands beside the label: a prompt, or null where caps are drawn. */
+  readonly prompt: string | null
+  /** The shortcut whose caps are drawn beside the label, and whether it is crossed out. */
+  readonly caps: { readonly shortcut: string; readonly struck: boolean; readonly open: boolean } | null
+  readonly lines: readonly string[]
+  readonly buttons: readonly DrawerButton[]
+}
+
+const HOW = 'Hold CMD, or CTRL and OPT, or use F13 to F20.'
+const KEYS: readonly DrawerButton[] = [
+  { id: 'clear', key: 'DELETE', text: 'no shortcut', chosen: false },
+  { id: 'cancel', key: 'ESC', text: 'leave it', chosen: false },
+]
+
+const held = ({ held, latched }: RecorderState): string => accelerator([...held, ...latched], '').replace(/\+$/, '')
+
+/** Everything the drawer of the recorder says. */
+export function recorderWords(state: PanelState): DrawerWords | null {
+  const { recorder, settings } = state
+  const row = recorder === null ? undefined : rowOf(recorder.row)
+  if (recorder === null || row?.kind !== 'shortcut') return null
+  const name = `New shortcut for ${commandInfo(row.command).label}`
+  const label = commandInfo(row.command).label.toUpperCase()
+  const pressed = recorder.pressed ?? ''
+  switch (recorder.mode) {
+    case 'waiting': return { name, prompt: 'PRESS THE NEW SHORTCUT', caps: null, lines: [HOW], buttons: KEYS }
+    case 'holding': return { name, prompt: null, caps: { shortcut: held(recorder), struck: false, open: true }, lines: [HOW], buttons: KEYS }
+    case 'refused': return {
+      name, prompt: null, caps: { shortcut: pressed, struck: true, open: false }, buttons: KEYS,
+      lines: recorder.problem === 'reserved' ? ['That one belongs to macOS. Try another.'] : ['That key belongs to the shell.', HOW],
+    }
+    case 'taken': {
+      const owner = recorder.owner === null ? null : commandInfo(recorder.owner)
+      return {
+        name, prompt: null, caps: { shortcut: pressed, struck: false, open: false },
+        lines: [
+          `${label}  ${capsText(shortcutOf(row.command, settings))} > ${capsText(pressed)}`,
+          owner === null ? '' : `${owner.label.toUpperCase()}  ${capsText(pressed)} > NONE`,
+        ],
+        buttons: [
+          { id: 'move', key: null, text: 'MOVE IT', chosen: recorder.choice === 'move' },
+          { id: 'leave', key: null, text: 'LEAVE IT', chosen: recorder.choice === 'leave' },
+        ],
+      }
+    }
+  }
+}
+
+export function restoreWords({ restore, settings }: PanelState): DrawerWords | null {
+  if (restore === null) return null
+  return {
+    name: 'Restore factory settings?', prompt: null, caps: null, lines: [restoreSummary(settings)],
+    buttons: [
+      { id: 'keep', key: null, text: 'KEEP MINE', chosen: restore.choice === 'keep' },
+      { id: 'restore', key: null, text: 'RESTORE', chosen: restore.choice === 'restore' },
+    ],
+  }
+}
+
+export const drawerWords = (state: PanelState): DrawerWords | null => recorderWords(state) ?? restoreWords(state)

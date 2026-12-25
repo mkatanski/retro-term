@@ -61,5 +61,8 @@ describe('createStatus', () => {
     status.setGpuError('gone')
     const panel = shown()
     expect(isPanel(panel) && panel.text).toContain('zsh exited with code 1.')
+    status.setGpuError(null)
+    status.setShellNotice(null)
+    expect(shown()).toBeNull()
   })
 })

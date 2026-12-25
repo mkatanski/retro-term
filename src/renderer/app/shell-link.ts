@@ -12,8 +12,11 @@ export interface ShellLinkOptions {
 }
 
 export interface ShellLink {
+  /** Once per link. */
   start(size: PtySpawnOptions): Promise<PtySession>
   resize(cols: number, rows: number): void
+  /** Kills the shell, also one that is still starting. Nothing is reported or sent from now on. */
+  dispose(): void
 }
 
 type Shell =
@@ -25,11 +28,13 @@ type Shell =
 export function createShellLink({ pty, session, onOutput, onParsed, onExit }: ShellLinkOptions): ShellLink {
   let shell: Shell = { state: 'starting', typed: [], events: [] }
   let size: PtySpawnOptions = { cols: 0, rows: 0 }
+  let isDisposed = false
 
   const receive = ({ id, data }: PtyDataEvent): void => {
     if (shell.state !== 'running' || id !== shell.id) return
     onOutput(data.length)
     session.write(data, () => {
+      if (isDisposed) return
       pty.ack(id, data.length)
       onParsed()
     })
@@ -39,7 +44,9 @@ export function createShellLink({ pty, session, onOutput, onParsed, onExit }: Sh
     if (shell.state !== 'running' || id !== shell.id) return
     shell = { state: 'gone' }
     // Queued behind everything that is still to be parsed.
-    session.write('', () => { onExit(exitCode) })
+    session.write('', () => {
+      if (!isDisposed) onExit(exitCode)
+    })
   }
 
   /** Main may report on a shell before the answer to spawn has told its id. */
@@ -48,19 +55,26 @@ export function createShellLink({ pty, session, onOutput, onParsed, onExit }: Sh
     else handle(event)
   }
 
-  pty.onData(inOrder(receive))
-  pty.onExit(inOrder(end))
-  session.onInput((data) => {
-    if (shell.state === 'starting') shell.typed.push(data)
-    else if (shell.state === 'running') pty.write(shell.id, data)
-  })
+  const stops = [
+    pty.onData(inOrder(receive)),
+    pty.onExit(inOrder(end)),
+    session.onInput((data) => {
+      if (shell.state === 'starting') shell.typed.push(data)
+      else if (shell.state === 'running') pty.write(shell.id, data)
+    }),
+  ]
 
   return {
     async start(wanted) {
       size = wanted
       try {
         const started = await pty.spawn(wanted)
-        const { typed, events } = shell.state === 'starting' ? shell : { typed: [], events: [] }
+        if (shell.state !== 'starting') {
+          // Disposed of in the meantime.
+          pty.kill(started.id)
+          return started
+        }
+        const { typed, events } = shell
         shell = { state: 'running', id: started.id }
         if (size.cols !== wanted.cols || size.rows !== wanted.rows) pty.resize(started.id, size.cols, size.rows)
         if (typed.length > 0) pty.write(started.id, typed.join(''))
@@ -75,6 +89,13 @@ export function createShellLink({ pty, session, onOutput, onParsed, onExit }: Sh
       if (cols === size.cols && rows === size.rows) return
       size = { cols, rows }
       if (shell.state === 'running') pty.resize(shell.id, cols, rows)
+    },
+    dispose() {
+      if (isDisposed) return
+      isDisposed = true
+      for (const stop of stops) stop()
+      if (shell.state === 'running') pty.kill(shell.id)
+      shell = { state: 'gone' }
     },
   }
 }

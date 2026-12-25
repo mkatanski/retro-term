@@ -8,34 +8,46 @@ export interface ScreenGeometry {
   readonly layout: ChassisLayout
   readonly metrics: GridMetrics
   readonly curvature: number
+  /** See SAG_FULL. */
+  readonly sag: number
 }
 
 const clamp = (value: number, last: number): number => Math.max(0, Math.min(last, value))
 
-/** Where a point of the window lies on the flat picture, in cells: fractional, and beyond the grid's edges outside it. */
-export function gridPosition(client: Point, { screen }: ChassisLayout, metrics: GridMetrics, curvature: number): CellPosition {
-  const content = displayToContent({ x: (client.x - screen.x) / screen.width, y: (client.y - screen.y) / screen.height }, curvature)
-  return {
-    col: (content.x * screen.width - metrics.originX) / metrics.cellWidth,
-    row: (content.y * screen.height - metrics.originY) / metrics.cellHeight,
+/** Where a point of the window lies on the flat picture: CSS px from its top-left corner, as in GridMetrics and VectorScene. */
+export function pointToPicture(client: Point, { layout: { screen }, curvature, sag }: Omit<ScreenGeometry, 'metrics'>): Point {
+  const content = displayToContent({ x: (client.x - screen.x) / screen.width, y: (client.y - screen.y) / screen.height }, curvature, sag)
+  return { x: content.x * screen.width, y: content.y * screen.height }
+}
+
+/** The inverse: the point of the window where a point of the flat picture is drawn. */
+export function pictureToPoint({ x, y }: Point, { layout: { screen }, curvature, sag }: Omit<ScreenGeometry, 'metrics'>): Point {
+  const wanted: Point = { x: x / screen.width, y: y / screen.height }
+  let point = wanted
+  // The curvature is mild, so a fixed-point iteration gains more than one digit per round.
+  for (let round = 0; round < 8; round += 1) {
+    const content = displayToContent(point, curvature, sag)
+    point = { x: point.x + wanted.x - content.x, y: point.y + wanted.y - content.y }
   }
+  return { x: screen.x + point.x * screen.width, y: screen.y + point.y * screen.height }
+}
+
+/** The same in cells: fractional, and beyond the grid's edges outside it. */
+export function gridPosition(client: Point, geometry: ScreenGeometry): CellPosition {
+  const { originX, originY, cellWidth, cellHeight } = geometry.metrics
+  const { x, y } = pointToPicture(client, geometry)
+  return { col: (x - originX) / cellWidth, row: (y - originY) / cellHeight }
 }
 
 /** The cell drawn at a point of the window (CSS px), or the nearest one. */
-export function pointToCell(client: Point, layout: ChassisLayout, metrics: GridMetrics, curvature: number): CellPosition {
-  const { col, row } = gridPosition(client, layout, metrics, curvature)
-  return { col: clamp(Math.floor(col), metrics.cols - 1), row: clamp(Math.floor(row), metrics.rows - 1) }
+export function pointToCell(client: Point, geometry: ScreenGeometry): CellPosition {
+  const { cols, rows } = geometry.metrics
+  const { col, row } = gridPosition(client, geometry)
+  return { col: clamp(Math.floor(col), cols - 1), row: clamp(Math.floor(row), rows - 1) }
 }
 
-/** The inverse: the point of the window where the middle of a cell is drawn. */
-export function cellToPoint(cell: CellPosition, { screen }: ChassisLayout, metrics: GridMetrics, curvature: number): Point {
-  const x = (metrics.originX + (cell.col + 0.5) * metrics.cellWidth) / screen.width
-  const y = (metrics.originY + (cell.row + 0.5) * metrics.cellHeight) / screen.height
-  let point: Point = { x, y }
-  // The curvature is mild, so a fixed-point iteration gains more than one digit per round.
-  for (let round = 0; round < 8; round += 1) {
-    const content = displayToContent(point, curvature)
-    point = { x: point.x + x - content.x, y: point.y + y - content.y }
-  }
-  return { x: screen.x + point.x * screen.width, y: screen.y + point.y * screen.height }
+/** The point of the window where the middle of a cell is drawn. */
+export function cellToPoint(cell: CellPosition, geometry: ScreenGeometry): Point {
+  const { originX, originY, cellWidth, cellHeight } = geometry.metrics
+  return pictureToPoint({ x: originX + (cell.col + 0.5) * cellWidth, y: originY + (cell.row + 0.5) * cellHeight }, geometry)
 }

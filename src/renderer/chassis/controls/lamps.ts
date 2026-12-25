@@ -6,6 +6,7 @@ const LAMPS = [
   ['power', 'Power lamp'],
   ['activity', 'Activity lamp'],
   ['fault', 'Fault lamp'],
+  ['call', 'Call lamp'],
 ] as const
 
 export interface Lamps {

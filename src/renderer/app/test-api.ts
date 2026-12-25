@@ -1,0 +1,72 @@
+import type { Settings } from '@shared/settings'
+import type { AudioEngine } from '../audio'
+import type { ChannelBank } from '../channels'
+import type { ChannelState, SignalState } from '../contracts/signal'
+import type { RetroTermTestApi, ScreenKind } from '../contracts/test-api'
+import type { EffectsDirector } from '../effects'
+import { curvatureFor, sagFor } from '../gpu/frame-uniforms'
+import type { Renderer } from '../gpu/renderer'
+import type { EchoMeter } from './echo-meter'
+import type { Painter } from './painter'
+import type { RadarScreen } from './radar-screen'
+import type { ScreenPicture } from './screen-pictures'
+import type { UserInput } from './user-input'
+import type { View } from './view'
+
+/** What the last look at the state has found. */
+export interface LastTick {
+  readonly picture: Pick<ScreenPicture, 'images' | 'metrics'>
+  readonly channels: ChannelState
+  readonly signal: SignalState
+}
+
+export interface TestApiOptions {
+  readonly last: () => LastTick
+  readonly shown: () => ScreenKind
+  readonly view: () => View
+  readonly settings: () => Settings
+  readonly director: Pick<EffectsDirector, 'stats'>
+  readonly bank: Pick<ChannelBank, 'calls'>
+  readonly painter: Pick<Painter, 'frames' | 'repaint'>
+  readonly audio: Pick<AudioEngine, 'contextsCreated'>
+  readonly user: Pick<UserInput, 'latency'>
+  readonly echo: Pick<EchoMeter, 'values'>
+  readonly radar: Pick<RadarScreen, 'passTime'>
+  readonly renderer: () => Pick<Renderer, 'loseDevice' | 'ageBurnIn'> | null
+  readonly wake: () => void
+}
+
+/** `window.retroTermTest`, for e2e runs only. */
+export function createTestApi(options: TestApiOptions): RetroTermTestApi {
+  const { last, shown, view, settings, director, bank, painter, audio, user, echo, radar, renderer, wake } = options
+  return {
+    stats() {
+      const { picture, channels, signal } = last()
+      const { effects } = settings()
+      return {
+        ...director.stats(),
+        frames: painter.frames,
+        calls: bank.calls,
+        channels,
+        images: picture.images.map(({ id, width, height, x, y, revealed }) => ({ id, width, height, x, y, revealed })),
+        screen: shown(),
+        audioContexts: audio.contextsCreated,
+        inputLatency: [...user.latency],
+        echoLatency: [...echo.values],
+        metrics: view().metrics,
+        shownMetrics: picture.metrics,
+        layout: view().layout,
+        curvature: curvatureFor(effects),
+        sag: sagFor(effects, signal.load),
+        signal,
+      }
+    },
+    loseGpuDevice: () => renderer()?.loseDevice(),
+    passTime(seconds) {
+      radar.passTime(seconds)
+      renderer()?.ageBurnIn(seconds)
+      painter.repaint()
+      wake()
+    },
+  }
+}

@@ -4,7 +4,7 @@ import { computeLayout } from '../layout'
 import chassisWgsl from './chassis.wgsl?raw'
 import { CHASSIS_FLOATS, packChassis } from './chassis-uniforms'
 import { computeLabels, packLabelAtlas } from './labels'
-import { LED_COLOURS, screwSlotAngles, ventSlots } from './parts'
+import { CHANNEL_LAMP_COLOUR, LED_COLOURS, screwSlotAngles, ventSlots } from './parts'
 import { vec4StructLayout } from './wgsl-struct'
 
 describe('packChassis', () => {
@@ -56,6 +56,14 @@ describe('packChassis', () => {
     })
   })
 
+  it('CHAN-08 writes the channel switch and its eight lamps', () => {
+    const { channelKnob, channelLamps } = layout
+    close(at('channel_knob'), [channelKnob.cx * 2, channelKnob.cy * 2, channelKnob.radius * 2, 0])
+    expect(channelLamps).toHaveLength(8)
+    channelLamps.forEach((lamp, index) => { close(at('channel_lamps', index), [lamp.cx * 2, lamp.cy * 2, lamp.radius * 2, 0]) })
+    close(at('channel_color'), [...CHANNEL_LAMP_COLOUR, 1])
+  })
+
   it('CHASSIS-04 writes where each label is in the window and in the atlas', () => {
     atlas.cells.forEach((cell, index) => {
       close(at('labels', index), [cell.x, cell.y, cell.width, cell.height])
@@ -70,6 +78,6 @@ describe('packChassis', () => {
   })
 
   it('refuses a target of the wrong size', () => {
-    expect(() => { packChassis(new Float32Array(8), layout, dpr, atlas.cells) }).toThrow(/184/)
+    expect(() => { packChassis(new Float32Array(8), layout, dpr, atlas.cells) }).toThrow(/256/)
   })
 })

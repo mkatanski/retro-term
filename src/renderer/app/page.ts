@@ -1,5 +1,6 @@
 import type { Settings } from '@shared/settings'
 import type { RoundRect } from '../chassis/layout'
+import type { ScreenKind } from '../contracts/test-api'
 
 export interface Page {
   readonly canvas: HTMLCanvasElement
@@ -8,9 +9,16 @@ export interface Page {
   readonly surface: HTMLElement
   readonly mirror: HTMLElement
   readonly message: HTMLElement
+  /** What the radar shows, in words. It has the focus meanwhile, so that no input method takes the key that ends it. */
+  readonly radar: HTMLElement
   readonly setState: (state: string) => void
+  /** The terminal can only be reached while it is shown. */
+  setScreen(screen: ScreenKind): void
+  readonly setChannel: (number: number) => void
+  readonly setTitle: (title: string) => void
   setSettings(settings: Settings): void
   setOsd(text: string): void
+  setRadar(text: string): void
   placeSurface(screen: RoundRect): void
   readonly focusInput: () => void
 }
@@ -25,24 +33,42 @@ export function findPage(document: Document): Page {
   const root = document.documentElement
   const input = find('terminal-input', HTMLTextAreaElement)
   const surface = find('screen', HTMLElement)
+  const mirror = find('terminal-mirror', HTMLElement)
   const osd = find('osd', HTMLElement)
+  const radar = find('radar', HTMLElement)
+  /** Writes only on change: these run every frame. */
+  const say = (element: HTMLElement, text: string): void => {
+    if (element.textContent !== text) element.textContent = text
+  }
 
   return {
     canvas: find('crt', HTMLCanvasElement),
     input,
     surface,
-    mirror: find('terminal-mirror', HTMLElement),
+    mirror,
     message: find('message', HTMLElement),
+    radar,
     setState(state) {
       root.dataset.state = state
+    },
+    setScreen(screen) {
+      root.dataset.screen = screen
+      const isCovered = screen === 'settings' || screen === 'radar'
+      input.inert = isCovered
+      mirror.inert = isCovered
+    },
+    setChannel(number) {
+      root.dataset.channel = String(number)
+    },
+    setTitle(title) {
+      document.title = title
     },
     setSettings({ phosphor, effects }) {
       root.dataset.phosphor = phosphor
       root.dataset.effects = effects
     },
-    setOsd(text) {
-      if (osd.textContent !== text) osd.textContent = text
-    },
+    setOsd: (text) => { say(osd, text) },
+    setRadar: (text) => { say(radar, text) },
     placeSurface({ x, y, width, height, radius }) {
       Object.assign(surface.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`, borderRadius: `${radius}px` })
     },

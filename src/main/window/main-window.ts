@@ -12,10 +12,12 @@ export interface MainWindowOptions {
   readonly hidden: boolean
   /** The page has been loaded anew or has crashed: it knows nothing of the shells it had. */
   readonly onPageLost: () => void
+  /** Whether the bounds are for the moment not those the user has given the window. */
+  readonly isAway: () => boolean
 }
 
 /** The whole window is the monitor: no frame, transparent where the chassis is not. */
-export function createMainWindow({ boundsFile, preload, hidden, onPageLost }: MainWindowOptions): BrowserWindow {
+export function createMainWindow({ boundsFile, preload, hidden, onPageLost, isAway }: MainWindowOptions): BrowserWindow {
   const window = new BrowserWindow({
     ...resolveWindowBounds(boundsFile.read(), listWorkAreas()),
     minWidth: MIN_WINDOW.width,
@@ -25,6 +27,8 @@ export function createMainWindow({ boundsFile, preload, hidden, onPageLost }: Ma
     frame: false,
     transparent: true,
     hasShadow: false,
+    // Lets the drop-down put it above the top edge of the display.
+    enableLargerThanScreen: true,
     webPreferences: {
       preload,
       sandbox: true,
@@ -34,37 +38,28 @@ export function createMainWindow({ boundsFile, preload, hidden, onPageLost }: Ma
       spellcheck: false,
     },
   })
-  rememberBounds(window, boundsFile)
+  rememberBounds(window, boundsFile, isAway)
   recoverPage(window, onPageLost)
-  if (!hidden) showWhenAskedFor(window)
   return window
 }
 
-function listWorkAreas(): [Electron.Rectangle, ...Electron.Rectangle[]] {
+/** All displays, the primary one first. */
+export function listDisplays(): [Electron.Display, ...Electron.Display[]] {
   const primary = screen.getPrimaryDisplay()
-  const others = screen.getAllDisplays().filter((display) => display.id !== primary.id)
-  return [primary.workArea, ...others.map((display) => display.workArea)]
+  return [primary, ...screen.getAllDisplays().filter(({ id }) => id !== primary.id)]
 }
 
-function rememberBounds(window: BrowserWindow, file: JsonFile): void {
+function listWorkAreas(): [Electron.Rectangle, ...Electron.Rectangle[]] {
+  const [primary, ...others] = listDisplays()
+  return [primary.workArea, ...others.map(({ workArea }) => workArea)]
+}
+
+function rememberBounds(window: BrowserWindow, file: JsonFile, isAway: () => boolean): void {
   const save = (): void => {
-    file.save(window.getNormalBounds())
+    if (!isAway()) file.save(window.getNormalBounds())
   }
   window.on('move', save)
   window.on('resize', save)
-}
-
-/** At start, when a second launch hands over to this one, and on a click in the Dock. */
-function showWhenAskedFor(window: BrowserWindow): void {
-  const show = (): void => {
-    if (window.isDestroyed()) return
-    if (window.isMinimized()) window.restore()
-    window.show()
-    app.focus({ steal: true })
-  }
-  window.once('ready-to-show', show)
-  app.on('second-instance', show)
-  app.on('activate', show)
 }
 
 function recoverPage(window: BrowserWindow, onPageLost: () => void): void {

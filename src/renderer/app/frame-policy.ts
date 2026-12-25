@@ -10,6 +10,10 @@ const BLINK_FADE_SECONDS = 0.4
 export interface FrameDemand {
   /** It differs from the last one drawn. */
   readonly changed: boolean
+  /** It differs only in what the machine does to it: one frame, and no more follow. */
+  readonly nudged: boolean
+  /** Nobody does anything: what changes, such as the beam of the radar, keeps to the idle rate. */
+  readonly calm: boolean
   /** A transient is running: power, glitch, flash, a lamp going out. */
   readonly animating: boolean
   /** It moves of its own accord for as long as it is shown: snow, flicker, the hum bar. */
@@ -40,18 +44,19 @@ export function createFramePolicy(): FramePolicy {
   let idleAt = Number.NEGATIVE_INFINITY
 
   return {
-    plan(t, { changed, animating, restless, fading, nextBlink }) {
+    plan(t, { changed, nudged, calm, animating, restless, fading, nextBlink }) {
       const blinks = t >= blinkAt
       if (changed) changedAt = t
       if (blinks) blinkedAt = t
-      if (changed || animating) activeAt = t
+      if ((changed && !calm) || animating) activeAt = t
       const moving = restless || (fading && (t - changedAt < FADE_SECONDS || t - blinkedAt < BLINK_FADE_SECONDS))
-      const busy = animating || (moving && t - activeAt < ACTIVE_SECONDS)
-      const draw = changed || busy || (moving && t >= idleAt) || blinks
+      const waits = changed && calm
+      const busy = animating || (moving && !calm && t - activeAt < ACTIVE_SECONDS)
+      const draw = (changed && !calm) || nudged || busy || ((moving || waits) && t >= idleAt) || blinks
       blinkAt = nextBlink
       const onBeat = !busy && t >= idleAt && t - idleAt < IDLE_INTERVAL
       if (draw) idleAt = (onBeat ? idleAt : t) + IDLE_INTERVAL
-      return { draw, next: busy ? t : Math.min(moving ? idleAt : Number.POSITIVE_INFINITY, nextBlink) }
+      return { draw, next: busy ? t : Math.min(moving || (waits && !draw) ? idleAt : Number.POSITIVE_INFINITY, nextBlink) }
     },
   }
 }

@@ -1,7 +1,7 @@
 import { PHOSPHOR_IDS, type PhosphorId } from '@shared/settings'
 import { createElement, setAttribute, trackPointer } from './dom'
 
-const NAMES: Readonly<Record<PhosphorId, string>> = { color: 'Color', ice: 'Ice', green: 'Green', amber: 'Amber' }
+const NAMES: Readonly<Record<PhosphorId, string>> = { color: 'Color', ice: 'Ice', green: 'Green', amber: 'Amber', p7: 'P7' }
 const STEPS: Readonly<Record<string, number>> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
 
 export interface PhosphorButtons {
@@ -44,7 +44,7 @@ export function createPhosphorButtons(document: Document, { onSelect, onPress, o
     button.addEventListener('click', () => select(id))
     button.addEventListener('keydown', (event) => {
       const step = STEPS[event.key]
-      if (step === undefined || event.metaKey) return
+      if (step === undefined || event.metaKey || event.ctrlKey || event.altKey) return
       event.preventDefault()
       event.stopPropagation()
       const next = (index + step + PHOSPHOR_IDS.length) % PHOSPHOR_IDS.length

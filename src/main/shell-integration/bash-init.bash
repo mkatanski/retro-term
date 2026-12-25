@@ -75,3 +75,10 @@ if [[ -r ~/.bash_logout ]]; then
   _retro_term_chain_exit_trap "$(trap -p EXIT)"
   unset -f _retro_term_chain_exit_trap
 fi
+
+# The user's own imgcat wins, whatever it is. "function" keeps an alias of that name from being expanded here.
+if builtin type imgcat >/dev/null 2>&1; then
+  unset -f _retro_term_imgcat _retro_term_imgcat_usage
+else
+  function imgcat { _retro_term_imgcat "$@"; }
+fi

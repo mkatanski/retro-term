@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { expect, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import type { MenuCommand } from '../../src/shared/ipc'
 import type { PhosphorId, Settings } from '../../src/shared/settings'
-import type { TestStats } from '../../src/renderer/contracts/test-api'
+import type { ScreenKind, TestStats } from '../../src/renderer/contracts/test-api'
 import { normalizeAccelerator } from './accelerator'
 import { PROMPT, type RunningApp, type TestDirs } from './app'
 import { cellCentre, type Cell } from './geometry'
@@ -11,9 +11,9 @@ import { decodePng, difference, type Image, type Region } from './pixels'
 import { shellChildPids } from './processes'
 
 export type KnobName = 'Brightness' | 'Glow' | 'Interference'
-export type LedName = 'power' | 'activity' | 'fault'
+export type LedName = 'power' | 'activity' | 'fault' | 'call'
 
-const PHOSPHOR_NAMES: Readonly<Record<PhosphorId, string>> = { color: 'Color', ice: 'Ice', green: 'Green', amber: 'Amber' }
+const PHOSPHOR_NAMES: Readonly<Record<PhosphorId, string>> = { color: 'Color', ice: 'Ice', green: 'Green', amber: 'Amber', p7: 'P7' }
 
 export interface MenuEntry {
   /** Position in the menu tree, to click it again. */
@@ -70,6 +70,25 @@ export class Terminal {
     return this.page.getByRole('switch', { name: 'Sound' })
   }
 
+  /** The settings screen, a dialog over the glass. */
+  get settingsPanel(): Locator {
+    return this.page.getByRole('dialog', { name: 'Settings' })
+  }
+
+  /** The name plate, which opens and closes the settings. */
+  get settingsButton(): Locator {
+    return this.page.getByRole('button', { name: 'Settings', exact: true })
+  }
+
+  /** The switch for the channels; its value is the number of the channel shown. */
+  get channelSwitch(): Locator {
+    return this.page.getByRole('slider', { name: 'Channel' })
+  }
+
+  get radar(): Locator {
+    return this.page.getByTestId('radar')
+  }
+
   knob(name: KnobName): Locator {
     return this.page.getByRole('slider', { name })
   }
@@ -84,6 +103,22 @@ export class Terminal {
 
   async writeHome(name: string, content: string): Promise<void> {
     await writeFile(join(this.dirs.home, name), content)
+  }
+
+  /** Waits until the tube shows this. */
+  async expectScreen(kind: ScreenKind): Promise<void> {
+    await expect(this.root).toHaveAttribute('data-screen', kind)
+  }
+
+  /** Waits until the glass, the title bar and the mirror belong to this channel, whose shell is at its prompt. */
+  async expectChannel(number: number): Promise<void> {
+    await expect(this.root).toHaveAttribute('data-channel', String(number))
+    await expect(this.channelSwitch).toHaveAttribute('aria-valuenow', String(number))
+  }
+
+  /** Lets this many seconds pass for the burn-in and the radar, with nothing happening. */
+  passTime(seconds: number): Promise<void> {
+    return this.page.evaluate((passed) => { window.retroTermTest?.passTime(passed) }, seconds)
   }
 
   // Text
@@ -315,8 +350,8 @@ export class Terminal {
 
   /** Window coordinates of a cell's drawn centre; `col` may be fractional. */
   async cellPoint(cell: Cell): Promise<{ x: number; y: number }> {
-    const { layout, metrics, curvature } = await this.stats()
-    return cellCentre(layout, metrics, curvature, cell)
+    const { layout, metrics, curvature, sag } = await this.stats()
+    return cellCentre(layout, metrics, curvature, cell, sag)
   }
 
   /** The cell where `text` starts, searching only rows that match `row`. */

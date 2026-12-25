@@ -1,0 +1,47 @@
+/* The hidden page of the settings screen: invisible elements over the drawn picture. Assistive technology and
+   tests use them; the mouse goes through to the layer that reads the picture. */
+.rt-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  -webkit-app-region: no-drag;
+}
+
+.rt-panel[hidden],
+.rt-panel-mouse[hidden] {
+  display: none;
+}
+
+.rt-panel .rt-panel-part {
+  position: fixed;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  font: inherit;
+  appearance: none;
+  outline: none;
+  overflow: hidden;
+  user-select: none;
+  pointer-events: none;
+  caret-color: transparent;
+}
+
+/* Takes the mouse over the glass, and nowhere else: knobs and keys of the chassis keep working. */
+.rt-panel-mouse {
+  position: fixed;
+  z-index: 2;
+  cursor: default;
+  touch-action: none;
+  -webkit-app-region: no-drag;
+}
+
+.rt-panel-mouse[data-cursor='pointer'] {
+  cursor: pointer;
+}
+
+.rt-panel-mouse[data-cursor='grab'] {
+  cursor: ew-resize;
+}

@@ -1,0 +1,765 @@
+import { MAX_CHANNELS } from '@shared/commands'
+import { describe, expect, it, vi } from 'vitest'
+import { CellFlag } from '../contracts/cell-grid'
+import { TerminalSession } from '../terminal'
+import { screenText } from '../terminal/testing'
+import type { Channel, ChannelBankOptions, ImageLayer } from './channel'
+import { createChannelBank } from './channel-bank'
+import { createFakeMain, settled } from './testing'
+
+function createFakeImages() {
+  return {
+    /** Stands for picture data that the terminal must not see. */
+    receive: vi.fn((data: string) => data.replace(/<picture.*?>/g, '')),
+    visible: () => [],
+    isAnimating: () => false,
+    dispose: vi.fn<() => void>(),
+  } satisfies ImageLayer
+}
+
+function setup() {
+  const main = createFakeMain()
+  const clock = { time: 100 }
+  const window = { cols: 40, rows: 6, focused: true }
+  const settings = { callAfter: 10, callPrograms: true }
+  const events: string[] = []
+  const images = new Map<number, ReturnType<typeof createFakeImages>>()
+  const parsed = vi.fn<(channel: Channel) => void>()
+  const output = vi.fn<(channel: Channel, chars: number) => void>()
+  const log = (text: string): void => { events.push(text) }
+  const options: ChannelBankOptions = {
+    pty: main.pty,
+    size: () => ({ cols: window.cols, rows: window.rows }),
+    create: (number) => {
+      const layer = createFakeImages()
+      images.set(number, layer)
+      const session = new TerminalSession({ cols: window.cols, rows: window.rows, scrollback: 50, now: () => clock.time, mayFlash: () => true })
+      return { session, images: layer }
+    },
+    now: () => clock.time,
+    callSettings: () => settings,
+    isSeen: (channel) => window.focused && channel === bank.shown,
+    onShown: (channel, previous) => { log(`show ${channel.number} after ${previous?.number ?? 'none'}`) },
+    onOutput: output,
+    onParsed: parsed,
+    onTitle: (channel) => { log(`title ${channel.number} ${channel.title}`) },
+    onBell: (channel) => { log(`bell ${channel.number}`) },
+    onCommand: (channel, exitCode) => { log(`command ${channel.number} ${exitCode ?? 'started'}`) },
+    onCall: (channel) => { log(`call ${channel.number}`) },
+    onChange: vi.fn<() => void>(),
+    onEmpty: (exitCode) => { log(`empty ${exitCode}`) },
+  }
+  const bank = createChannelBank(options)
+  const numbers = (): number[] => bank.open.map(({ number }) => number)
+  const channel = (number: number): Channel => {
+    const found = bank.open.find((candidate) => candidate.number === number)
+    if (found === undefined) throw new Error(`Channel ${number} is not open`)
+    return found
+  }
+  /** Resolves once everything sent so far has been parsed, in the background, too. */
+  const quiet = async (): Promise<void> => {
+    for (let round = 0; round < 12; round += 1) await settled()
+  }
+  return {
+    main, bank, clock, window, settings, events, images, output, parsed, numbers, channel, quiet,
+    onChange: options.onChange,
+    screen: (target: Channel): string => {
+      target.session.sync()
+      return screenText(target.session).join('\n').trimEnd()
+    },
+    /** Opens channels 1 to `count` with shells a, b, c and so on; the last one is shown. */
+    openMany: async (count: number): Promise<void> => {
+      const started = bank.start()
+      await main.answer('a')
+      await started
+      for (let index = 1; index < count; index += 1) {
+        bank.openNew()
+        await main.answer('abcdefgh'.charAt(index))
+      }
+      events.length = 0
+    },
+    /** Sends output and waits until it is parsed. */
+    say: async (id: string, data: string): Promise<void> => {
+      main.data(id, data)
+      await quiet()
+    },
+  }
+}
+
+describe('start', () => {
+  it('CHAN-01 opens a shell of the size of the screen in channel 1', async () => {
+    const { bank, main, events, numbers } = setup()
+    expect(bank.shown.number).toBe(1)
+    expect(bank.shown.state).toBe('starting')
+    const started = bank.start()
+    expect(main.of('spawn')).toEqual([[40, 6]])
+    await main.answer('a')
+    await started
+    expect(numbers()).toEqual([1])
+    expect(bank.shown.state).toBe('running')
+    expect(bank.shown.shell).toBe('zsh')
+    expect(events).toEqual(['show 1 after none', 'title 1 zsh'])
+  })
+
+  it('TERM-11 takes a size that changed before the start', async () => {
+    const { bank, main, window } = setup()
+    window.cols = 55
+    void bank.start()
+    expect(main.of('spawn')).toEqual([[55, 6]])
+    expect(bank.shown.session.grid.cols).toBe(55)
+    await main.answer('a')
+    expect(main.of('resize')).toEqual([])
+  })
+
+  it('SHELL-06 is over, too, when no shell could be started', async () => {
+    const { bank, main, events, screen, quiet } = setup()
+    const started = bank.start()
+    await main.refuse('No usable shell')
+    await started
+    await quiet()
+    expect(bank.shown.state).toBe('failed')
+    expect(bank.shown.fault).toBe(true)
+    expect(bank.shown.notice).toBe('No shell could be started: No usable shell. Press any key to close.')
+    expect(screen(bank.shown).replaceAll('\n', '')).toContain('No usable shell')
+    expect(events).not.toContain('empty 1')
+    bank.shown.session.input(' ')
+    expect(events).toContain('empty 1')
+  })
+})
+
+describe('data', () => {
+  it('CHAN-01 goes from each channel to its own shell and back', async () => {
+    const { bank, main, openMany, channel, screen, quiet } = setup()
+    await openMany(3)
+    main.data('a', 'for one')
+    main.data('c', 'for three')
+    channel(2).session.input('x')
+    channel(3).session.input('y')
+    await quiet()
+    expect(main.of('write')).toEqual([['b', 'x'], ['c', 'y']])
+    expect(bank.open.map(screen)).toEqual(['for one', '', 'for three'])
+  })
+
+  it('CHAN-01 a shell that talks before it is known is heard by its own channel only', async () => {
+    const { bank, main, openMany, channel, screen, quiet } = setup()
+    await openMany(1)
+    bank.openNew()
+    bank.openNew()
+    main.data('c', 'I am three')
+    main.data('b', 'I am two')
+    await main.answer('b')
+    await main.answer('c')
+    await quiet()
+    expect(screen(channel(1))).toBe('')
+    expect(screen(channel(2))).toBe('I am two')
+    expect(screen(channel(3))).toBe('I am three')
+  })
+
+  it('IMG-01 passes the pictures first, and all of it is acknowledged', async () => {
+    const { main, openMany, say, bank, screen, images, output, channel } = setup()
+    await openMany(2)
+    const data = 'before <picture of a cat>after'
+    await say('b', data)
+    await say('a', data)
+    for (const shown of bank.open) expect(screen(shown)).toBe('before after')
+    expect(images.get(2)?.receive).toHaveBeenCalledWith(data)
+    expect(main.acknowledged.get('a')).toBe(data.length)
+    expect(main.acknowledged.get('b')).toBe(data.length)
+    expect(output).toHaveBeenCalledWith(channel(1), data.length)
+  })
+
+  it('CHAN-06 parses a flood in the background completely, and answers queries there', async () => {
+    const { main, openMany, channel, screen } = setup()
+    await openMany(2)
+    const line = `${'x'.repeat(30)}\r\n`
+    const chunk = line.repeat(1000)
+    for (let count = 0; count < 30; count += 1) main.data('a', chunk)
+    main.data('a', 'the end\x1b[6n')
+    await vi.waitFor(() => { expect(main.acknowledged.get('a')).toBe(30 * chunk.length + 11) })
+    expect(screen(channel(1))).toContain('the end')
+    expect(main.of('write')).toEqual([['a', '\x1b[6;8R']])
+  })
+
+  it('CHAN-06 the shown channel does not wait for a flood in the background', async () => {
+    const { main, openMany, parsed, bank } = setup()
+    await openMany(2)
+    const order: number[] = []
+    parsed.mockImplementation(({ number }) => { order.push(number) })
+    for (let count = 0; count < 50; count += 1) main.data('a', 'x'.repeat(60_000))
+    for (let count = 0; count < 10; count += 1) main.data('b', 'echo')
+    await vi.waitFor(() => { expect(order.filter((number) => number === 2)).toHaveLength(10) })
+    // It does not take turns with the others either.
+    expect(order.lastIndexOf(2)).toBeLessThan(15)
+    bank.close(1)
+  })
+})
+
+describe('opening and showing', () => {
+  it('CHAN-02 opens the lowest free number and shows it, up to eight', async () => {
+    const { bank, main, openMany, numbers, events } = setup()
+    await openMany(3)
+    bank.close(2)
+    events.length = 0
+    expect(bank.openNew()).toBe(true)
+    expect(events).toEqual(['show 2 after 3'])
+    expect(bank.shown.number).toBe(2)
+    for (let count = 3; count < MAX_CHANNELS; count += 1) expect(bank.openNew()).toBe(true)
+    expect(numbers()).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    const { shown } = bank
+    expect(bank.openNew()).toBe(false)
+    expect(bank.shown).toBe(shown)
+    expect(main.of('spawn')).toHaveLength(9)
+  })
+
+  it('CHAN-02 opens a shell where a free number is chosen', async () => {
+    const { bank, main, openMany, numbers } = setup()
+    await openMany(1)
+    bank.show(6)
+    expect(main.of('spawn')).toHaveLength(2)
+    expect(bank.shown.number).toBe(6)
+    bank.show(1)
+    bank.show(6)
+    expect(main.of('spawn')).toHaveLength(2)
+    expect(numbers()).toEqual([1, 6])
+    for (const nonsense of [0, 9, -1, 1.5, Number.NaN]) bank.show(nonsense)
+    expect(numbers()).toEqual([1, 6])
+  })
+
+  it('CHAN-03 steps through the open ones and around', async () => {
+    const { bank, openMany, events } = setup()
+    await openMany(3)
+    bank.close(2)
+    events.length = 0
+    bank.step(1)
+    bank.step(1)
+    bank.step(-1)
+    expect(events).toEqual(['show 1 after 3', 'show 3 after 1', 'show 1 after 3'])
+  })
+
+  it('CHAN-03 does nothing when there is nowhere to go', async () => {
+    const { bank, openMany, events, onChange } = setup()
+    await openMany(1)
+    vi.mocked(onChange).mockClear()
+    bank.step(1)
+    bank.show(1)
+    expect(events).toEqual([])
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('CHAN-04 what is typed right after the shortcut reaches the new shell, once it is there', async () => {
+    const { bank, main, openMany } = setup()
+    await openMany(1)
+    bank.openNew()
+    bank.shown.session.input('ls\r')
+    expect(main.of('write')).toEqual([])
+    await main.answer('b')
+    expect(main.of('write')).toEqual([['b', 'ls\r']])
+  })
+
+  it('CHAN-08 every switch is a change of the lamps', async () => {
+    const { bank, openMany, onChange } = setup()
+    await openMany(2)
+    vi.mocked(onChange).mockClear()
+    bank.show(1)
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+
+  it('CHAN-03 leaves no text in composition behind', async () => {
+    const { bank, openMany, screen } = setup()
+    await openMany(2)
+    bank.shown.session.setPreedit('´')
+    expect(screen(bank.shown)).toBe('´')
+    bank.show(1)
+    bank.show(2)
+    expect(screen(bank.shown)).toBe('')
+  })
+
+  it('CHAN-03 tells programs whether their channel is in front', async () => {
+    const { bank, main, openMany, say, channel } = setup()
+    await openMany(2)
+    await say('a', '\x1b[?1004h')
+    await say('b', '\x1b[?1004h')
+    bank.show(1)
+    expect(main.of('write')).toEqual([['b', '\x1b[O'], ['a', '\x1b[I']])
+    channel(2).session.sync()
+    expect(channel(2).session.cursor.focused).toBe(false)
+  })
+
+  it('CHAN-03 a channel shown in a window without focus does not have it either', async () => {
+    const { bank, main, openMany, say, window } = setup()
+    await openMany(2)
+    await say('a', '\x1b[?1004h')
+    window.focused = false
+    bank.show(1)
+    expect(main.of('write')).toEqual([])
+  })
+})
+
+describe('resizing', () => {
+  it('TERM-11 resizes the shown channel now and the others when they are shown', async () => {
+    const { bank, main, openMany, window, channel } = setup()
+    await openMany(3)
+    for (const cols of [50, 60, 70]) {
+      window.cols = cols
+      bank.resize({ cols, rows: 6 })
+    }
+    expect(main.of('resize')).toEqual([['c', 50, 6], ['c', 60, 6], ['c', 70, 6]])
+    expect(channel(3).session.grid.cols).toBe(70)
+    // Terminal and shell of the others still agree with each other.
+    expect(channel(1).session.grid.cols).toBe(40)
+    bank.show(1)
+    expect(channel(1).session.grid.cols).toBe(70)
+    expect(main.of('resize').at(-1)).toEqual(['a', 70, 6])
+  })
+
+  it('TERM-11 has the new size before it is announced as shown', async () => {
+    const { bank, openMany, window, events } = setup()
+    await openMany(2)
+    window.rows = 9
+    bank.resize({ cols: 40, rows: 9 })
+    events.length = 0
+    bank.close(2)
+    expect(events).toEqual(['show 1 after 2'])
+    expect(bank.shown.session.grid.rows).toBe(9)
+  })
+})
+
+describe('closing', () => {
+  it('CHAN-05 kills the shell, forgets everything about it and shows the nearest neighbour', async () => {
+    const { bank, main, openMany, channel, images, events, numbers, quiet, parsed } = setup()
+    await openMany(4)
+    bank.show(2)
+    const closed = channel(2)
+    const dispose = vi.spyOn(closed.session, 'dispose')
+    events.length = 0
+    main.data('b', 'in flight')
+    bank.close(2)
+    expect(events).toEqual(['show 1 after 2'])
+    expect(main.of('kill')).toEqual([['b']])
+    expect(numbers()).toEqual([1, 3, 4])
+    expect(dispose).toHaveBeenCalledTimes(1)
+    expect(images.get(2)?.dispose).toHaveBeenCalledTimes(1)
+    parsed.mockClear()
+    main.data('b', 'late')
+    main.exit('b', 1)
+    closed.session.input('x')
+    await quiet()
+    expect(parsed).not.toHaveBeenCalled()
+    expect(main.of('write')).toEqual([])
+    expect(events).toEqual(['show 1 after 2'])
+  })
+
+  it('CHAN-05 leaves the picture alone when a channel in the background is closed', async () => {
+    const { bank, main, openMany, events, numbers } = setup()
+    await openMany(3)
+    bank.close(1)
+    expect(numbers()).toEqual([2, 3])
+    expect(main.of('kill')).toEqual([['a']])
+    expect(events).toEqual([])
+  })
+
+  it('CHAN-05 also closes a channel whose shell is still starting', async () => {
+    const { bank, main, openMany, numbers, events, quiet } = setup()
+    await openMany(1)
+    bank.openNew()
+    bank.shown.session.input('rm x\r')
+    bank.close(2)
+    main.data('b', 'too late')
+    expect(main.of('kill')).toEqual([])
+    events.length = 0
+    await main.answer('b')
+    await quiet()
+    expect(main.of('kill')).toEqual([['b']])
+    expect(main.of('write')).toEqual([])
+    expect(numbers()).toEqual([1])
+    expect(events).toEqual([])
+  })
+
+  it('CHAN-05 closes a channel in the middle of a flood, shown or not, without holding up the others', async () => {
+    const { bank, main, openMany, channel, screen, quiet } = setup()
+    await openMany(3)
+    for (const id of ['b', 'c']) for (let count = 0; count < 8; count += 1) main.data(id, 'x\r\n'.repeat(20_000))
+    await settled()
+    bank.close(3)
+    bank.close(2)
+    main.data('a', 'still here')
+    await quiet()
+    expect(screen(channel(1))).toBe('still here')
+    expect(main.of('kill')).toEqual([['c'], ['b']])
+  })
+
+  it('CHAN-05 spends no time on what a closed channel in the background has not parsed yet', async () => {
+    const { bank, main, openMany, channel, screen, quiet, images } = setup()
+    await openMany(3)
+    for (let count = 0; count < 8; count += 1) main.data('a', 'x\r\n'.repeat(20_000))
+    main.data('b', 'still here')
+    bank.close(1)
+    await quiet()
+    expect(images.get(1)?.receive).not.toHaveBeenCalled()
+    expect(screen(channel(2))).toBe('still here')
+  })
+
+  it('CHAN-05 does not come back when the shell of a closed channel cannot start', async () => {
+    const { bank, main, openMany, numbers, events, quiet } = setup()
+    await openMany(1)
+    bank.openNew()
+    bank.close(2)
+    events.length = 0
+    await main.refuse('no shell')
+    await quiet()
+    expect(numbers()).toEqual([1])
+    expect(events).toEqual([])
+  })
+
+  it('CHAN-05 the last one stays on the screen while the monitor goes dark', async () => {
+    const { bank, main, openMany, events, numbers, onChange, quiet } = setup()
+    await openMany(1)
+    const { shown } = bank
+    const dispose = vi.spyOn(shown.session, 'dispose')
+    main.data('a', '\x1b]0;late\x07\x07\x1b]9;late\x07\x1b]133;C\x07\x1b]133;D;1\x07')
+    vi.mocked(onChange).mockClear()
+    bank.close(1)
+    bank.close(1)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    await quiet()
+    expect(events).toEqual(['empty 0'])
+    expect(main.of('kill')).toEqual([['a']])
+    expect(bank.shown).toBe(shown)
+    expect(numbers()).toEqual([1])
+    expect(dispose).not.toHaveBeenCalled()
+  })
+
+  it('CHAN-05 nothing opens any more after the last one', async () => {
+    const { bank, main, openMany } = setup()
+    await openMany(1)
+    bank.close(1)
+    expect(bank.openNew()).toBe(false)
+    bank.show(3)
+    bank.step(1)
+    expect(bank.shown.number).toBe(1)
+    expect(main.of('spawn')).toHaveLength(1)
+  })
+
+  it('ignores a channel that is not open', async () => {
+    const { bank, main, openMany, events } = setup()
+    await openMany(2)
+    bank.close(5)
+    expect(events).toEqual([])
+    expect(main.of('kill')).toEqual([])
+  })
+})
+
+describe('a shell that ends', () => {
+  it('CHAN-05 in front: everything it wrote is parsed before the neighbour comes', async () => {
+    const { bank, main, openMany, clock, events, channel, quiet } = setup()
+    await openMany(2)
+    clock.time += 60
+    const { session } = channel(2)
+    let last = ''
+    vi.spyOn(session, 'dispose').mockImplementationOnce(() => {
+      session.sync()
+      last = screenText(session).join('')
+    })
+    main.data('b', 'goodbye')
+    main.exit('b', 0)
+    expect(bank.shown.number).toBe(2)
+    await quiet()
+    expect(last).toContain('goodbye')
+    expect(events).toEqual(['show 1 after 2'])
+    expect(main.of('kill')).toEqual([])
+  })
+
+  it('CHAN-05 in the background: only its lamp goes out', async () => {
+    const { bank, main, openMany, clock, events, numbers, quiet, onChange } = setup()
+    await openMany(3)
+    clock.time += 60
+    vi.mocked(onChange).mockClear()
+    main.exit('a', 1)
+    await quiet()
+    expect(numbers()).toEqual([2, 3])
+    expect(events).toEqual([])
+    expect(onChange).toHaveBeenCalled()
+    expect(bank.lamps(clock.time, false).lamps[0]).toBe(0)
+  })
+
+  it('FX-05 as the last one: reports its exit code after all output', async () => {
+    const { bank, main, openMany, clock, events, screen, quiet } = setup()
+    await openMany(1)
+    clock.time += 60
+    main.data('a', 'bye')
+    main.exit('a', 3)
+    expect(events).toEqual([])
+    await quiet()
+    expect(events).toEqual(['empty 3'])
+    expect(screen(bank.shown)).toBe('bye')
+    expect(bank.openNew()).toBe(false)
+  })
+
+  it('CHAN-05 just before it is shown again: the neighbour stays', async () => {
+    const { bank, main, openMany, clock, events, numbers, quiet } = setup()
+    await openMany(2)
+    clock.time += 60
+    // What comes right after a key is parsed at once.
+    bank.shown.session.input('\x04')
+    bank.show(1)
+    main.exit('b', 0)
+    events.length = 0
+    bank.show(2)
+    await quiet()
+    expect(numbers()).toEqual([1])
+    expect(bank.shown.number).toBe(1)
+    expect(events).toEqual(['show 1 after 2'])
+  })
+
+  it('CHAN-07 before it is known, with something typed ahead: waits for a key all the same', async () => {
+    const { bank, main, events, quiet, onChange } = setup()
+    const started = bank.start()
+    bank.shown.session.input('ls\r')
+    main.exit('a', 1)
+    await main.answer('a')
+    await started
+    await quiet()
+    expect(bank.shown.state).toBe('failed')
+    expect(onChange).toHaveBeenCalled()
+    expect(events).not.toContain('empty 1')
+    bank.shown.session.input('q')
+    expect(events).toContain('empty 1')
+  })
+
+  it('CHAN-07 says why legibly, however the shell has left its terminal', async () => {
+    const { bank, main, openMany, screen, quiet, onChange } = setup()
+    await openMany(1)
+    vi.mocked(onChange).mockClear()
+    // Hidden text, line drawing characters, two lines to scroll in, and a title without an end.
+    main.data('a', '\x1b[8m\x1b(0\x1b[1;2r\x1b]0;half')
+    main.exit('a', 1)
+    await quiet()
+    expect(screen(bank.shown).replaceAll('\n', '')).toContain('zsh exited with code 1. Press any key to close.')
+    expect(bank.shown.session.grid.flags.some((flags) => (flags & CellFlag.Invisible) !== 0)).toBe(false)
+    expect(onChange).toHaveBeenCalled()
+  })
+
+  it('CHAN-07 what is typed on for a failed channel does not reach the shell of the neighbour', async () => {
+    const { bank, main, openMany, clock, events } = setup()
+    await openMany(1)
+    bank.openNew()
+    bank.shown.session.input('r')
+    await main.refuse('no more terminals')
+    for (const key of ['m', ' ', '*', '\r']) {
+      clock.time += 0.2
+      bank.shown.session.input(key)
+    }
+    expect(events.at(-1)).toBe('show 1 after 2')
+    expect(main.of('write')).toEqual([])
+    // The terminal itself still answers, and after a pause the keys are for this shell.
+    bank.shown.session.send('\x1b[0n')
+    clock.time += 0.5
+    for (const key of ['l', 's']) bank.shown.session.input(key)
+    expect(main.of('write')).toEqual([['a', '\x1b[0n'], ['a', 'l'], ['a', 's']])
+  })
+
+  it('CHAN-07 nor does it close a neighbour that has failed, too', async () => {
+    const { bank, main, openMany, clock, numbers } = setup()
+    await openMany(1)
+    for (let count = 0; count < 2; count += 1) {
+      bank.openNew()
+      await main.refuse('no more terminals')
+    }
+    for (const key of ['l', 's', '\r']) {
+      clock.time += 0.2
+      bank.shown.session.input(key)
+    }
+    expect(numbers()).toEqual([1, 2])
+    clock.time += 1
+    bank.shown.session.input('q')
+    expect(numbers()).toEqual([1])
+  })
+
+  it('CHAN-04 but a channel chosen after that gets every key', async () => {
+    const { bank, main, openMany } = setup()
+    await openMany(2)
+    bank.openNew()
+    await main.refuse('no more terminals')
+    bank.shown.session.input('q')
+    bank.show(1)
+    bank.shown.session.input('x')
+    expect(main.of('write')).toEqual([['a', 'x']])
+  })
+
+  it('CHAN-07 at once and with an error: says why, and only a key closes the channel', async () => {
+    const { bank, main, openMany, clock, events, numbers, channel, screen, quiet } = setup()
+    await openMany(3)
+    clock.time += 1
+    main.data('c', '\x1b[?1004hdyld: missing library\r\n')
+    main.exit('c', 1)
+    await quiet()
+    expect(numbers()).toEqual([1, 2, 3])
+    expect(channel(3).state).toBe('failed')
+    expect(channel(3).fault).toBe(true)
+    expect(channel(3).notice).toBe('zsh exited with code 1. Press any key to close.')
+    expect(screen(channel(3))).toContain('dyld: missing library')
+    expect(screen(channel(3)).replaceAll('\n', '')).toContain('zsh exited with code 1.')
+    // Neither the focus nor a key in another channel counts.
+    bank.show(1)
+    bank.shown.session.input('x')
+    bank.show(3)
+    expect(numbers()).toEqual([1, 2, 3])
+    events.length = 0
+    bank.shown.session.input('q')
+    expect(numbers()).toEqual([1, 2])
+    expect(events).toEqual(['show 2 after 3'])
+    expect(main.of('write')).toEqual([['a', 'x']])
+  })
+
+  it('CHAN-07 at once in the only channel: a key ends it all', async () => {
+    const { bank, main, openMany, events, quiet } = setup()
+    await openMany(1)
+    main.exit('a', 127)
+    await quiet()
+    expect(events).toEqual([])
+    bank.shown.session.input('q')
+    expect(events).toEqual(['empty 127'])
+  })
+})
+
+describe('reports', () => {
+  it('CHAN-03 come with their channel: title, bell, commands and the fault', async () => {
+    const { bank, openMany, say, events, channel } = setup()
+    await openMany(2)
+    await say('a', '\x1b]0;vim\x07\x07\x1b]133;C\x07\x1b]133;D;2\x07')
+    expect(events.filter((event) => !event.startsWith('call'))).toEqual(['title 1 vim', 'bell 1', 'command 1 started', 'command 1 2'])
+    expect(channel(1).title).toBe('vim')
+    expect(channel(1).fault).toBe(true)
+    expect(bank.shown.title).toBe('zsh')
+    expect(bank.shown.fault).toBe(false)
+    await say('a', '\x1b]0;\x07\x1b]133;C\x07')
+    expect(channel(1).title).toBe('zsh')
+    expect(channel(1).fault).toBe(false)
+  })
+
+  it('a new channel is named like the shells before it until it has a name of its own', async () => {
+    const { bank, openMany } = setup()
+    await openMany(1)
+    bank.openNew()
+    expect(bank.shown.title).toBe('zsh')
+  })
+})
+
+describe('calls', () => {
+  const NOTIFY = '\x1b]9;done\x07'
+
+  it('CALL-01 a long command in the background calls once, until its channel is seen', async () => {
+    const { bank, openMany, say, clock, events, channel, onChange } = setup()
+    await openMany(2)
+    await say('a', '\x1b]133;C\x07')
+    clock.time += 11
+    vi.mocked(onChange).mockClear()
+    await say('a', '\x1b]133;D;0\x07')
+    expect(events).toContain('call 1')
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(channel(1).calling).toBe(true)
+    expect(bank.calling).toEqual([1])
+    expect(bank.calls).toBe(1)
+    await say('a', NOTIFY)
+    expect(bank.calls).toBe(1)
+    bank.seen(clock.time)
+    expect(bank.calling).toEqual([1])
+    bank.show(1)
+    expect(bank.calling).toEqual([1])
+    bank.seen(clock.time)
+    expect(bank.calling).toEqual([])
+    expect(channel(1).calling).toBe(false)
+  })
+
+  it('CALL-04 a key in a window without focus answers nothing', async () => {
+    const { bank, openMany, say, clock, window, onChange } = setup()
+    await openMany(1)
+    window.focused = false
+    await say('a', '\x07')
+    vi.mocked(onChange).mockClear()
+    bank.seen(clock.time)
+    expect(bank.calling).toEqual([1])
+    expect(onChange).not.toHaveBeenCalled()
+    window.focused = true
+    bank.seen(clock.time)
+    expect(bank.calling).toEqual([])
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+
+  it('CALL-04 is answered after 5 s in view', async () => {
+    const { bank, openMany, say, clock, onChange } = setup()
+    await openMany(1)
+    await say('a', NOTIFY)
+    const from = clock.time
+    let t = from
+    bank.lamps(t, true)
+    while (bank.calling.length > 0 && t < from + 20) {
+      t = bank.nextChange(t, true)
+      vi.mocked(onChange).mockClear()
+      bank.lamps(t, true)
+    }
+    expect(t - from).toBeCloseTo(5)
+    expect(bank.shown.calling).toBe(false)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(bank.nextChange(t, true)).toBe(Number.POSITIVE_INFINITY)
+  })
+
+  it('CHAN-03 Answer Call goes to the one that waits longest', async () => {
+    const { bank, openMany, say } = setup()
+    await openMany(4)
+    expect(bank.showCalling()).toBe(false)
+    await say('c', '\x07')
+    await say('a', '\x07')
+    expect(bank.calling).toEqual([1, 3])
+    expect(bank.showCalling()).toBe(true)
+    expect(bank.shown.number).toBe(3)
+    bank.seen(200)
+    bank.showCalling()
+    expect(bank.shown.number).toBe(1)
+  })
+
+  it('CHAN-05 a closed channel does not call any more', async () => {
+    const { bank, main, openMany, say, onChange, events, quiet } = setup()
+    await openMany(3)
+    await say('a', '\x07')
+    main.data('b', `\x07${NOTIFY}`)
+    bank.close(2)
+    events.length = 0
+    vi.mocked(onChange).mockClear()
+    bank.close(1)
+    await quiet()
+    expect(bank.calling).toEqual([])
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(events).toEqual([])
+    expect(bank.calls).toBe(1)
+    bank.show(1)
+    expect(bank.shown.calling).toBe(false)
+  })
+
+  it('CALL-05 none is left once the last shell is gone', async () => {
+    const { bank, openMany, say, window } = setup()
+    await openMany(1)
+    window.focused = false
+    await say('a', '\x07')
+    bank.close(1)
+    expect(bank.calling).toEqual([])
+  })
+})
+
+describe('lamps CHAN-08', () => {
+  it('show what is open, shown and calling, as the same object while nothing changes', async () => {
+    const { bank, openMany, say, clock } = setup()
+    await openMany(3)
+    await say('a', '\x07')
+    const first = bank.lamps(clock.time, false)
+    expect(first.active).toBe(3)
+    expect(first.lamps[0]).toBe(1)
+    expect(first.lamps[2]).toBe(1)
+    expect(first.lamps[3]).toBe(0)
+    expect(bank.lamps(clock.time + 0.1, false)).toBe(first)
+    const next = bank.nextChange(clock.time, false)
+    expect(next - clock.time).toBeGreaterThan(0.5)
+    expect(bank.lamps(next + 0.001, false).lamps[0]).toBe(first.lamps[1])
+    expect(bank.nextChange(clock.time, true)).toBe(Number.POSITIVE_INFINITY)
+  })
+})

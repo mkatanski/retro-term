@@ -1,38 +1,65 @@
+import { COMMANDS } from '@shared/commands'
 import type { MenuCommand, RetroTermBridge } from '@shared/ipc'
 import { DEFAULT_SETTINGS, EFFECT_LEVELS, type EffectLevel } from '@shared/settings'
 import { encodePaste } from '../input'
+import { worksWithSettingsOpen } from '../panel'
 import type { TerminalModes, TerminalSession } from '../terminal'
+import type { Screens } from './screens'
 import type { SettingsStore } from './settings-store'
+import type { Tuner } from './tuner'
 import { zoomStep } from './zoom'
+
+type CommandedTerminal = Pick<TerminalSession, 'selectAll' | 'clear' | 'input'> & {
+  readonly selection: Pick<TerminalSession['selection'], 'text'>
+  readonly modes: Pick<TerminalModes, 'bracketedPaste'>
+}
 
 export interface CommandTargets {
   readonly settings: Pick<SettingsStore, 'current' | 'set'>
-  readonly session: Pick<TerminalSession, 'selectAll' | 'clear' | 'input'> & {
-    readonly selection: Pick<TerminalSession['selection'], 'text'>
-    readonly modes: Pick<TerminalModes, 'bracketedPaste'>
-  }
+  /** Of the channel shown. */
+  readonly terminal: () => CommandedTerminal
+  readonly tuner: Tuner
+  readonly screens: Pick<Screens, 'shown' | 'toggle' | 'uncover'>
   readonly clipboard: RetroTermBridge['clipboard']
   readonly dpr: () => number
+  readonly degauss: () => void
   readonly focusControls: () => void
+  /** The key that gave the command is held down. */
+  readonly isRepeating: () => boolean
 }
 
 const nextLevel = (level: EffectLevel): EffectLevel =>
   EFFECT_LEVELS[(EFFECT_LEVELS.indexOf(level) + 1) % EFFECT_LEVELS.length] ?? DEFAULT_SETTINGS.effects
 
-/** Carries out the commands of the application menu (APP-04). */
-export function createCommands({ settings, session, clipboard, dpr, focusControls }: CommandTargets): (command: MenuCommand) => void {
+/** Whoever holds these down wants more of them. Any other would flicker, or close one channel after the other. */
+const REPEATABLE: ReadonlySet<MenuCommand> = new Set(['paste', 'zoom-in', 'zoom-out', 'channel-next', 'channel-previous'])
+
+/** Commands about the tube itself, which the radar can stay on the screen for. */
+const isForTube = (command: MenuCommand): boolean => {
+  const { group } = COMMANDS[command]
+  return command !== 'focus-controls' && (group === 'MONITOR' || group === 'VIEW')
+}
+
+/** They would do something to a terminal that the user cannot see. */
+const actsBlindly = (command: MenuCommand): boolean => COMMANDS[command].group === 'EDIT' || command === 'channel-close'
+
+/** Carries out the commands of the menu and its shortcuts (APP-04), whatever is on the screen. */
+export function createCommands(targets: CommandTargets): (command: MenuCommand) => void {
+  const { settings, terminal, tuner, screens, clipboard, dpr, degauss, focusControls, isRepeating } = targets
   const report = (error: unknown): void => {
     console.warn('The clipboard could not be used', error)
   }
 
   const copy = (): void => {
-    const text = session.selection.text()
+    const text = terminal().selection.text()
     if (text !== '') clipboard.writeText(text).catch(report)
   }
 
+  /** Into the terminal that was shown when it was asked for, even if another one is by the time the text is there. */
   const paste = async (): Promise<void> => {
+    const target = terminal()
     const text = await clipboard.readText()
-    if (text !== '') session.input(encodePaste(text, session.modes.bracketedPaste))
+    if (text !== '') target.input(encodePaste(text, target.modes.bracketedPaste))
   }
 
   const zoom = (direction: 1 | -1): void => {
@@ -42,8 +69,8 @@ export function createCommands({ settings, session, clipboard, dpr, focusControl
   const actions: Readonly<Record<MenuCommand, () => void>> = {
     copy,
     paste: () => { paste().catch(report) },
-    'select-all': () => { session.selectAll() },
-    clear: () => { session.clear() },
+    'select-all': () => { terminal().selectAll() },
+    clear: () => { terminal().clear() },
     'zoom-in': () => { zoom(1) },
     'zoom-out': () => { zoom(-1) },
     'zoom-reset': () => { settings.set({ fontSize: DEFAULT_SETTINGS.fontSize }) },
@@ -55,6 +82,46 @@ export function createCommands({ settings, session, clipboard, dpr, focusControl
     'phosphor-ice': () => { settings.set({ phosphor: 'ice' }) },
     'phosphor-green': () => { settings.set({ phosphor: 'green' }) },
     'phosphor-amber': () => { settings.set({ phosphor: 'amber' }) },
+    'phosphor-p7': () => { settings.set({ phosphor: 'p7' }) },
+    'channel-new': tuner.openNew,
+    'channel-close': tuner.close,
+    'channel-next': () => { tuner.step(1) },
+    'channel-previous': () => { tuner.step(-1) },
+    'channel-calling': tuner.answer,
+    'channel-1': () => { tuner.show(1) },
+    'channel-2': () => { tuner.show(2) },
+    'channel-3': () => { tuner.show(3) },
+    'channel-4': () => { tuner.show(4) },
+    'channel-5': () => { tuner.show(5) },
+    'channel-6': () => { tuner.show(6) },
+    'channel-7': () => { tuner.show(7) },
+    'channel-8': () => { tuner.show(8) },
+    settings: () => { screens.toggle('settings') },
+    degauss,
+    radar: () => { screens.toggle('radar') },
   }
-  return (command) => { actions[command]() }
+
+  /** Clears the way for a command. False when it means nothing now. */
+  const makeWay = (command: MenuCommand): boolean => {
+    switch (screens.shown) {
+      case 'settings':
+        if (!worksWithSettingsOpen(command)) return false
+        if (command === 'focus-controls' || command === 'channel-close') screens.uncover()
+        // It closes what is in front. The shell behind it lives on.
+        return command !== 'channel-close'
+      case 'radar':
+        if (isForTube(command)) return true
+        screens.uncover()
+        // It has only woken the monitor (RADAR-03).
+        return !actsBlindly(command)
+      case 'boot':
+      case 'terminal':
+        return true
+    }
+  }
+
+  return (command) => {
+    if (isRepeating() && !REPEATABLE.has(command)) return
+    if (makeWay(command)) actions[command]()
+  }
 }

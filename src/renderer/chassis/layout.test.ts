@@ -22,7 +22,8 @@ describe.each([
   ['tall', { width: 760, height: 1400 }],
 ])('computeLayout at %s size', (_name, size) => {
   const layout = computeLayout(size)
-  const parts = [layout.recess, layout.plate, layout.vents, layout.speaker, ...layout.knobs, ...layout.leds, ...layout.buttons, ...layout.screws].map(box)
+  const channelSwitch: Circle = { ...layout.channelKnob, radius: layout.channelKnob.radius + 11.5 * layout.scale }
+  const parts = [layout.recess, layout.plate, layout.vents, layout.speaker, channelSwitch, ...layout.knobs, ...layout.leds, ...layout.buttons, ...layout.screws].map(box)
 
   it('keeps every part inside the body', () => {
     for (const part of parts) expect(contains(layout.body, part)).toBe(true)
@@ -37,6 +38,19 @@ describe.each([
       parts.slice(i + 1).forEach((b) => expect(overlaps(a, b)).toBe(false))
     })
   })
+})
+
+it('CHAN-08 puts one lamp at each position of the channel switch, clockwise from the lower left', () => {
+  const { channelKnob, channelLamps, scale } = computeLayout({ width: 1283, height: 861 })
+  expect(channelLamps).toHaveLength(8)
+  for (const lamp of channelLamps) {
+    expect(Math.hypot(lamp.cx - channelKnob.cx, lamp.cy - channelKnob.cy)).toBeCloseTo(36.5 * scale, 5)
+  }
+  const [first, last] = [channelLamps[0], channelLamps[7]]
+  expect(first?.cx).toBeLessThan(channelKnob.cx)
+  expect(first?.cy).toBeGreaterThan(channelKnob.cy)
+  expect(last?.cx).toBeGreaterThan(channelKnob.cx)
+  expect(last?.cy).toBeCloseTo(first?.cy ?? Number.NaN, 5)
 })
 
 it('matches the proportions of the reference image', () => {

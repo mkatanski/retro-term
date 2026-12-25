@@ -10,14 +10,19 @@ export interface Label {
 }
 
 const KNOB_LEGENDS = ['BRT', 'GLOW', 'INT'] as const
-const KEY_LEGENDS = ['COLOR', 'ICE', 'GREEN', 'AMBER'] as const
+const KEY_LEGENDS = ['COLOR', 'ICE', 'GREEN', 'AMBER', 'P7'] as const
 
-export const LABEL_COUNT = 1 + KNOB_LEGENDS.length + KEY_LEGENDS.length
+/** Height of the legends' capitals in CSS px that a small window does not go below, or they could not be read. */
+const MIN_LEGEND_HEIGHT = 5.5
 
-/** Where the stamped texts go: the name plate, then the knob legends, then the key legends. */
+export const LABEL_COUNT = 2 + KNOB_LEGENDS.length + KEY_LEGENDS.length
+
+/** Where the stamped texts go: the name plate, the knob legends, the key legends, the channel switch. */
 export function computeLabels(layout: ChassisLayout): readonly Label[] {
   const s = layout.scale
   const { plate } = layout
+  const legendHeight = (height: number): number => Math.max(MIN_LEGEND_HEIGHT, height * s)
+  const keyLegendHeight = legendHeight(6.5)
   const centred = (cx: number, y: number, width: number, height: number): Rect => ({ x: cx - width / 2, y, width, height })
 
   return [
@@ -29,13 +34,18 @@ export function computeLabels(layout: ChassisLayout): readonly Label[] {
     ...layout.knobs.map((knob, index): Label => ({
       text: KNOB_LEGENDS[index] ?? '',
       style: 'legend',
-      rect: centred(knob.cx, knob.cy + knob.radius + 2 * s, 34 * s, 7 * s),
+      rect: centred(knob.cx, knob.cy + knob.radius + 2 * s, 34 * s, legendHeight(7)),
     })),
     ...layout.buttons.map((button, index): Label => ({
       text: KEY_LEGENDS[index] ?? '',
       style: 'legend',
-      rect: centred(button.x + button.width / 2, button.y - 11 * s, button.width + 4 * s, 6.5 * s),
+      rect: centred(button.x + button.width / 2, button.y - 4.5 * s - keyLegendHeight, button.width + 4 * s, keyLegendHeight),
     })),
+    {
+      text: 'CH',
+      style: 'legend',
+      rect: centred(layout.channelKnob.cx, layout.channelKnob.cy + layout.channelKnob.radius + 2 * s, 34 * s, legendHeight(7)),
+    },
   ]
 }
 

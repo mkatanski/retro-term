@@ -1,7 +1,7 @@
 import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from '@shared/settings'
 import { computeLayout, type ChassisLayout } from '../../../chassis/layout'
 import type { CellGrid, CursorState } from '../../../contracts/cell-grid'
-import type { RenderInput, TextPass } from '../../../contracts/render'
+import { PLAIN_SCENE, UNTOUCHED, type RenderInput, type TextPass } from '../../../contracts/render'
 import { STEADY_SIGNAL } from '../../../contracts/signal'
 import type { LabContext } from '../../../lab/lab-scene'
 import { PHOSPHORS } from '../../phosphor'
@@ -67,8 +67,9 @@ export async function createTextLab({ gpu, canvas, width, height, params, ...con
       cursor: frame.cursor ?? NO_CURSOR,
       settings: { ...settings, ...frame.settings },
       signal: STEADY_SIGNAL,
-      leds: { power: 1, activity: 0, fault: 0 },
-      controls: { pressedButton: -1, highlighted: null },
+      leds: { power: 1, activity: 0, fault: 0, call: 0 },
+      ...PLAIN_SCENE,
+      controls: UNTOUCHED,
       reducedMotion: false,
     }
     const light = pass.encode({ device, encoder, frame: frameUniforms, input, dt: 1 / 60 })

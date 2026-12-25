@@ -1,8 +1,8 @@
-import { IPC, type AppInfo, type WindowCommand } from '@shared/ipc'
+import { IPC, type AppInfo, type DropDownState, type WindowCommand } from '@shared/ipc'
 import type { TextClipboard } from '../clipboard/clipboard'
 import type { PtyManager } from '../pty/pty-manager'
 import type { SettingsStore } from '../settings/settings-store'
-import { isCharCount, isId, isText, parseSpawnOptions, parseWindowCommand } from './validate'
+import { isCallCount, isCharCount, isId, isText, parseSpawnOptions, parseWindowCommand } from './validate'
 
 /** The part of `ipcMain` this app uses. */
 export interface IpcEndpoint<Event> {
@@ -12,10 +12,16 @@ export interface IpcEndpoint<Event> {
 
 export interface IpcServices {
   readonly info: AppInfo
-  readonly ptys: Pick<PtyManager, 'spawn' | 'write' | 'resize' | 'ack'>
+  readonly ptys: Pick<PtyManager, 'spawn' | 'write' | 'resize' | 'ack' | 'kill'>
   readonly settings: Pick<SettingsStore, 'get' | 'set'>
   readonly clipboard: TextClipboard
   readonly onWindowCommand: (command: WindowCommand) => void
+  /** How many channels are calling. */
+  readonly onCallsWaiting: (count: number) => void
+  readonly watchProcesses: (on: boolean) => void
+  /** The page records a shortcut: nothing else may react to the keyboard meanwhile. */
+  readonly captureShortcut: (on: boolean) => void
+  readonly dropDownState: () => DropDownState
 }
 
 /**
@@ -23,7 +29,7 @@ export interface IpcServices {
  * not trusted: every sender and every argument is checked. Bad requests fail, bad messages are dropped.
  */
 export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: Event) => boolean, services: IpcServices): void {
-  const { info, ptys, settings, clipboard, onWindowCommand } = services
+  const { info, ptys, settings, clipboard, onWindowCommand, onCallsWaiting, watchProcesses, captureShortcut, dropDownState } = services
 
   const answer = (channel: string, run: (argument: unknown) => unknown): void => {
     ipc.handle(channel, (event, argument) => {
@@ -45,6 +51,7 @@ export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: E
     if (size === null) throw new TypeError(`${IPC.ptySpawn}: malformed size`)
     return ptys.spawn(size)
   })
+  answer(IPC.dropDownState, () => dropDownState())
   answer(IPC.settingsGet, () => settings.get())
   answer(IPC.settingsSet, (patch) => settings.set(patch))
   answer(IPC.clipboardRead, () => clipboard.readText())
@@ -69,6 +76,23 @@ export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: E
     ptys.ack(id, chars)
     return true
   })
+  receive(IPC.ptyKill, (id) => {
+    if (!isId(id)) return false
+    ptys.kill(id)
+    return true
+  })
+  receive(IPC.callsWaiting, (count) => {
+    if (!isCallCount(count)) return false
+    onCallsWaiting(count)
+    return true
+  })
+  for (const [channel, run] of [[IPC.watchProcesses, watchProcesses], [IPC.captureShortcut, captureShortcut]] as const) {
+    receive(channel, (on) => {
+      if (typeof on !== 'boolean') return false
+      run(on)
+      return true
+    })
+  }
   receive(IPC.windowCommand, (value) => {
     const command = parseWindowCommand(value)
     if (command === null) return false

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
+import { kitty, kittyCommand, plain, toPng, WHITE } from './support/picture-files'
 import type { Terminal } from './support/terminal'
 
 const numberedLines = (count: number): string => Array.from({ length: count }, (_, i) => `line ${i + 1}`).join('\n') + '\n'
@@ -130,6 +131,31 @@ test('NFR-09 a few bytes of output cannot stop the terminal', async ({ term }) =
   await term.run('clear; echo still-""here')
   await term.waitForText(/^still-here$/m)
 })
+
+/** Each asks for far more work or memory than it takes to send. */
+const FLOODS: Readonly<Record<string, string>> = {
+  'scrolling': '\x1b[9999S',
+  'links': '\x1b]8;;x\x07',
+  'placed pictures': kittyCommand('a=p,i=1,q=2,c=512,r=512'),
+  'tall sixel pictures': '\x1bPq"1;1;1;4096#0~\x1b\\',
+  'titles': '\x1b]0;one\x07\x1b]0;two\x07',
+}
+
+for (const [name, sequence] of Object.entries(FLOODS)) {
+  test(`NFR-09 an endless flood of ${name} leaves the terminal usable`, async ({ term }) => {
+    test.slow()
+    await term.writeHome('picture', kitty(toPng(plain(8, 8, WHITE)), 'a=t,i=1,q=2,f=100'))
+    await term.writeHome('flood', sequence.repeat(Math.ceil(65_536 / sequence.length)))
+    await term.typeText('cat picture; while :; do cat flood; done')
+    await term.press('Enter')
+    const { frames } = await term.stats()
+    await expect.poll(async () => (await term.stats()).frames, { timeout: 15_000 }).toBeGreaterThan(frames + 20)
+    await term.press('Control+c')
+    await term.typeText('clear; echo still-""here')
+    await term.press('Enter')
+    await term.waitForText(/^still-here$/m, 15_000)
+  })
+}
 
 test('APP-04 clear keeps the whole command that is being typed', async ({ term }) => {
   const { cols } = (await term.stats()).metrics

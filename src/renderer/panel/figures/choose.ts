@@ -1,0 +1,45 @@
+import { rowOf } from '../catalog/rows'
+import { afterglow } from './afterglow'
+import { boot } from './boot'
+import { coil } from './coil'
+import { dropDown } from './drop-down'
+import { ghost } from './ghost'
+import { glass } from './glass'
+import { idleClock } from './idle-clock'
+import { keyboard } from './keyboard'
+import { ladder } from './ladder'
+import { loadTrace } from './load-trace'
+import { loudspeaker } from './loudspeaker'
+import { meter } from './meter'
+import type { Figure, FigureInput } from './plot'
+import { raster } from './raster'
+import { restoreList } from './restore-list'
+import { scan } from './scan'
+import { testCard } from './test-card'
+import { timeline } from './timeline'
+import { tube } from './tube'
+
+type Maker = (input: FigureInput) => Figure
+
+const BY_ROW: Readonly<Record<string, Maker>> = {
+  phosphor: afterglow, brightness: testCard, glow: testCard, interference: testCard, effects: raster, fontSize: ladder,
+  burnIn: ghost, glass, degauss: coil,
+  bootSequence: boot, loadReaction: loadTrace, slowScan: scan, idleMinutes: idleClock, radar: idleClock,
+  sound: loudspeaker, volume: meter, hum: loudspeaker, keyClicks: loudspeaker,
+  callAfter: timeline, callPrograms: timeline, callDock: timeline,
+  'drop-down-key': dropDown, 'key-state': dropDown, dropDownHides: dropDown,
+  restore: restoreList,
+}
+
+/** The figure of a row; the dial has the test card, and a recorder always the keyboard, as has a shortcut that was looked up. */
+export function figureFor(input: FigureInput): Figure {
+  const { state, row } = input
+  if (state.recorder !== null || (state.find?.looked != null && row === null)) return keyboard(input)
+  const shown = row === null ? undefined : rowOf(row)
+  if (shown === undefined) return state.page === 'keys' ? keyboard(input) : testCard(input)
+  if (shown.kind === 'shortcut' && shown.page === 'keys') return keyboard(input)
+  return (BY_ROW[shown.id] ?? (shown.page === 'service' ? tube : testCard))(input)
+}
+
+/** True for a figure that shows something that changes by itself. */
+export const isLive = (row: string | null): boolean => row === 'loadReaction'

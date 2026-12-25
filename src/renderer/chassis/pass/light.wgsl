@@ -5,6 +5,7 @@
 @group(0) @binding(3) var relief_map: texture_2d<f32>;
 @group(0) @binding(4) var glow_map: texture_2d<f32>;
 @group(0) @binding(5) var glow_sampler: sampler;
+@group(0) @binding(6) var height_map: texture_2d<f32>;
 
 struct LightVarying {
   @builtin(position) position: vec4f,
@@ -29,6 +30,12 @@ const FILL_LIGHT = vec3f(0.99, 1.72, 2.07);
 const SKY_LIGHT = vec3f(0.022, 0.025, 0.027);
 const KEY_PLASTIC = vec3f(0.70, 0.67, 0.58);
 const POINTER = vec3f(0.66, 0.62, 0.52);
+const GRIP = vec3f(0.200, 0.190, 0.162);
+// The grip of the channel switch: a drop between a round back and a narrow nose. Centres and radii of the two ends as
+// shares of the switch's radius; height above the panel in reference px.
+const GRIP_BACK = vec2f(-0.18, 0.31);
+const GRIP_NOSE = vec2f(0.70, 0.055);
+const GRIP_HEIGHT = 11.0;
 const ROOM_BOUNCE = vec3f(0.40, 0.39, 0.35);
 const GLASS_TINT = vec3f(0.80, 0.90, 1.00);
 // How far along the glass, in screen sizes, a point of the frame gathers light from; weights of the centre tap and
@@ -103,7 +110,7 @@ fn swept_distance(p: vec2f, rect: vec4f, radius: f32, run: f32) -> f32 {
 fn draw_keys(base: Shade, p: vec2f) -> Shade {
   let unit = C.window.w;
   var s = base;
-  for (var i = 0; i < 4; i++) {
+  for (var i = 0; i < 5; i++) {
     let rect = C.buttons[i];
     let state = D.keys[i];
     let colour = C.key_colors[i].rgb;
@@ -179,24 +186,109 @@ fn draw_knobs(base: Shade, p: vec2f) -> Shade {
   return s;
 }
 
+// Light of a lamp on its own lens and, falling off with its size, on the metal around it.
+fn lamp_light(albedo: vec3f, p: vec2f, lamp: vec4f, colour: vec3f, level: f32) -> vec3f {
+  let r = length(p - lamp.xy);
+  if (r > lamp.z * 9.0 || level <= 0.0) {
+    return vec3f(0.0);
+  }
+  let lens = lamp.z * 0.80;
+  let outside = max(r - lens, 0.0) / lamp.z;
+  let halo = exp(-outside / 0.75) * 0.75 + exp(-outside / 2.33) * 0.25;
+  let on_lens = clamp(0.5 - (r - lens), 0.0, 1.0);
+  let core = 1.0 - clamp(r / lens, 0.0, 1.0);
+  // Only a lamp at full light turns white in the middle.
+  let body = colour * (0.43 + 0.33 * core) + vec3f(0.20) * core * core * level;
+  return level * mix((albedo * 0.9 + 0.035) * colour * halo * 0.80, body, on_lens);
+}
+
 fn draw_lamps(base: Shade, p: vec2f) -> Shade {
-  let unit = C.window.w;
   var s = base;
-  for (var i = 0; i < 3; i++) {
-    let lamp = C.leds[i];
-    let level = D.lamps[i];
-    let colour = C.led_colors[i].rgb;
-    let r = length(p - lamp.xy);
-    let lens = lamp.z * 0.80;
-    if (r > lamp.z * 9.0 || level <= 0.0) {
-      continue;
+  for (var i = 0; i < 4; i++) {
+    s.emitted += lamp_light(s.albedo, p, C.leds[i], C.led_colors[i].rgb, D.lamps[i]);
+  }
+  return s;
+}
+
+// Outline of the grip pointing along `dir`, device px. x: signed distance; y, z: the direction away from it.
+fn grip_outline(rel: vec2f, dir: vec2f, radius: f32) -> vec3f {
+  let side = vec2f(-dir.y, dir.x);
+  let turned = select(-1.0, 1.0, dot(rel, side) >= 0.0);
+  let q = vec2f(abs(dot(rel, side)), dot(rel, dir) - GRIP_BACK.x * radius);
+  let long = (GRIP_NOSE.x - GRIP_BACK.x) * radius;
+  let slant = (GRIP_BACK.y - GRIP_NOSE.y) * radius / long;
+  let flank = vec2f(sqrt(1.0 - slant * slant), slant);
+  let along = dot(q, vec2f(-flank.y, flank.x));
+  var away = flank;
+  var distance = dot(q, flank) - GRIP_BACK.y * radius;
+  if (along < 0.0) {
+    away = q / max(length(q), 1e-4);
+    distance = length(q) - GRIP_BACK.y * radius;
+  } else if (along > flank.x * long) {
+    let tip = q - vec2f(0.0, long);
+    away = tip / max(length(tip), 1e-4);
+    distance = length(tip) - GRIP_NOSE.y * radius;
+  }
+  return vec3f(distance, side * away.x * turned + dir * away.y);
+}
+
+// Signed distance to the grip's shadow: the grip swept along the shadow direction.
+fn swept_grip(rel: vec2f, dir: vec2f, radius: f32, run: f32) -> f32 {
+  var low = 0.0;
+  var high = run;
+  for (var i = 0; i < 7; i++) {
+    let a = mix(low, high, 0.382);
+    let b = mix(low, high, 0.618);
+    if (grip_outline(rel - SHADOW_DIR * a, dir, radius).x < grip_outline(rel - SHADOW_DIR * b, dir, radius).x) {
+      high = b;
+    } else {
+      low = a;
     }
-    let outside = max(r - lens, 0.0);
-    let halo = exp(-outside / (4.5 * unit)) * 0.75 + exp(-outside / (14.0 * unit)) * 0.25;
-    let on_lens = clamp(0.5 - (r - lens), 0.0, 1.0);
-    let core = 1.0 - clamp(r / lens, 0.0, 1.0);
-    let body = colour * (0.43 + 0.33 * core) + vec3f(0.20) * core * core;
-    s.emitted += level * mix((s.albedo * 0.9 + 0.035) * colour * halo * 0.80, body, on_lens);
+  }
+  return grip_outline(rel - SHADOW_DIR * (low + high) * 0.5, dir, radius).x;
+}
+
+// The turning grip of the channel switch, its shadow, and the light of the jewels around it.
+fn draw_channel_switch(base: Shade, p: vec2f) -> Shade {
+  let unit = C.window.w;
+  let knob = C.channel_knob;
+  let rel = p - knob.xy;
+  let r = length(rel);
+  if (r > knob.z * 2.4) {
+    return base;
+  }
+  var s = base;
+  let dir = D.channel.xy;
+  let highlight = D.channel.z;
+
+  let ground = select(0.0, CHANNEL_FOOT_HEIGHT, r < knob.z * CHANNEL_FOOT);
+  let shadow = swept_grip(rel, dir, knob.z, (GRIP_HEIGHT - ground) * 3.0 * unit);
+  let ink = textureLoad(height_map, vec2i(p), 0).g;
+  s.lit = max(s.lit * mix(0.06, 1.0, smoothstep(-0.5 * unit, 1.5 * unit, shadow)), INK_LIFT * ink);
+
+  let outline = grip_outline(rel, dir, knob.z);
+  let on_grip = clamp(0.5 - outline.x, 0.0, 1.0);
+  if (on_grip > 0.0) {
+    // Steep flanks, and a roof with its ridge along the pointer.
+    let flank = smoothstep(-3.0 * unit, -0.6 * unit, outline.x);
+    let across = dot(rel, vec2f(-dir.y, dir.x));
+    let roof = clamp(across / (1.0 * unit), -1.0, 1.0) * vec2f(-dir.y, dir.x) * 0.42;
+    let normal = normalize(vec3f(outline.yz * flank * 2.0 + roof * (1.0 - flank), 1.0));
+    let grain = value_noise(p / (1.3 * unit), 221u);
+    let line = sd_segment(rel, dir * knob.z * 0.18, dir * knob.z * 0.66) - 0.9 * unit;
+    let on_line = clamp(0.5 - line, 0.0, 1.0);
+    s.albedo = mix(s.albedo, mix(GRIP * (0.85 + 0.3 * grain), POINTER, on_line), on_grip);
+    s.normal = normalize(mix(s.normal, normal, on_grip));
+    s.gloss = mix(s.gloss, 0.36, on_grip);
+    s.sky = mix(s.sky, 1.0 - 0.35 * flank, on_grip);
+    s.lit = mix(s.lit, 1.0, on_grip);
+  }
+
+  let ring = exp(-abs(r - knob.z * 1.04) / (2.2 * unit));
+  s.emitted += vec3f(0.060, 0.052, 0.040) * ring * highlight;
+  s.albedo *= 1.0 + 0.35 * highlight * (1.0 - smoothstep(knob.z * 0.9, knob.z, r));
+  for (var i = 0; i < 8; i++) {
+    s.emitted += lamp_light(s.albedo, p, C.channel_lamps[i], C.channel_color.rgb, D.channel_lamps[i / 4][i % 4]);
   }
   return s;
 }
@@ -211,7 +303,7 @@ fn draw_speaker(base: Shade, p: vec2f) -> Shade {
   }
   var s = base;
   let on = D.speaker.x;
-  let highlight = D.speaker.y;
+  let highlight = D.speaker.z;
   let pitch = C.slots.w;
   let first = (rect.w - (C.slots.z - 1.0) * pitch) * 0.5;
   let row = first + clamp(round((p.y - rect.y - first) / pitch), 0.0, C.slots.z - 1.0) * pitch;
@@ -224,6 +316,27 @@ fn draw_speaker(base: Shade, p: vec2f) -> Shade {
   s.emitted += s.albedo * vec3f(0.05, 0.025, 0.008) * on * exp(-max(hole, 0.0) / (3.0 * unit)) * (1.0 - inside);
   s.albedo *= 1.0 + 0.30 * highlight * clamp(0.5 - d / (4.0 * unit), 0.0, 1.0);
   s.emitted += vec3f(0.010, 0.009, 0.007) * highlight * inside;
+  return s;
+}
+
+// The name plate opens the settings. Under the pointer or the focus it lifts a little and its letters light up; pushed
+// in, it lies in the shadow of its rim, and the letters stay lit for as long as the settings are open.
+fn draw_plate(base: Shade, p: vec2f) -> Shade {
+  let unit = C.window.w;
+  let pushed = D.plate.y;
+  let highlight = D.plate.z;
+  let d = sd_round_rect(p, C.plate, 1.5 * unit);
+  if (max(highlight, pushed) <= 0.0 || d > 1.0) {
+    return base;
+  }
+  var s = base;
+  let inside = clamp(0.5 - d, 0.0, 1.0);
+  let ink = textureLoad(height_map, vec2i(p), 0).g * inside;
+  s.albedo *= 1.0 + 0.22 * highlight * inside;
+  let rim = sd_round_rect(p - SHADOW_DIR * 3.0 * unit, C.plate, 1.5 * unit);
+  s.lit *= 1.0 - inside * pushed * mix(0.35, 0.85, smoothstep(-1.5 * unit, 1.0 * unit, rim));
+  s.emitted += vec3f(0.20, 0.135, 0.05) * max(highlight, pushed) * ink;
+  s.emitted += vec3f(0.17, 0.14, 0.09) * highlight * inside * exp(-abs(d) / (1.4 * unit));
   return s;
 }
 
@@ -287,7 +400,10 @@ fn fs_light(in: LightVarying) -> @location(0) vec4f {
     s = draw_keys(s, p);
     s = draw_knobs(s, p);
     s = draw_lamps(s, p);
+    s = draw_channel_switch(s, p);
     s = draw_speaker(s, p);
+  } else if (p.y < C.recess.y) {
+    s = draw_plate(s, p);
   }
 
   // A warm lamp above and to the left, strongest along the top edge; a cold one from the upper right.

@@ -20,7 +20,7 @@ function setup() {
       listeners.get(channel)?.delete(listener)
     },
   }
-  const emit = (channel: string, payload: unknown): void => {
+  const emit = (channel: string, payload?: unknown): void => {
     for (const listener of listeners.get(channel) ?? []) listener({ sender: 'ipcRenderer' }, payload)
   }
   return { bridge: createBridge(ipc), calls, emit }
@@ -69,11 +69,13 @@ describe('createBridge', () => {
     bridge.pty.onExit(listen)
     bridge.settings.onChange(listen)
     bridge.menu.onCommand(listen)
+    bridge.window.onLowered(listen)
     emit(IPC.ptyData, { id: 'one', data: 'x' })
     emit(IPC.ptyExit, { id: 'one', exitCode: 0 })
     emit(IPC.settingsChanged, { glow: 1 })
     emit(IPC.menuCommand, 'copy')
-    expect(heard).toEqual([[{ id: 'one', data: 'x' }], [{ id: 'one', exitCode: 0 }], [{ glow: 1 }], ['copy']])
+    emit(IPC.windowLowered)
+    expect(heard).toEqual([[{ id: 'one', data: 'x' }], [{ id: 'one', exitCode: 0 }], [{ glow: 1 }], ['copy'], []])
   })
 
   it('stops after unsubscribing, and only for that listener', () => {
@@ -84,5 +86,52 @@ describe('createBridge', () => {
     stop()
     emit(IPC.menuCommand, 'copy')
     expect(heard).toEqual(['second'])
+  })
+
+  it('V2 sends what main is to do for the calls, the radar and the settings', async () => {
+    const { bridge, calls } = setup()
+    bridge.app.setCallsWaiting(2)
+    bridge.system.watchProcesses(true)
+    bridge.shortcuts.capture(true)
+    await bridge.shortcuts.dropDownState()
+    bridge.pty.kill('one')
+    expect(calls).toEqual([
+      ['send', IPC.callsWaiting, 2],
+      ['send', IPC.watchProcesses, true],
+      ['send', IPC.captureShortcut, true],
+      ['invoke', IPC.dropDownState],
+      ['send', IPC.ptyKill, 'one'],
+    ])
+  })
+
+  it.each([
+    ['LOAD-01 the load', IPC.systemLoad, 0.4, 0.9, 'onLoad'],
+    ['GLASS-02 the place of the window', IPC.windowPlace, { x: 0, y: 1 }, { x: 1, y: 1 }, 'onPlace'],
+  ] as const)('%s reaches a page that asks for it later than main has told it', async (_name, channel, early, late, method) => {
+    const { bridge, emit } = setup()
+    const heard: unknown[] = []
+    const listen = (value: unknown): void => { heard.push(value) }
+    const subscribe = (): (() => void) => (method === 'onLoad' ? bridge.system.onLoad(listen) : bridge.window.onPlace(listen))
+    emit(channel, 'older')
+    emit(channel, early)
+    subscribe()
+    expect(heard).toEqual([])
+    await Promise.resolve()
+    expect(heard).toEqual([early])
+    emit(channel, late)
+    expect(heard).toEqual([early, late])
+    subscribe()()
+    await Promise.resolve()
+    expect(heard).toEqual([early, late])
+  })
+
+  it('does not repeat an old value to a listener that has heard a newer one', async () => {
+    const { bridge, emit } = setup()
+    const heard: number[] = []
+    emit(IPC.systemLoad, 0.1)
+    bridge.system.onLoad((load) => heard.push(load))
+    emit(IPC.systemLoad, 0.2)
+    await Promise.resolve()
+    expect(heard).toEqual([0.2])
   })
 })

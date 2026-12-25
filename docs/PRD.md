@@ -1,7 +1,7 @@
 # retro-term: product requirements
 
-Status: working baseline for the prototype, 2026-12-24. Look target: [`reference/target-look.png`](reference/target-look.png).
-Priorities: **P0** = in the prototype, **P1** = later. IDs are stable: never renumber or reuse one.
+Status: the prototype (P0) is finished; this version adds the second monitor, 2026-12-24. Look target: [`reference/target-look.png`](reference/target-look.png). Settings screen: [`design/settings-screen.md`](design/settings-screen.md).
+Priorities: **P0** = in the prototype, **V2** = in the second version (sections 4.14 to 4.24), **P1** = later. IDs are stable: never renumber or reuse one.
 
 ## 1. Problem and vision
 
@@ -19,17 +19,19 @@ retro-term is a real macOS terminal emulator (Electron). The whole window **is**
 2. A screenshot of the default window next to the reference reads as the same kind of object.
 3. The monitor reacts: controls, lamps, screen and sound respond to what the user and the shell do.
 4. Effects never cost input latency, PTY throughput or legibility, and can be turned off.
-5. Regressions are caught by unit tests, Playwright e2e tests and lab screenshots.
+5. The monitor is alive (V2): the tube ages and can be degaussed, feels the machine it is connected to, has channels, receives pictures, calls when something is ready, and watches over the processes when nobody is there.
+6. Everything the user can change, every shortcut included, is changed on the monitor's own screen, by keyboard or mouse (V2).
+7. Regressions are caught by unit tests, Playwright e2e tests and lab screenshots.
 
 **Platform:** macOS on arm64 and x64 only. Stack: Electron 45, TypeScript 6 strict, node-pty 1.1, `@xterm/headless` 6, WebGPU + WGSL.
 
-**Non-goals for the prototype (P1 or never):** tabs, splits, multiple windows, ligatures, link clicking, Windows and Linux builds, themes beyond the four presets, plugins, signing and auto-update.
+**Non-goals (P1 or never):** splits, multiple windows, ligatures, link clicking, Windows and Linux builds, themes beyond the presets, plugins, signing and auto-update, animated pictures.
 
 **Anti-goals**
 
-- A film prop that only plays an animation: everything shown after the boot log comes from the real shell.
+- A film prop that only plays an animation. After the boot log the screen shows the real shell; what else may appear there is real too: the settings (4.14) are the app's own, and the radar (4.21) shows processes that are really running, only when nobody is using the terminal.
 - A pixel copy of the reference or of any film or game property. Its name plate and its on-screen text must not appear in the product.
-- An effect that hides text, delays a keystroke, or changes what gets copied.
+- An effect that hides text, delays a keystroke, or changes what gets copied. A screen that is not the terminal (settings, radar) never lets a key through to the shell.
 - A CSS filter over an ordinary terminal widget.
 
 ## 3. The look
@@ -48,8 +50,9 @@ Fractions are of the chassis box (1230 x 807 px in the image, corner radius abou
 | Vents | top right, x 0.589-0.949, y 0.043-0.079; 40 vertical slots, 6 px wide, 11.2 px pitch |
 | Screws | 4 slotted heads, 13 px across, about 20 px in from each corner |
 | Knobs | bottom left; 3 at 73 px pitch, 55 px black ring, 43 px dark face, short light pointer line |
-| LEDs | right of the knobs; 3 at 26 px pitch, 10 px lens in a dark socket |
-| Buttons | bottom centre; 4 squares of 32 x 29 px, 39 px pitch |
+| LEDs | right of the knobs; 3 (V2: 4) at 26 px pitch, 10 px lens in a dark socket |
+| Buttons | bottom centre; 4 (V2: 5) squares of 32 x 29 px, 39 px pitch |
+| Channel switch (V2, not in the reference) | between buttons and grille: a rotary switch the size of a knob, with 8 small lamps on a 270 degree arc around it |
 | Speaker grille | bottom right, x 0.715-0.943, y 0.923-0.965; 4 horizontal slots, 6 px high, 9 px pitch |
 
 ### 3.2 Materials and light
@@ -88,15 +91,16 @@ Painted metal, matt, old. Vertical rust and dirt streaks of varying width run do
 | APP-02 | P0 | Default 1280 x 960 pt clamped to the display's work area, minimum 720 x 520 pt, resizable. A 14 pt transparent rim holds the soft shadow. Chassis parts scale with it, 0.62 to 1.15 of the reference; the CRT takes the rest. Text is inset 36 pt x `scale` from the glass | At the unclamped default and DPR 2 the grid is at least 80 x 24 (about 103 x 23 at DPR 1). After a resize `stty size` equals the app's grid | U E |
 | APP-03 | P0 | The chassis drags the window; the CRT and the controls do not | E: computed `app-region` is `drag` on bare metal, `no-drag` on glass and controls. M: real drags; synthetic events cannot move a window | E M |
 | APP-04 | P0 | A native menu holds every command, with the shortcuts listed below the table | Each item exists with its shortcut and triggers the same action as the control | E |
-| APP-05 | P0 | One window, one session. A second launch focuses the first | A second start with the same user-data directory exits and the first gets `second-instance` (real focus: M); runs with different `RETRO_TERM_USER_DATA` do not block each other | E M |
+| APP-05 | P0 | One window; more sessions are channels in it (CHAN-01). A second launch focuses the first | A second start with the same user-data directory exits and the first gets `second-instance` (real focus: M); runs with different `RETRO_TERM_USER_DATA` do not block each other | E M |
 | APP-06 | P0 | Closing the window ends the session (SIGHUP, and SIGKILL after 1 s for a shell that ignores it or is stopped) and quits the app | 2 s after close the shell and its foreground job are gone. A `nohup` job and a tmux server survive | E |
 | APP-07 | P0 | GPU trouble is survivable | After `retroTermTest.loseGpuDevice()`, and after the GPU process is killed (pid from `app.getAppMetrics()`), the same content is drawn again within 3 s and the shell never notices. With no adapter (`RETRO_TERM_NO_GPU=1`), or after 3 failed rebuilds, a readable, opaque DOM message offers Retry and Quit; the session stays alive | E |
 | APP-08 | P0 | `pnpm dist` builds an unsigned `.app` in `release/` that works from Finder | Started from Finder, a Homebrew binary on the user's login PATH runs | M |
 | APP-09 | P1 | Native full screen; zoom by double-clicking the top strip | The monitor fills the display and restores | M |
-| APP-10 | P1 | Tabs and splits | To be specified | - |
+| APP-10 | P1 | Splits (tabs are channels, 4.16) | To be specified | - |
 | APP-11 | P1 | Ask before closing while a foreground job runs | With `sleep 100` running, Cmd+W asks first | E |
+| APP-12 | V2 | An error in the main process that nobody has caught stops nothing | It is written to `errors.log` in the user-data directory (the first 20 of a run); no dialog opens, and shells, window and shortcut go on | U |
 
-Shortcuts (builder's call): copy Cmd+C, paste Cmd+V, select all Cmd+A, clear Cmd+K (keeps the prompt, all its lines, and the command being typed), zoom Cmd+= / Cmd+- / Cmd+0, presets Cmd+1 to Cmd+4 in button order, effect level Cmd+Shift+E, sound Cmd+Shift+S, focus controls Cmd+Shift+K, minimise Cmd+M, close Cmd+W, quit Cmd+Q. Boot sequence has none.
+The default shortcuts are listed in `src/shared/commands.ts` and can be changed (4.15). Clear keeps the prompt, all its lines, and the command being typed. V2 moved closing the window from Cmd+W to Cmd+Shift+W, because Cmd+W closes a channel; closing the last channel closes the window.
 
 Builder note, measured on Electron 45.8.2: after a second GPU process crash `requestAdapter()` returns null unless main calls `app.disableDomainBlockingFor3DAPIs()`; after a third it also needs the switch `disable-gpu-process-crash-limit`.
 
@@ -114,7 +118,7 @@ Builder note, measured on Electron 45.8.2: after a second GPU process crash `req
 | TERM-08 | P0 | Replies to queries go back to the PTY | `printf '\e[6n'` and a primary DA request each receive a valid answer. OSC 10 and 11 colour queries (unanswered by `@xterm/headless`) report the preset's text and raster colours | U E |
 | TERM-09 | P0 | OSC 0/2 set the window title as plain text | Control characters are stripped and length is capped at 256 | U E |
 | TERM-11 | P0 | Resizing, also while output streams. Long lines rewrap, the alternate screen does not. PTY resizes are sent at most every 50 ms and the final size always (builder's call) | Resizing 20 times during `seq 1 200000`, down to the minimum size, leaves the last 1,000 lines complete and in order, with `stty size` equal to the grid | U E |
-| TERM-10 | P1 | Find in scrollback, OSC 8 links, OSC 52 clipboard write, kitty keyboard protocol, inline images | To be specified one by one | - |
+| TERM-10 | P1 | Find in scrollback, OSC 8 links, OSC 52 clipboard write, kitty keyboard protocol (inline images: 4.20) | To be specified one by one | - |
 
 Builder note: in `@xterm/headless` 6.0.0 the public `modes` object has no field for mouse encoding (1006) or cursor visibility (25). Track these with parser handlers.
 
@@ -140,14 +144,16 @@ Starting values: amber is sampled from the finished picture, the rest are to be 
 | ICE | 2 | `#CDE8FA` | `#12303F` | cold blue-white |
 | GREEN | 3 | `#8DF7A0` | `#0B3A17` | classic green |
 | AMBER | 4, default | `#F5C266` | `#5F2F0A` | the reference |
+| P7 (V2) | 5 | `#C6F0D8` | `#1C2A12` | radar tube: a blue-white flash that leaves a long yellow-green trail |
 
 | ID | P | Requirement | Acceptance criterion | V |
 |---|---|---|---|---|
-| COLOR-01 | P0 | Four presets; a change redraws the whole screen, old content included | Within 100 ms the new preset is everywhere on the CRT, afterglow included: no trail keeps the old hue | U E L |
+| COLOR-01 | P0 | Four presets (V2: five, COLOR-06); a change redraws the whole screen, old content included | Within 100 ms the new preset is everywhere on the CRT, afterglow included: no trail keeps the old hue | U E L |
 | COLOR-02 | P0 | In AMBER, GREEN and ICE everything on the CRT is one phosphor: ANSI, 256-colour and truecolor map to intensity with a slight hue shift | Hue of every mapped colour stays within 20 degrees of the preset text hue (OKLCH) unless its chroma is below 0.02. This also covers cursor, selection, OSD and emoji | U |
 | COLOR-03 | P0 | Mapped colours stay distinguishable | Any two of ANSI 1-7 differ by at least 0.03 in OKLab; each bright variant is at least as luminous as its normal one | U |
 | COLOR-04 | P0 | Text is always readable | Before CRT effects at default knobs: ANSI 1-7, 9-15 and default text reach 4.5:1 on the raster centre; ANSI 0, 8 and dim text 3:1; any ANSI pair with text colour different from background 3:1 (adjust the text per background) | U |
 | COLOR-05 | P0 | COLOR shows the ANSI palette, 256 colours and truecolor as given; only the 16 ANSI colours are subject to COLOR-04 | A truecolor cell equals its requested sRGB value before CRT effects | U L |
+| COLOR-06 | V2 | P7 behaves like the two-layer tube of old radar screens and counts as a monochrome preset for COLOR-02 to COLOR-04 | A new glyph peaks bluer than steady text. After text is erased the blue share of the trail falls first: 150 ms later the trail is yellow-green (OKLCH hue 100-150). It is below 5 % of text light after 1.5 s, and scrolling text stays readable | U L |
 
 ### 4.5 CRT: the screen
 
@@ -226,7 +232,7 @@ Chassis, lamps and OSD are the same at every level. In `off`, GLOW and INTERFERE
 | FX-03 | P0 | A failed command causes a signal glitch of at most 400 ms. Exit codes 130 and 146 (Ctrl+C, Ctrl+Z; macOS SIGTSTP is 18) light the LED without a glitch | `false` triggers one glitch, `true`, Ctrl+C and Ctrl+Z none | U E |
 | FX-04 | P0 | The bell flashes the screen at every effect level and under reduced motion, because sound is off by default | `printf '\a'` gives one flash of at most 200 ms; 50 bells in a second stay within NFR-08 | U E |
 | FX-05 | P0 | When the shell exits, the picture collapses to a line and a dot (at most 700 ms), then the window closes. Output still in flight is shown first | `echo bye; exit` shows `bye` and closes the window within 1.5 s | E |
-| FX-06 | P0 | OSD: a control change is shown by the CRT in block characters with name, bar and value | Appears within 50 ms, stays about 1.5 s after the last change, then fades; covers at most 3 rows; never enters the buffer or a copy | U E L |
+| FX-06 | P0 | OSD: a control change is shown by the CRT in block characters with name, bar and value, in the upper right corner, or in the lower one while the cursor is under it | Appears within 50 ms, stays about 1.5 s after the last change, then fades; covers at most 3 rows; never enters the buffer or a copy | U E L |
 | FX-07 | P0 | Effect level off / subtle / full, by Cmd+Shift+E and menu | The key cycles all three, the OSD names the level, and the table above holds. In `off` two frames of static content are identical | U E L |
 | FX-08 | P0 | `prefers-reduced-motion` forces no flicker, no glitch, no rolling; warm-up and collapse become a 150 ms fade; the cursor does not blink | With emulated reduced motion these amplitudes are 0 whatever the settings say; a live change applies without restart | U E |
 | FX-09 | P0 | Effects never delay input or PTY data | Bytes typed during boot, glitch, OSD and bell reach the PTY as fast as without them (NFR-01) | U E |
@@ -259,7 +265,7 @@ zsh wraps a typed line with a sequence (return, erase line) by which xterm forge
 
 ### 4.12 SET: settings
 
-Stored: preset, three knob values, effect level, sound, boot sequence, font size, window bounds (kept by main, outside the shared schema).
+Stored: everything in `Settings` (`src/shared/settings.ts`), and the window bounds (kept by main, outside the shared schema).
 
 | ID | P | Requirement | Acceptance criterion | V |
 |---|---|---|---|---|
@@ -278,6 +284,129 @@ Stored: preset, three knob values, effect level, sound, boot sequence, font size
 | A11Y-04 | P0 | LED state is available as text | Each LED is a `role=img` named `Power lamp: on`, `Activity lamp: off`, `Fault lamp: on` and so on (builder's call), not colour alone | E |
 | A11Y-05 | P1 | VoiceOver reads new output well | Reviewed with VoiceOver | M |
 
+### 4.14 PANEL: the settings screen
+
+The monitor's own service mode, on the tube. Its look, its pages, every state and every word are specified in [`design/settings-screen.md`](design/settings-screen.md).
+
+| ID | P | Requirement | Acceptance criterion | V |
+|---|---|---|---|---|
+| PANEL-01 | V2 | Cmd+, , the menu item Settings… and a click on the name plate open the settings on the CRT, through every CRT effect; the same again, or Esc on the top level, closes them | All three ways work in both directions; the picture before and after is the terminal, unchanged | U E L |
+| PANEL-02 | V2 | It holds every setting there is and every command's shortcut | A test walks over the keys of `Settings` and `COMMAND_IDS` and finds a row for each | U |
+| PANEL-03 | V2 | A change applies and is stored at once. There is no OK or Cancel | Each row changes its setting, the picture and the stored file; no OSD shows for a change made here | U E |
+| PANEL-04 | V2 | Fully usable by keyboard | A keyboard-only test reaches and changes a row on every page, records a shortcut and closes | U E |
+| PANEL-05 | V2 | Fully usable by mouse: hover, click, drag, wheel | Positions go through the curvature, so a click on the drawn end of a slider sets that value, at the edge of the glass too | U E |
+| PANEL-06 | V2 | The shells run on behind it. No key, paste or mouse report reaches them while it is open | Output that arrives meanwhile is complete afterwards; typed text is not in the shell. When the shown shell ends, the panel closes first | U E |
+| PANEL-07 | V2 | It has its own text size, which does not depend on the zoom and is never smaller than 18.75 px. At least 55 x 11 cells fit (74 x 15 on a Retina display) | At 720 x 520 and at zoom 200 % every row of every page can be reached, and it, its help line and its keys can be read in full; the terminal's grid and `stty size` do not change | U E L |
+| PANEL-08 | V2 | A row says when its value differs from the default, and can be set back alone; all can be set back together after a confirmation that is hard to give by accident | `R` resets a row. The full reset names what it changes and asks; a held key or a double click does not confirm it; it resets shortcuts too | U E |
+| PANEL-09 | V2 | The knobs, buttons, switch and shortcuts of the monitor keep working, and rows follow them | Turning BRT moves the row; Cmd+1 to Cmd+5 change the preset shown | U E |
+| PANEL-10 | V2 | Opening draws the screen in about 0.25 s, closing shows the terminal in the next frame, and neither delays input | A key pressed 10 ms after Cmd+, already acts on the panel. With `off` or reduced motion the change is immediate | U E |
+| PANEL-11 | V2 | VoiceOver and tests see real widgets: a dialog Settings with tabs, sliders, switches, radio groups and buttons, focused as on the screen | Roles, names, values and focus agree with the picture on every page | U E |
+| PANEL-12 | V2 | SERVICE shows facts, not fiction: versions, GPU, shell, uptime, open channels | Values equal what the system reports | U E |
+| PANEL-13 | V2 | Undo and redo for every change since the screen was opened, 100 steps, a restore included | U after a restore brings every value and shortcut back | U E |
+| PANEL-14 | V2 | Find: a line that lists matching settings and commands from all pages as live rows, everything changed when empty, and the owner of a pressed shortcut | Typing `gl` shows GLOW, and Right changes it there | U E |
+
+### 4.15 KEYS: shortcuts
+
+| ID | P | Requirement | Acceptance criterion | V |
+|---|---|---|---|---|
+| KEYS-01 | V2 | All commands and their defaults stand in one table, `src/shared/commands.ts`, from which menu and settings are made | Defaults are valid and all different; the menu shows each command once with its shortcut | U E |
+| KEYS-02 | V2 | One spelling: `Cmd+Ctrl+Alt+Shift+Key` | Any order in the settings file is read, anything else dropped | U |
+| KEYS-03 | V2 | A recorded shortcut is the physical key | Cmd+Option+E is recorded although Option+e types ę | U E |
+| KEYS-04 | V2 | A shortcut can never take a key from the shell or from macOS: it holds Cmd, or Ctrl and Option, or is Ctrl+Tab or F13 to F20 | `Ctrl+C`, `Alt+A`, `F5`, `Cmd+Q` and `Cmd+Left` are refused, with the reason on screen | U E |
+| KEYS-05 | V2 | Only differences from the defaults are stored | A default that changes in a later version reaches everyone who did not touch it | U |
+| KEYS-06 | V2 | Two commands never share a shortcut. Recording one that is in use says whose it is, and takes it over only when confirmed | The former owner shows none afterwards; menu and behaviour agree | U E |
+| KEYS-07 | V2 | A damaged list never breaks the app | Unknown commands and invalid entries are ignored one by one | U |
+| KEYS-08 | V2 | A change works at once, without restart | The new shortcut triggers the command and the old one does nothing, in the menu too | U E |
+| KEYS-09 | V2 | While one is being recorded no shortcut acts, the global one included | Pressing Cmd+W while recording closes nothing | U E |
+
+### 4.16 CHAN: channels
+
+| ID | P | Requirement | Acceptance criterion | V |
+|---|---|---|---|---|
+| CHAN-01 | V2 | Up to 8 channels, each with its own shell, scrollback, title, selection and pictures | Two channels run different programs; neither sees the other's keys | U E |
+| CHAN-02 | V2 | New Channel (Cmd+T) takes the lowest free number and shows it. Choosing a free number opens a shell there. With 8 open the OSD says ALL CHANNELS IN USE | As stated; numbers never change while a channel is open | U E |
+| CHAN-03 | V2 | Switching: Cmd+Option+1 to 8, Cmd+Shift+] and [ through the open ones, the switch on the chassis, Cmd+J to one that calls | The mirror, the title, the cursor, the fault lamp and the mouse modes are those of the channel shown | U E |
+| CHAN-04 | V2 | Switching looks like a receiver losing sync: 0.2 s of roll and noise, a relay click, OSD CHANNEL 2 | Keys typed right after the shortcut reach the new channel. Nothing moves with `off` or reduced motion; NFR-08 holds when switching ten times a second | U E |
+| CHAN-05 | V2 | Close Channel (Cmd+W), and a shell that ends, leave the others alone and show the nearest open neighbour. The last one goes as before: collapse, then the window closes | The closed channel's processes are gone within 2 s, others run on. Output still in flight of a shell that ends is not lost in a channel that is shown | U E |
+| CHAN-06 | V2 | A channel in the background goes on parsing, answering queries and counting | 50 MB of output in the background neither slow down typing in the shown one (NFR-01) nor get lost | U E |
+| CHAN-07 | V2 | A shell that cannot start, or fails at once, tells its reason in its own channel; a key closes that channel | Other channels are untouched | U E |
+| CHAN-08 | V2 | The channel switch: a rotary knob pointing at the shown channel, 8 lamps around it: dark = free, dim = open, bright = shown, blinking slowly at under 1 Hz = calling (steady bright with reduced motion). Drag, wheel and arrow keys step through the open ones, a click on the knob goes to the next, a click on a lamp to that number | The slider Channel has value and text; every way works | U E L |
+
+### 4.17 CALL: something is ready
+
+| ID | P | Requirement | Acceptance criterion | V |
+|---|---|---|---|---|
+| CALL-01 | V2 | A channel calls when a command that ran longer than the chosen time ends (default 10 s) | `sleep` above and below the limit; a full-screen program (alternate screen) that the user closes does not call | U E |
+| CALL-02 | V2 | Programs may call, unless turned off: OSC 9, OSC 777;notify and OSC 99; the bell, where the user cannot see it; and a title that goes from busy to idle, as Claude Code's does when it waits for an answer | Each one calls once. Progress reports (OSC 9;4) do not | U E |
+| CALL-03 | V2 | A call lights the call lamp and the channel's lamp and, with sound on, sounds a chime of two notes | One chime however many calls arrive within 2 s | U E |
+| CALL-04 | V2 | Seen is answered: the call ends when its channel is shown in the focused window and the user presses a key, moves the mouse, or 5 s pass | As stated | U E |
+| CALL-05 | V2 | While another app is in front, the Dock icon bounces once and shows the number of calling channels, unless turned off. The number goes with the calls | Dock calls are recorded in a test double; M for the real Dock | U M |
+| CALL-06 | V2 | Text from programs is never shown outside the terminal | A notification's text appears nowhere; it only calls (NFR-09) | U |
+
+### 4.18 TUBE: the phosphor ages
+
+| ID | P | Requirement | Acceptance criterion | V |
+|---|---|---|---|---|
+| TUBE-01 | V2 | Burn-in: what stays in the same place for minutes leaves a faint ghost | After 5 minutes of a still picture a trace shows where it was, after 20 it is full: at most 6 % of text light at 100, never lighter than makes COLOR-04 fail. It fades within about 10 minutes of other content. 0 turns it off, as does `off` | U L |
+| TUBE-02 | V2 | It costs nothing noticeable | One small pass about once a second; time without frames counts for the picture that stood there; no frames are drawn only for it more often than every 2 s | U L |
+| TUBE-03 | V2 | Degauss (Cmd+Shift+D, menu, settings): coil thump, the lamps dip, the picture swirls and splits into colours for about 1.4 s, and the ghost is gone | `retroTermTest.stats().degausses` counts; the ghost is unmeasurable afterwards. Keys work throughout. Pressing it again within 3 s does nothing: the coil is hot, and the OSD says so | U E L |
+| TUBE-04 | V2 | With `off` or reduced motion degaussing is a 150 ms dip without movement; NFR-08 holds always | Signal amplitudes as stated | U E |
+| GLASS-01 | V2 | Dust, a few fingerprints and a fine smear on the glass, seen only in the reflected light, and never over the middle of the text so that it hurts reading | At 100 text contrast falls by less than 5 %; at 0 the picture equals that of the prototype | L |
+| GLASS-02 | V2 | The reflection of the room shifts against the window as it is moved | Moving the window across the display moves the highlight by at most 6 % of the glass width; steady with reduced motion | U L |
+
+### 4.19 LOAD: the monitor feels the machine
+
+| ID | P | Requirement | Acceptance criterion | V |
+|---|---|---|---|---|
+| LOAD-01 | V2 | Main reports the load of all cores about every 2 s, in steps of 5 % | No message while the load stays in its step; none while the window is hidden | U E |
+| LOAD-02 | V2 | Under load the supply sags: the picture gets up to 0.8 % narrower and 0.4 % lower, dims by at most 3 %, and follows with a lag of about 2 s | Mouse positions stay exact (INPUT-10) because both geometry functions take the sag. Nothing in `off`; half in `subtle`; no breathing with reduced motion | U E L |
+| LOAD-03 | V2 | The hum gets up to 6 dB louder and rougher with it | The synthesiser's parameters follow | U M |
+| LOAD-04 | V2 | It can be turned off | Load has no effect at all then | U E |
+
+### 4.20 IMG: pictures
+
+| ID | P | Requirement | Acceptance criterion | V |
+|---|---|---|---|---|
+| IMG-01 | V2 | Pictures sent with the iTerm2 protocol (OSC 1337 File, single and multipart), as sixel, or with the kitty protocol (direct data: PNG, RGB, RGBA; place, delete, query) appear in the text at their size | The published examples of each protocol show; programs that ask (DA1, `CSI 14 t`, `CSI 16 t`, `CSI 18 t`, kitty query) get true answers | U E L |
+| IMG-02 | V2 | A picture belongs to its lines: it scrolls with them, comes back from the scrollback, goes when they are erased or overwritten, and never shows on the other screen buffer | As stated, also after a resize | U E |
+| IMG-03 | V2 | On a monochrome tube a picture is its luminance on the phosphor, with contrast fitted to the raster; in COLOR it keeps its colours | COLOR-02 holds for pictures | U L |
+| IMG-04 | V2 | It arrives like a transmission: line by line from the top in 1.2 to 2.5 s depending on its height, the line being written glows. Optional; at once with `off` or reduced motion | Text and input around it are not delayed; scrolling away and back does not start it again | U E L |
+| IMG-05 | V2 | Hostile data does no harm | At most 4096 x 4096 px and 32 MB encoded each; 256 MB decoded per app, the oldest go first; a broken or endless sequence is dropped without eating the text behind it or showing the rest of its data; pictures get at most 20,000 rows a second; no file is ever read or written (kitty file and shared-memory transfer are refused) | U |
+| IMG-06 | V2 | `imgcat file…` works in zsh and bash without installing anything, unless the user has a command of that name | A PNG, a JPEG and a GIF show; the user's own `imgcat` wins; a file the terminal would not show is refused with the reason | U E |
+
+### 4.21 RADAR: nobody is here
+
+| ID | P | Requirement | Acceptance criterion | V |
+|---|---|---|---|---|
+| RADAR-01 | V2 | After the chosen time without input and without output on the shown channel (default 5 minutes, or never) the tube turns into a radar whose echoes are the user's running processes. Also by Cmd+Shift+R and from the settings | It does not start while the settings are open, while a picture arrives, or in the alternate screen with output; a call is still signalled | U E |
+| RADAR-02 | V2 | An echo stands for one process: bearing from its pid, so that it stays where it is; distance from its CPU use, busy ones near the centre; size from its memory. The eight busiest have a label with name, pid and CPU | A process started or ended appears or fades within two sweeps | U E L |
+| RADAR-03 | V2 | Any key, a click, or moving the mouse by more than a few points brings the terminal back at once. The key that wakes it goes nowhere else | The first key does not reach the shell, the second does | U E |
+| RADAR-04 | V2 | Watching costs little | Processes are listed only while the radar is shown, at most every 2 s; at most 30 fps; nothing while hidden | U E |
+| RADAR-05 | V2 | With reduced motion the beam does not turn: echoes are redrawn every 2 s. In `off` it is flat and crisp | Two frames within the 2 s are equal | U L |
+| RADAR-06 | V2 | It is also a table for a screen reader | An element with role `status` names the number of processes and the busiest one | E |
+
+### 4.22 DROP: the monitor from anywhere
+
+| ID | P | Requirement | Acceptance criterion | V |
+|---|---|---|---|---|
+| DROP-01 | V2 | The global shortcut (Ctrl+Option+T) lowers the monitor from the top of the display with the pointer, over any app and any space, and gives it the keyboard; pressed again it goes up and the app that was in front has the keyboard again. A monitor that is in front already, as an ordinary window, goes up out of sight with the first press and comes down with the next | Unit tests drive the state machine with a fake window; real behaviour M | U M |
+| DROP-02 | V2 | It keeps its size where it fits; where it was before, as an ordinary window, is remembered | After it has gone up, a click in the Dock shows it in its old place | U M |
+| DROP-03 | V2 | About 0.45 s down and 0.3 s up, so that the travel can be seen; at once with reduced motion or effects off | Positions over time as computed | U |
+| DROP-04 | V2 | It leaves when another app is used, unless turned off | As stated; not while a system dialog of the app itself is open | U M |
+| DROP-05 | V2 | A shortcut that another app holds is reported in the settings, not swallowed | State `taken` shows in the row; after a change it is tried again | U E |
+
+### 4.23 ICON
+
+| ID | P | Requirement | Acceptance criterion | V |
+|---|---|---|---|---|
+| ICON-01 | V2 | Own icon: the monitor, rendered by our own passes, on the macOS icon grid, legible at 16 px | `release/Retro-Term.app` and `pnpm dev` show it in the Dock | L M |
+
+### 4.24 VEC: lines
+
+| ID | P | Requirement | Acceptance criterion | V |
+|---|---|---|---|---|
+| VEC-01 | V2 | Lines, arcs and dots are drawn as light together with the text, so that glow, afterglow, curvature and scanlines apply to them | Scene `monitor?vectors=1`; crossing lines are not brighter where they cross | U L |
+
 ## 5. Non-functional requirements
 
 Numbers are targets to measure against on an Apple silicon Mac. The spike has measured only the frame rate (about 120 fps). e2e tests read input latency, echo-to-frame latency (arrival of output to the frame that shows it) and the counts of frames, glitches, flashes and AudioContexts from `window.retroTermTest` (e2e mode only). Start-up is measured with the fixture home.
@@ -291,8 +420,8 @@ Numbers are targets to measure against on an Apple silicon Mac. The spike has me
 | NFR-05 | P0 | Memory | No growth trend over 10 repeats of a 50 MB `cat` | M |
 | NFR-06 | P0 | Process isolation | contextIsolation and sandbox on, no nodeIntegration; the preload exposes only typed functions; main validates sender and payload of every message | U E |
 | NFR-07 | P0 | No remote content | Strict CSP with local sources only; navigation, new windows and permission requests are denied; no network request in an e2e run | E |
-| NFR-08 | P0 | Photosensitivity | Never more than 3 flashes in any second, all our sources combined (bell, glitch, fresh text, flicker, activity LED); no saturated red full-screen flash. A flash is a pair of opposing changes in relative luminance of 10 % or more of the maximum (WCAG 2.3.1) | U E |
-| NFR-09 | P0 | Untrusted output | No escape sequence can run a command, read the clipboard or change a setting, or keep the app busy: repeat counts above 10,000 are ignored | U E |
+| NFR-08 | P0 | Photosensitivity | Never more than 3 flashes in any second, all our sources combined (bell, glitch, fresh text, flicker, activity LED); no saturated red full-screen flash. A flash is a pair of opposing changes in relative luminance of 10 % or more of the maximum. It counts from an area of a quarter of a 10 degree field of view on, which leaves out the lamps and the cursor (WCAG 2.3.1) | U E |
+| NFR-09 | P0 | Untrusted output | No escape sequence can run a command, read the clipboard or change a setting, or keep the app busy or fill its memory: repeat counts end where the screen does, links are not kept, a flood of pictures, of titles or of questions to the terminal leaves it usable | U E |
 | NFR-10 | P0 | Code rules | `pnpm check` passes: no `any`, no logic in `index.ts`, no inline eslint-disable | - |
 
 ## 6. Verification
@@ -305,7 +434,7 @@ Numbers are targets to measure against on an Apple silicon Mac. The spike has me
 | Manual | Checklist before a milestone closes | Finder start, HDR, Polish layout, IME, sound, ssh, Claude Code |
 
 - Test-first: each requirement gets a failing test before code. Its ID is in the test title, so `pnpm test:e2e -g INPUT-10` works.
-- `RETRO_TERM_E2E=1` keeps the window hidden, turns the boot sequence off, freezes time-based noise and keeps the clipboard in memory. `RETRO_TERM_BOOT=1` turns the boot sequence back on, `RETRO_TERM_NO_GPU=1` hides the GPU. Noise, flicker and "identical frames" are tested in the lab with running time.
+- `RETRO_TERM_E2E=1` keeps the window hidden, turns the boot sequence off, freezes time-based noise and keeps the clipboard in memory. `RETRO_TERM_BOOT=1` turns the boot sequence back on, `RETRO_TERM_NO_GPU=1` hides the GPU, `RETRO_TERM_LOAD` is the load of the machine, 0..1, and `RETRO_TERM_TAKEN` names a global shortcut that another app holds. `retroTermTest.passTime(seconds)` ages the burn-in and the radar's idle clock. Noise, flicker and "identical frames" are tested in the lab with running time.
 - e2e runs never show a window or steal focus, and use a temporary home and user-data directory, never the developer's own files.
 - A P0 requirement is done when its criterion passes by every way in its `V` column.
 
@@ -330,6 +459,9 @@ Numbers are targets to measure against on an Apple silicon Mac. The spike has me
 | M3 | Monitor: layout, chassis, controls, lamps, OSD, settings | CHASSIS, CTRL, SET, A11Y P0 pass; full-window likeness review |
 | M4 | Behaviour: boot, glitch, bell, collapse, effect levels, reduced motion, sound | FX, SOUND P0 pass |
 | M5 | Hardening: performance, device loss, security, `.app` | APP, NFR P0 pass; manual checklist done |
+| M6 | V2: settings screen, channels, calls, ageing tube, load, pictures, radar, drop-down, icon | All V2 criteria pass; `pnpm check`, `pnpm test:e2e` and the look review are green |
+
+State on 2026-12-25: everything a test can check is done up to M6. The checks by hand (method M) of M5 and M6 are open.
 
 M2 and M3 can run in parallel once `computeLayout`, the settings schema and the frame uniforms are fixed.
 
@@ -360,3 +492,28 @@ Not in the owner's brief; decided here so that builders need not ask. Change the
 - A user data folder that cannot be written stops the start with a message that names it.
 - TEXT-01: font steps of 12.5 device px, not the brief's 16 (R1).
 - 4.4, TERM-10: start colours for COLOR, ICE and GREEN; OSC 52 clipboard access is left out for safety.
+
+Second version (V2), decided for the owner, who asked for all of it and for no questions:
+
+- Tabs are channels of the monitor, not a strip of tabs; at most 8, because the switch has 8 positions. Cmd+W closes a channel, Cmd+Shift+W the window.
+- Every shortcut can be changed except Cmd+Q and what macOS owns. A shortcut must hold Cmd, or Ctrl and Option, so that no key is ever taken from the shell (KEYS-04).
+- The settings apply at once and show on the CRT; there is no second, ordinary settings window.
+- The radar is the one screen after the boot log that is neither shell nor settings. It shows real processes, only when nobody is there, and one touch removes it. The key that wakes it is swallowed: whoever pressed it could not see where it would go.
+- Burn-in is faint and heals by itself. Degaussing does not cure burn-in on a real tube; here it does, because the owner wanted the two together.
+- Calls never show a program's text and are not sent to the Notification Centre: the lamp, the chime and the Dock are enough, and it needs no permission.
+- Kitty pictures from files or shared memory are refused, animations show their first frame (IMG-05).
+- NFR-08 is judged by area, as in WCAG 2.3.1: what covers less than a quarter of a 10 degree field of view is no flash. Channels are the one thing that can turn the whole tube light and dark by a key, so a key held down, in the menu too, and a flick of the trackpad over the switch step through them at most 3 times a second. Presses of their own are not slowed down.
+- A change of the machine's load costs one frame and does not count as activity (NFR-03). A picture on which nothing moves is drawn again every 5 s while burn-in is on, so that ghosts come and go (TUBE-02).
+- Exactly one thing has the tube, the keys and the mouse: boot log, terminal, settings or radar. Settings or radar asked for during the boot log skip it. There are neither while the picture is missing or the monitor goes off, nor a radar over a shell that could not start.
+- With the settings open every shortcut works except those for the text behind them (Copy, Paste, Select All, Clear). Those of the channels close the settings and show the channel, as the switch on the chassis does. Cmd+W closes the settings, which are in front, not the shell behind them. What the OSD would say stands in their help line.
+- At the radar the shortcuts of the monitor and the view act and leave it on; a call lights its lamps only. Shortcuts that touch the text or close a channel merely wake the monitor: nobody could see what they would do.
+- When a shell ends, the key that ended it is ignored until it is up, so a held Ctrl+D closes one channel. Of the other shortcuts only Paste, zoom and the steps through the channels repeat. A letter or an arrow held down while the keyboard goes from one screen or channel to another means nothing to the new one.
+- Cmd+Q and Cmd+H belong to macOS at the radar as well: they quit and hide, and do not wake the monitor first. Calling the monitor down with the global shortcut ends the radar, because the user is there.
+- The global shortcut changes what the user sees with every press. Pressed with the ordinary window in front it used to lower that window from the top, and to put it back in front afterwards: it blinked and was there again, as if nothing had happened. Now it goes away and hands the keyboard back. Pressed again on its way, an ordinary window returns to its own place. The travel was 0.22 s, half of it within 5 frames, and nobody saw it (DROP-01, DROP-03).
+- Electron shows an error nobody has caught in a dialog and stands still until it is closed. A lowered monitor lies above that dialog, so the app looked frozen: rounding had given -0 at the edge of the display, a position Electron refuses, in about one travel out of twelve. Positions are whole and never -0 now, and once the window is there errors go to a file instead of a dialog (APP-12).
+- The beam of the radar fades exactly as the chosen tube does (same decay, CRT-05), so that no step shows behind it. A label keeps away from a place that another label left less than 2 s ago: its trail would still be there.
+- NFR-09: repeat counts end where the screen does. OSC 8 links are ignored until TERM-10, because the parser would keep each of them. Pictures may take 20,000 rows at once, and as many each second. Answers that a program asks for and never reads are dropped after 1,000 waiting writes, before keys of the user are. A title changes at most 10 times a second.
+- What a picture sequence carries is never shown as text, even when it is damaged. `imgcat` refuses files over 4096 px a side with a message (IMG-06); a picture that a program sends itself is dropped in silence.
+- PANEL-07: letters below 18.75 px are hard to read through the glass, so the settings keep to that size and scroll instead. The smallest window has 74 x 15 cells at 2x and 55 x 11 at 1x (the first draft asked for 60 x 16 everywhere). The foot of the screen always has a line for the help and one for the keys; messages that are longer take both.
+- Where plates of light would make letters hard to read (brightness under 25, glow over 80, interference over 70), the settings mark the chosen row with a heavy frame and bright letters instead. The list of what a full reset changes scrolls and says how much is left (PANEL-08).
+- Main lists only the user's own processes, by name, never with their arguments: those can hold secrets.

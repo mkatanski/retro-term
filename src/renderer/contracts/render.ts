@@ -1,15 +1,21 @@
 import type { Settings } from '@shared/settings'
 import type { ChassisLayout } from '../chassis/layout'
 import type { CellGrid, CursorState } from './cell-grid'
-import type { LedState, SignalState } from './signal'
+import type { ScreenImage, VectorScene } from './pictures'
+import { ONE_CHANNEL, type ChannelState, type LedState, type SignalState } from './signal'
 
 /** How the physical controls look right now. */
 export interface ControlVisuals {
-  /** Button currently held down, 0..3, or -1. */
+  /** Phosphor button currently held down, 0..4, or -1. */
   readonly pressedButton: number
+  /** The name plate is in: held down, or kept there while the settings it opens are on the screen. */
+  readonly plateIn: boolean
   /** Control under the pointer or keyboard focus, or null. */
   readonly highlighted: ControlId | null
 }
+
+/** Nobody touches the controls. */
+export const UNTOUCHED: ControlVisuals = { pressedButton: -1, plateIn: false, highlighted: null }
 
 export const CONTROL_IDS = [
   'knob-brightness',
@@ -19,7 +25,11 @@ export const CONTROL_IDS = [
   'button-ice',
   'button-green',
   'button-amber',
+  'button-p7',
+  'knob-channel',
   'speaker',
+  /** The name plate opens the settings. */
+  'plate',
 ] as const
 export type ControlId = (typeof CONTROL_IDS)[number]
 
@@ -32,9 +42,20 @@ export interface RenderInput {
   readonly settings: Settings
   readonly signal: SignalState
   readonly leds: LedState
+  readonly channels: ChannelState
   readonly controls: ControlVisuals
+  /** Drawn together with the text; null for none. */
+  readonly vectors: VectorScene | null
+  readonly images: readonly ScreenImage[]
+  /** Where the window lies on its display, -1..1 each way: the reflection on the glass moves against it. */
+  readonly place: { readonly x: number; readonly y: number }
   /** `prefers-reduced-motion`: no pass may move, blink or flash anything of its own accord. */
   readonly reducedMotion: boolean
+}
+
+/** The parts of a RenderInput that a lone terminal does not use. */
+export const PLAIN_SCENE: Pick<RenderInput, 'channels' | 'vectors' | 'images' | 'place'> = {
+  channels: ONE_CHANNEL, vectors: null, images: [], place: { x: 0, y: 0 },
 }
 
 /** Where text lands, in CSS px relative to the screen rect's top-left corner. */
@@ -74,6 +95,11 @@ export interface TextPass extends Resizable {
   encode(context: PassContext): GPUTextureView
 }
 
+/** Adds strokes and images to the text. Same size and format. Returns its input when there is nothing to add. */
+export interface PicturePass extends Resizable {
+  encode(context: PassContext, text: GPUTextureView): GPUTextureView
+}
+
 /** Adds phosphor afterglow. Same size and format as the text texture. */
 export interface PhosphorPass extends Resizable {
   encode(context: PassContext, text: GPUTextureView): GPUTextureView
@@ -94,10 +120,20 @@ export interface ChassisPass extends Resizable {
   encode(context: PassContext, screenGlow: GPUTextureView): GPUTextureView
 }
 
+/**
+ * What has burnt into the phosphor. Any size (sampled with normalised coordinates); red holds the strength, 0..1 of
+ * default text light.
+ */
+export interface BurnInPass extends Resizable {
+  encode(context: PassContext, light: GPUTextureView): GPUTextureView
+}
+
 export interface CompositeInputs {
   readonly phosphor: GPUTextureView
   readonly bloom: GPUTextureView
   readonly chassis: GPUTextureView
+  /** See BurnInPass. */
+  readonly burnIn: GPUTextureView
 }
 
 /** Turns light into a CRT picture (curvature, raster, mask, noise, glass) and puts it into the chassis. */

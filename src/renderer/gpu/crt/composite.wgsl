@@ -15,8 +15,12 @@ struct Crt {
   tear: f32,            // glitch
   roll: f32,
   deflection: f32,      // 1: warm-up and collapse bend the picture; 0: they only fade it
-  pad0: f32,
-  pad1: f32,
+  ghost: f32,           // extra glow of the raster where something has burnt in fully
+  coil: f32,            // field of the degauss coil that moves the picture, 0..1
+  dip: f32,             // share of the light lost while the coil draws current
+  dirt: f32,            // on the glass, from the GLASS setting
+  slide_x: f32,         // how far the reflection has moved, in glass widths
+  slide_y: f32,
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -25,6 +29,8 @@ struct Crt {
 @group(0) @binding(3) var phosphor_tex: texture_2d<f32>;
 @group(0) @binding(4) var bloom_tex: texture_2d<f32>;
 @group(0) @binding(5) var chassis_tex: texture_2d<f32>;
+@group(0) @binding(6) var burn_tex: texture_2d<f32>;
+@group(0) @binding(7) var dirt_tex: texture_2d<f32>;
 
 // Raster brightness falls off from a point a little above the middle of the tube.
 const DOME_CENTRE = vec2f(0.0, -0.18);
@@ -130,11 +136,19 @@ fn screen_light(p: vec2f, depth_px: f32) -> vec3f {
   let size = vec2f(textureDimensions(phosphor_tex));
   // Whole-pixel origin: without curvature every texel of the picture lands on exactly one pixel.
   let glass = (p - round(frame.screen.xy)) / size;
-  let tube = display_to_content(glass, frame.curvature);
-  let n = tube * 2.0 - 1.0;
+  let still_tube = display_to_content(glass, frame.curvature, frame.sag);
+  let n = still_tube * 2.0 - 1.0;
   let corner = dot(n, n) * 0.5;
   let fx = crt.shape;
   let shaped = crt.deflection;
+
+  // The field of the degauss coil bends the beam, and with it everything the beam draws.
+  var tube = still_tube;
+  var field: CoilField;
+  if (crt.coil > 0.0) {
+    field = coil_field(n, size * 0.5);
+    tube += field.shift / size;
+  }
 
   // Tube state. Warming up, the picture is dim, soft and a little too large; switching off, the
   // deflection dies first vertically, then horizontally. Without effects or motion both are plain fades.
@@ -170,7 +184,8 @@ fn screen_light(p: vec2f, depth_px: f32) -> vec3f {
 
   // Red and blue land a little apart from green, more so towards the corners.
   let split = (n * corner * crt.chroma_px + vec2f(crt.tear * 5.0 * frame.dpr, 0.0)) / size;
-  let sharp = vec3f(picture_light(s + split).r, picture_light(s).g, picture_light(s - split).b);
+  var sharp = vec3f(picture_light(s + split).r, picture_light(s).g, picture_light(s - split).b);
+  if (crt.coil > 0.0) { sharp = disturbed_light(s, split, sharp, field, size); }
   let halo = textureSampleLevel(bloom_tex, light_sampler, s, 0.0).rgb * in_picture(s);
   let signal = mix(halo * 1.4, sharp, focus) * blanking;
 
@@ -180,13 +195,22 @@ fn screen_light(p: vec2f, depth_px: f32) -> vec3f {
   let dome = mix(1.0, DOME_PEAK / (dome_fall * dome_fall), fx);
   let rim = mix(RIM_SHADE, 1.0, smoothstep(0.0, RIM_WIDTH * frame.scale * frame.dpr, depth_px));
   let coating = 1.0 + PHOSPHOR_GRAIN * fx * (pixel_noise(p).z - 0.5);
-  let raster = raster_color(dome * rim) * coating * crt.beam_gain * raster_power * scanned * mix(0.35, 1.0, blanking);
+  var raster = raster_color(dome * rim) * coating * crt.beam_gain * raster_power * scanned * mix(0.35, 1.0, blanking);
+  if (crt.ghost > 0.0) {
+    // The ghost sits in the coating: it stays where it is on the glass when the picture shrinks or is shaken. Light and
+    // the halo around it hide it, so that it never takes contrast from text, dark letters on a bright field included.
+    let burnt = textureSampleLevel(burn_tex, light_sampler, display_to_content(glass, frame.curvature, 0.0), 0.0).r;
+    let lit = max(luminance(sharp) * 50.0, luminance(halo) * 7.0) / max(luminance(frame.text_color.rgb), 1e-4);
+    raster *= 1.0 + crt.ghost * burnt * clamp(1.15 - lit, 0.0, 1.0);
+  }
 
   // Nominal text brightness is what the bright half of a scanline shows; the raster colour is the mean of both.
   let text_gain = crt.beam_gain * beam_power / (1.0 + crt.scan_depth);
   let hot = min(halo, sharp) * (GLOW_ON_STROKE * crt.glow_gain * focus * blanking);
   var beam = (signal + hot) * text_gain * (1.0 - 0.12 * corner * fx) * rim + raster;
   beam += frame.text_color.rgb * (0.45 * frame.flash * rim * scanned);
+
+  if (crt.coil > 0.0) { beam = coil_colors(beam, raster, rim * scanned * coating * beam_power, field); }
 
   // Snow: noise on the video signal, as often darker as brighter, in streaks along the lines.
   let grain = floor(tube * size / vec2f(2.0 * frame.dpr, frame.dpr));
@@ -222,7 +246,8 @@ fn screen_light(p: vec2f, depth_px: f32) -> vec3f {
   let fog = 0.1 * exp(-abs(from_centre.y) / (16.0 * frame.dpr) - along * 0.2);
   let streak = frame.hot_color.rgb * ((core * 3.0 + fog) * to_line * to_line * (1.0 - smoothstep(0.82, 1.0, collapse)) * power);
 
-  var light = (beam + glow + streak) * frame.flicker;
+  var light = (beam + glow + streak) * (frame.flicker * (1.0 - crt.dip));
+  if (crt.coil > 0.0) { light *= field.light; }
 
   // The glass itself: a faint sheen of room light on its upper curve.
   let sheen = smoothstep(-0.25, -1.0, n.y) * (1.0 - 0.35 * n.x * n.x) * rim;
@@ -252,7 +277,9 @@ fn composite_fragment(in: FullscreenVertex) -> @location(0) vec4f {
   if (coverage > 0.0) {
     // Behind the glass the chassis is transparent and holds only what the glass reflects. The monitor has no hole:
     // the picture fills what the metal leaves open, and the result is opaque.
-    color = vec4f(chassis.rgb + screen_light(p, depth_px) * (1.0 - chassis.a), 1.0);
+    var reflected = chassis.rgb;
+    if (crt.dirt > 0.0) { reflected = dirty_reflection(p, depth_px, chassis.rgb); }
+    color = vec4f(reflected + screen_light(p, depth_px) * (1.0 - chassis.a), 1.0);
   }
   return encode(color, p);
 }

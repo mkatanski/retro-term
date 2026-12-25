@@ -43,8 +43,7 @@ export function attachPointer({ surface, session, geometry, onActivity, focus, s
   let autoScrollTimer: ReturnType<typeof setInterval> | undefined
 
   const cellAt = (event: MouseEvent): CellPosition => {
-    const { layout, metrics, curvature } = geometry()
-    return pointToCell({ x: event.clientX, y: event.clientY }, layout, metrics, curvature)
+    return pointToCell({ x: event.clientX, y: event.clientY }, geometry())
   }
 
   const encode = (event: MouseEvent, action: MouseLike['action'], button: MouseLike['button']): string => {
@@ -70,8 +69,9 @@ export function attachPointer({ surface, session, geometry, onActivity, focus, s
 
   /** Lines per tick while the pointer is held above (negative) or below the grid. */
   const autoScrollLines = (event: MouseEvent): number => {
-    const { layout, metrics, curvature } = geometry()
-    const { row } = gridPosition({ x: event.clientX, y: event.clientY }, layout, metrics, curvature)
+    const shown = geometry()
+    const { metrics } = shown
+    const { row } = gridPosition({ x: event.clientX, y: event.clientY }, shown)
     if (row < -AUTO_SCROLL_SLACK) return Math.max(-AUTO_SCROLL_MAX_LINES, Math.floor(row))
     if (row > metrics.rows + AUTO_SCROLL_SLACK) return Math.min(AUTO_SCROLL_MAX_LINES, Math.ceil(row - metrics.rows))
     return 0

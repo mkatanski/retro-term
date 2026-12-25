@@ -6,9 +6,9 @@
 
 const TALLEST = 15.0;          // reference px; nothing on the chassis stands higher
 const SHADOW_STEPS = 36;
+const EDGE_STEPS = 8;
 const SHADOW_SOFTNESS = 8.0;
 const SKY_TAPS = 8;
-const INK_LIFT = 0.7;
 
 // Height in device px.
 fn height_at(p: vec2f) -> f32 {
@@ -17,6 +17,17 @@ fn height_at(p: vec2f) -> f32 {
 
 fn dither(p: vec2f) -> f32 {
   return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715))));
+}
+
+// Distance of a step of the shadow march, device px: close together at first, for the small parts.
+fn shadow_step(i: i32) -> f32 {
+  return TALLEST * C.window.w * SHADOW_RUN * pow((f32(i) + 0.5) / f32(SHADOW_STEPS), 1.4) + 0.75;
+}
+
+// How much of the key light passes over the surface `t` px towards it: below 1 the surface is in the way.
+fn light_past(p: vec2f, here: f32, t: f32) -> f32 {
+  let ray = here + t / SHADOW_RUN;
+  return 1.0 + (ray - height_at(p - SHADOW_DIR * t)) * SHADOW_SOFTNESS / t;
 }
 
 @vertex
@@ -53,17 +64,24 @@ fn fs_relief(@builtin(position) position: vec4f) -> @location(0) vec4f {
   }
   let sky = 1.0 - clamp(blocked / f32(SKY_TAPS) * 2.4, 0.0, 1.0);
 
-  // March towards the key light and see whether anything stands in the way.
-  let far = TALLEST * unit * SHADOW_RUN;
-  let jitter = dither(p + 17.0);
+  // March towards the key light and see whether anything stands in the way. The darkest step is the first one inside
+  // the wall that casts the shadow, so the wall's edge lies just before it: looking there again, closely, gives the
+  // shadow a clean outline that neither bands nor frays.
   var lit = 1.0;
+  var darkest = 0;
   for (var i = 0; i < SHADOW_STEPS; i++) {
-    let t = far * pow((f32(i) + jitter) / f32(SHADOW_STEPS), 1.4) + 0.75;
-    let ray = here + t / SHADOW_RUN;
-    lit = min(lit, 1.0 + (ray - height_at(p - SHADOW_DIR * t)) * SHADOW_SOFTNESS / t);
+    let light = light_past(p, here, shadow_step(i));
+    if (light < lit) {
+      lit = light;
+      darkest = i;
+    }
+  }
+  let from_t = shadow_step(max(darkest - 1, 0));
+  let to_t = shadow_step(darkest);
+  for (var i = 1; i < EDGE_STEPS; i++) {
+    lit = min(lit, light_past(p, here, mix(from_t, to_t, f32(i) / f32(EDGE_STEPS))));
   }
   lit = smoothstep(0.0, 1.0, clamp(lit, 0.0, 1.0));
-  // Legend ink is pale enough to be read in a cast shadow.
   let ink = textureLoad(height_map, vec2i(p), 0).g;
   lit = max(lit, INK_LIFT * ink);
 

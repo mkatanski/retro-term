@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { writeFileAtomic } from '../files/write-file-atomic'
 import bashInitScript from './bash-init.bash?raw'
+import imgcatScript from './imgcat.sh?raw'
 import zshEnvScript from './zshenv.zsh?raw'
 
 /** Where the scripts are that the shells load. */
@@ -14,8 +15,8 @@ export interface ShellIntegration {
 export function installShellIntegration(dir: string): ShellIntegration | null {
   const integration: ShellIntegration = { zshDir: join(dir, 'zsh'), bashInit: join(dir, 'bash-init.bash') }
   try {
-    writeFileAtomic(zshEnvFile(integration), zshEnvScript)
-    writeFileAtomic(integration.bashInit, bashInitScript)
+    writeFileAtomic(zshEnvFile(integration), imgcatScript + zshEnvScript)
+    writeFileAtomic(integration.bashInit, imgcatScript + bashInitScript)
     return integration
   } catch (error) {
     console.warn('Shells will start without exit code reporting:', error)

@@ -4,6 +4,9 @@ import { paletteColor } from './palette'
 
 export type CellArrays = Pick<CellGrid, 'cols' | 'rows' | 'chars' | 'fg' | 'bg' | 'flags' | 'changedAt'>
 
+/** A program may pile any number of marks on one letter; no real character is this long, and each has to be drawn. */
+const LONGEST_CHARACTER = 64
+
 export const BLANK_FLAGS = CellFlag.DefaultFg | CellFlag.DefaultBg
 
 export const createCells = (cols: number, rows: number): CellArrays => createCellGrid(cols, rows)
@@ -29,7 +32,7 @@ export function writeBlank(target: CellArrays, index: number): void {
 function writeCell(target: CellArrays, index: number, cell: IBufferCell): void {
   const width = cell.getWidth()
   const code = cell.getCode()
-  target.chars[index] = code === 0 || code === 0x20 ? '' : cell.getChars()
+  target.chars[index] = code === 0 || code === 0x20 ? '' : cell.getChars().slice(0, LONGEST_CHARACTER)
   let flags: number = width === 2 ? CellFlag.Wide : width === 0 && code === 0 ? CellFlag.WideTail : 0
   if (cell.isAttributeDefault()) {
     target.fg[index] = 0

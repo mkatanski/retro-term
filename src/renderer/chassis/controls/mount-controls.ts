@@ -1,12 +1,15 @@
 import { DEFAULT_SETTINGS, type PhosphorId, type Settings } from '@shared/settings'
 import { CONTROL_IDS, type ControlId, type ControlVisuals } from '../../contracts/render'
-import type { LedState } from '../../contracts/signal'
+import type { ChannelState, LedState } from '../../contracts/signal'
 import type { ChassisLayout } from '../layout'
+import { channelTargets } from './channel-lamps'
+import { createChannelSwitch, type StepDirection, type StepKind } from './channel-switch'
 import './controls.css'
 import { createElement, place, trackPointer } from './dom'
 import { dragRects } from './drag-regions'
 import { createKnob } from './knob'
 import { createLamps, squareAround } from './lamps'
+import { createNamePlate } from './name-plate'
 import { createPhosphorButtons } from './phosphor-buttons'
 import { createSpeaker } from './speaker'
 
@@ -22,12 +25,24 @@ export interface ControlHandlers {
   onKnob(id: KnobId, value: number): void
   onPhosphor(id: PhosphorId): void
   onSound(on: boolean): void
+  /** Show the channel with this number, 1..MAX_CHANNELS, whether it is open or free. */
+  onChannel(number: number): void
+  /** Show the next or previous one of the open channels. */
+  onChannelStep(direction: StepDirection, kind: StepKind): void
+  /** The name plate was used: open the settings, or close them. */
+  onSettings(): void
   /** The mouse or Escape is done with the controls: give the keyboard back to the terminal. */
-  onRelease(): void
+  onRelease(by: 'mouse' | 'key'): void
+}
+
+export interface ControlOptions {
+  /** Numbers of the calling channels: their lamps blink, so the light alone does not tell. */
+  readonly calling: readonly number[]
+  readonly settingsOpen: boolean
 }
 
 export interface Controls {
-  update(layout: ChassisLayout, settings: Settings, leds: LedState): void
+  update(layout: ChassisLayout, settings: Settings, leds: LedState, channels: ChannelState, options: ControlOptions): void
   readonly visuals: ControlVisuals
   /** For the focus-controls menu command (A11Y-03). */
   focusFirst(): void
@@ -36,7 +51,7 @@ export interface Controls {
 
 export function mountControls(root: HTMLElement, handlers: ControlHandlers): Controls {
   const document = root.ownerDocument
-  const onRelease = (): void => handlers.onRelease()
+  const onRelease = (): void => handlers.onRelease('mouse')
   let pressedButton = -1
   let focused: ControlId | null = null
   let hovered: ControlId | null = null
@@ -59,13 +74,26 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
     },
     onRelease,
   })
-  const speaker = createSpeaker(document, handlers)
+  const channelSwitch = createChannelSwitch(document, {
+    onStep: (direction, kind) => handlers.onChannelStep(direction, kind),
+    onChannel: (number) => handlers.onChannel(number),
+    onRelease,
+  })
+  const speaker = createSpeaker(document, { onSound: (on) => handlers.onSound(on), onRelease })
+  const plate = createNamePlate(document, { onSettings: () => handlers.onSettings(), onRelease })
   const lamps = createLamps(document)
 
-  /** In the order of CONTROL_IDS. */
-  const widgets: readonly HTMLElement[] = [...knobs.map((knob) => knob.element), ...phosphor.buttons, speaker.element]
+  const buttonIds = CONTROL_IDS.filter((id) => id.startsWith('button-'))
+  /** In tab order. The lamps, last, belong to the channel switch and are no tab stops. */
+  const widgetIds: readonly (ControlId | undefined)[] = [
+    ...KNOBS.map(([id]) => `knob-${id}` as const), ...buttonIds, 'knob-channel', 'speaker', 'plate',
+    ...channelSwitch.lamps.map(() => 'knob-channel' as const),
+  ]
+  const widgets: readonly HTMLElement[] = [
+    ...knobs.map((knob) => knob.element), ...phosphor.buttons, channelSwitch.element, speaker.element, plate.element, ...channelSwitch.lamps,
+  ]
   widgets.forEach((element, index) => {
-    const id = CONTROL_IDS[index] ?? null
+    const id = widgetIds[index] ?? null
     // The pointer never focuses a control, so focus always means the keyboard.
     element.addEventListener('focus', () => {
       focused = id
@@ -81,11 +109,11 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
     })
   })
   const stops = [
-    ...knobs.map((knob, index) =>
+    ...[...knobs, channelSwitch].map(({ element }) =>
       // A drag keeps its knob lit after the pointer has wandered off it.
-      trackPointer(knob.element, {
+      trackPointer(element, {
         down: () => {
-          dragged = CONTROL_IDS[index] ?? null
+          dragged = widgetIds[widgets.indexOf(element)] ?? null
         },
         up: () => {
           dragged = null
@@ -96,18 +124,21 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
   ]
 
   const layer = createElement(document, 'div', 'rt-controls')
-  layer.append(...strips, ...knobs.map((knob) => knob.element), phosphor.group, speaker.element, ...lamps.elements)
+  layer.append(
+    ...strips, ...knobs.map((knob) => knob.element), phosphor.group, channelSwitch.element, ...channelSwitch.lamps, speaker.element,
+    plate.element, ...lamps.elements,
+  )
   root.append(layer)
 
   const tabStops = (): HTMLElement[] => widgets.filter((element) => element.tabIndex >= 0)
   layer.addEventListener('keydown', (event) => {
-    if (event.metaKey || (event.key !== 'Tab' && event.key !== 'Escape')) return
+    if (event.metaKey || event.ctrlKey || event.altKey || (event.key !== 'Tab' && event.key !== 'Escape')) return
     event.preventDefault()
     event.stopPropagation()
     const current = event.target as HTMLElement
     if (event.key === 'Escape') {
       current.blur()
-      onRelease()
+      handlers.onRelease('key')
       return
     }
     const stopsNow = tabStops()
@@ -120,7 +151,10 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
       const strip = strips[index]
       if (strip !== undefined) place(strip, rect)
     })
-    const rects = [...layout.knobs.map(squareAround), ...layout.buttons, layout.speaker]
+    const rects = [
+      ...layout.knobs.map(squareAround), ...layout.buttons, squareAround(layout.channelKnob), layout.speaker, layout.plate,
+      ...channelTargets(layout).map(squareAround),
+    ]
     widgets.forEach((element, index) => {
       const rect = rects[index]
       if (rect !== undefined) place(element, rect)
@@ -129,7 +163,7 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
   }
 
   return {
-    update(layout, settings, leds) {
+    update(layout, settings, leds, channels, { calling, settingsOpen }) {
       if (layout !== placedFor) {
         arrange(layout)
         placedFor = layout
@@ -139,18 +173,22 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
         if (id !== undefined) knob.show(settings[id])
       })
       phosphor.show(settings.phosphor)
+      channelSwitch.show(channels, calling)
       speaker.show(settings.sound)
+      plate.show(settingsOpen)
       lamps.show(leds)
     },
     get visuals() {
-      return { pressedButton, highlighted: focused ?? dragged ?? hovered }
+      return { pressedButton, plateIn: plate.isIn, highlighted: focused ?? dragged ?? hovered }
     },
     focusFirst: () => widgets[0]?.focus(),
     dispose() {
       stops.forEach((stop) => stop())
       knobs.forEach((knob) => knob.dispose())
       phosphor.dispose()
+      channelSwitch.dispose()
       speaker.dispose()
+      plate.dispose()
       layer.remove()
     },
   }

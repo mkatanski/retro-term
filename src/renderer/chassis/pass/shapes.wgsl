@@ -1,6 +1,12 @@
 // Where the key light's shadows fall on the face of the chassis, and how far per unit of height.
 const SHADOW_DIR = vec2f(0.139, 0.990);
 const SHADOW_RUN = 4.2;
+// Legend ink is pale enough to be read in a cast shadow.
+const INK_LIFT = 0.7;
+
+// The foot of the channel switch: radius as a share of the switch's own, and height in reference px.
+const CHANNEL_FOOT = 0.60;
+const CHANNEL_FOOT_HEIGHT = 5.0;
 
 // rect is x, y, width, height. Negative inside.
 fn sd_round_rect(p: vec2f, rect: vec4f, radius: f32) -> f32 {

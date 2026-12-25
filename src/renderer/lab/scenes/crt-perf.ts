@@ -9,8 +9,9 @@ const MEASURED_FRAMES = 90
 const median = (values: readonly number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0
 
 /**
- * Times the phosphor, bloom and composite passes with GPU timestamp queries and reports the result
- * as a console warning (`pnpm shot` prints those). Takes the options of the `crt` scene.
+ * Times the phosphor, burn-in, bloom and composite passes with GPU timestamp queries and reports the result
+ * as a console warning (`pnpm shot` prints those). Takes the options of the `crt` scene, and ?burning=1 to run the
+ * burn-in pass, which has a step to do about once a second, in every frame.
  *
  * The number that counts is the span from the start of the first pass to the end of the last one.
  * The GPU works on several passes at once, so the per-pass times overlap and add up to more than that.
@@ -21,10 +22,12 @@ const scene: LabScene = {
     if (profiler === null) throw new Error('This device has no timestamp-query feature')
     const rig = await createCrtRig(context, profiler)
     rig.setText(REFERENCE_TEXT)
+    const burning = context.params.get('burning') === '1'
 
     const spans: number[] = []
     const perPass = new Map<string, number[]>()
     for (let index = 0; index < WARM_UP_FRAMES + MEASURED_FRAMES; index += 1) {
+      if (burning) rig.age(1)
       rig.frame(1 / 120)
       const { passes, span } = await profiler.read()
       if (index < WARM_UP_FRAMES) continue

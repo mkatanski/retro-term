@@ -33,7 +33,7 @@ beforeEach(() => {
     textarea,
     surface,
     session: test.session,
-    geometry: () => ({ layout, metrics, curvature: CURVATURE_FULL }),
+    geometry: () => ({ layout, metrics, curvature: CURVATURE_FULL, sag: 0 }),
     onActivity: (kind) => activity.push(kind),
     onPaste: () => { pastes += 1 },
   })
@@ -50,7 +50,7 @@ const key = (init: KeyboardEventInit): boolean =>
   textarea.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }))
 
 const at = (col: number, row: number): { clientX: number; clientY: number } => {
-  const { x, y } = cellToPoint({ col, row }, layout, metrics, CURVATURE_FULL)
+  const { x, y } = cellToPoint({ col, row }, { layout, metrics, curvature: CURVATURE_FULL, sag: 0 })
   return { clientX: x, clientY: y }
 }
 
@@ -150,10 +150,39 @@ describe('attachInput: INPUT-03 composition', () => {
     expect(activity).toEqual([])
   })
 
+  it('CHAN-01 ends when the input goes to another terminal: what was composed stays with the first', () => {
+    textarea.focus()
+    // As the browser does it.
+    textarea.addEventListener('blur', () => { composition('compositionend', '´') }, { once: true })
+    composition('compositionstart', '')
+    composition('compositionupdate', '´')
+    edit('´', { data: '´', isComposing: true })
+    input.dispose()
+    expect(test.sent).toEqual(['´'])
+    expect(textarea.value).toBe('')
+    expect(document.activeElement).not.toBe(textarea)
+  })
+
+  it('CHAN-01 the end of a composition that began in another terminal types nothing here', () => {
+    composition('compositionupdate', 'e')
+    edit('é', { data: 'é', isComposing: true })
+    composition('compositionend', 'é')
+    expect(test.sent).toEqual([])
+    expect(textarea.value).toBe('')
+    edit('x', { data: 'x', inputType: 'insertText' })
+    expect(test.sent).toEqual(['x'])
+  })
+
+  it('CHAN-01 keeps the focus where it is when nothing is being composed', () => {
+    textarea.focus()
+    input.dispose()
+    expect(document.activeElement).toBe(textarea)
+  })
+
   it('moves the textarea to the cursor so that the candidate window opens there', async () => {
     await test.frame('\r\n% ab')
     composition('compositionstart', '')
-    const { x, y } = cellToPoint({ col: 4, row: 1 }, layout, metrics, CURVATURE_FULL)
+    const { x, y } = cellToPoint({ col: 4, row: 1 }, { layout, metrics, curvature: CURVATURE_FULL, sag: 0 })
     expect(Number.parseFloat(textarea.style.left)).toBeCloseTo(x, 2)
     expect(Number.parseFloat(textarea.style.top)).toBeCloseTo(y, 2)
   })

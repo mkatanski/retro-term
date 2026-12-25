@@ -3,18 +3,26 @@ import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { UNTOUCHED } from '../../contracts/render'
+import { ONE_CHANNEL, type ChannelState } from '../../contracts/signal'
 import { computeLayout } from '../layout'
 import { mountControls, type Controls } from './mount-controls'
 
 const LAYOUT = computeLayout({ width: 1283, height: 861 })
-const DARK = { power: 0, activity: 0, fault: 0 }
+const DARK = { power: 0, activity: 0, fault: 0, call: 0 }
 
-const handlers = { onKnob: vi.fn(), onPhosphor: vi.fn(), onSound: vi.fn(), onRelease: vi.fn() }
+const handlers = {
+  onKnob: vi.fn(), onPhosphor: vi.fn(), onSound: vi.fn(), onChannel: vi.fn(), onChannelStep: vi.fn(), onSettings: vi.fn(), onRelease: vi.fn(),
+}
 let controls: Controls
 let root: HTMLElement
 
 const show = (settings: Partial<Settings> = {}, leds = DARK): void =>
-  controls.update(LAYOUT, { ...DEFAULT_SETTINGS, ...settings }, leds)
+  controls.update(LAYOUT, { ...DEFAULT_SETTINGS, ...settings }, leds, ONE_CHANNEL, { calling: [], settingsOpen: false })
+/** Channels 1, 2 and 5 are open and 2 is shown. */
+const THREE_OPEN: ChannelState = { active: 2, lamps: [0.3, 1, 0, 0, 0.3, 0, 0, 0] }
+const showChannels = (channels: ChannelState, calling: readonly number[] = []): void =>
+  controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, channels, { calling, settingsOpen: false })
 
 const find = (selector: string): HTMLElement => {
   const element = root.querySelector<HTMLElement>(selector)
@@ -38,6 +46,10 @@ const wheel = (target: HTMLElement, deltaY: number, init: WheelEventInit = {}): 
   const event = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true, ...init })
   target.dispatchEvent(event)
   return event
+}
+/** As Chromium reports it: the notches of a mouse wheel stand in the legacy field, a trackpad has -3 times deltaY there. */
+const wheelWithLegacy = (target: HTMLElement, deltaY: number, wheelDeltaY: number): void => {
+  target.dispatchEvent(Object.assign(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }), { wheelDeltaX: 0, wheelDeltaY }))
 }
 const lastKnob = (): unknown => handlers.onKnob.mock.lastCall
 
@@ -71,10 +83,10 @@ describe('widgets (A11Y-02)', () => {
   it('has a radio group Phosphor with exactly the active preset checked (CTRL-02)', () => {
     const group = named('radiogroup', 'Phosphor')
     const radios = [...group.querySelectorAll('[role="radio"]')]
-    expect(radios.map((radio) => radio.getAttribute('aria-label'))).toEqual(['Color', 'Ice', 'Green', 'Amber'])
-    expect(radios.map((radio) => radio.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false', 'true'])
+    expect(radios.map((radio) => radio.getAttribute('aria-label'))).toEqual(['Color', 'Ice', 'Green', 'Amber', 'P7'])
+    expect(radios.map((radio) => radio.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false', 'true', 'false'])
     show({ phosphor: 'ice' })
-    expect(radios.map((radio) => radio.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false', 'false'])
+    expect(radios.map((radio) => radio.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false', 'false', 'false'])
   })
 
   it('has a Sound switch on the speaker that toggles (CTRL-06)', () => {
@@ -93,10 +105,13 @@ describe('widgets (A11Y-02)', () => {
       return [element.getAttribute('data-on'), element.getAttribute('aria-label')]
     }
     expect(lamp('power')).toEqual(['false', 'Power lamp: off'])
-    show({}, { power: 1, activity: 0.4, fault: 0 })
+    show({}, { power: 1, activity: 0.4, fault: 0, call: 0 })
     expect(lamp('power')).toEqual(['true', 'Power lamp: on'])
     expect(lamp('activity')).toEqual(['true', 'Activity lamp: on'])
     expect(lamp('fault')).toEqual(['false', 'Fault lamp: off'])
+    expect(lamp('call')).toEqual(['false', 'Call lamp: off'])
+    show({}, { ...DARK, call: 0.2 })
+    expect(lamp('call')).toEqual(['true', 'Call lamp: on'])
   })
 
   it('lies exactly over the drawn parts and follows a new layout', () => {
@@ -105,8 +120,235 @@ describe('widgets (A11Y-02)', () => {
     expect(knob().style.width).toBe(`${circle.radius * 2}px`)
     expect(named('switch', 'Sound').style.top).toBe(`${LAYOUT.speaker.y}px`)
     const small = computeLayout({ width: 800, height: 600 })
-    controls.update(small, DEFAULT_SETTINGS, DARK)
+    controls.update(small, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: false })
     expect(parseFloat(named('radio', 'Amber').style.left)).toBeCloseTo(small.buttons[3].x, 1)
+  })
+})
+
+describe('channel switch (CHAN-08)', () => {
+  const channelSwitch = (): HTMLElement => named('slider', 'Channel')
+  const lamp = (number: number): HTMLElement => find(`[data-testid="channel-${number}"]`)
+  const steps = (): unknown[] => handlers.onChannelStep.mock.calls.map(([direction]: unknown[]) => direction)
+
+  it('is a slider from 1 to 8 with the shown channel as its value and everything else as text', () => {
+    showChannels(THREE_OPEN)
+    const element = channelSwitch()
+    expect(element.getAttribute('aria-valuemin')).toBe('1')
+    expect(element.getAttribute('aria-valuemax')).toBe('8')
+    expect(element.getAttribute('aria-valuenow')).toBe('2')
+    expect(element.getAttribute('aria-valuetext')).toBe('Channel 2, open: 1, 2, 5')
+    showChannels(THREE_OPEN, [5])
+    expect(element.getAttribute('aria-valuetext')).toBe('Channel 2, open: 1, 2, 5, calling: 5')
+  })
+
+  it('has eight lamps that state what they show, as data and as text', () => {
+    showChannels(THREE_OPEN, [5])
+    const states = [1, 2, 3, 4, 5, 6, 7, 8].map((number) => lamp(number).getAttribute('data-state'))
+    expect(states).toEqual(['open', 'shown', 'free', 'free', 'calling', 'free', 'free', 'free'])
+    expect(lamp(5).getAttribute('aria-label')).toBe('Channel 5: calling')
+    expect(lamp(3).getAttribute('aria-label')).toBe('Channel 3: free')
+  })
+
+  it('lies over the drawn knob, its lamps around it', () => {
+    const { channelKnob, channelLamps } = LAYOUT
+    expect(parseFloat(channelSwitch().style.left)).toBeCloseTo(channelKnob.cx - channelKnob.radius, 1)
+    expect(parseFloat(channelSwitch().style.width)).toBeCloseTo(channelKnob.radius * 2, 1)
+    channelLamps.forEach((circle, index) => {
+      const { left, width } = lamp(index + 1).style
+      expect(parseFloat(left) + parseFloat(width) / 2).toBeCloseTo(circle.cx, 1)
+    })
+  })
+
+  it.each([
+    ['ArrowUp', 1],
+    ['ArrowRight', 1],
+    ['ArrowDown', -1],
+    ['ArrowLeft', -1],
+  ])('steps through the open channels with %s', (name, direction) => {
+    const event = key(channelSwitch(), name)
+    expect(event.defaultPrevented).toBe(true)
+    expect(steps()).toEqual([direction])
+  })
+
+  it('goes to the first and the last open channel with Home and End', () => {
+    showChannels(THREE_OPEN)
+    key(channelSwitch(), 'Home')
+    expect(handlers.onChannel).toHaveBeenLastCalledWith(1)
+    key(channelSwitch(), 'End')
+    expect(handlers.onChannel).toHaveBeenLastCalledWith(5)
+  })
+
+  it.each([{ metaKey: true }, { ctrlKey: true }, { altKey: true }])('leaves shortcuts to the menu: %o', (modifier) => {
+    expect(key(channelSwitch(), 'ArrowUp', modifier).defaultPrevented).toBe(false)
+    expect(steps()).toEqual([])
+  })
+
+  it('goes to the next channel on a click on the knob', () => {
+    const target = channelSwitch()
+    pointer(target, 'pointerdown', { clientY: 500 })
+    pointer(target, 'pointermove', { clientY: 499 })
+    pointer(target, 'pointerup')
+    pointer(target, 'click')
+    expect(steps()).toEqual([1])
+  })
+
+  it('clicks from detent to detent when dragged, up for the next channel, and does not count the drag as a click', () => {
+    const target = channelSwitch()
+    pointer(target, 'pointerdown', { clientY: 500 })
+    for (let y = 499; y >= 450; y -= 1) pointer(target, 'pointermove', { clientY: y })
+    expect(steps()).toEqual([1, 1])
+    for (let y = 451; y <= 480; y += 1) pointer(target, 'pointermove', { clientY: y })
+    expect(steps()).toEqual([1, 1, -1])
+    pointer(target, 'pointerup')
+    pointer(target, 'click')
+    pointer(target, 'pointermove', { clientY: 100 })
+    expect(steps()).toEqual([1, 1, -1])
+    expect(capture).toHaveBeenCalled()
+  })
+
+  it('does not take a short drag that is given up for a click, and answers the next click again', () => {
+    const target = channelSwitch()
+    pointer(target, 'pointerdown', { clientY: 500 })
+    pointer(target, 'pointermove', { clientY: 490 })
+    pointer(target, 'pointerup')
+    pointer(target, 'click')
+    expect(steps()).toEqual([])
+    pointer(target, 'pointerdown', { clientY: 500 })
+    pointer(target, 'pointerup')
+    pointer(target, 'click')
+    expect(steps()).toEqual([1])
+  })
+
+  it('takes a sideways drag for a drag, not for a click', () => {
+    const target = channelSwitch()
+    pointer(target, 'pointerdown', { clientX: 800, clientY: 500 })
+    pointer(target, 'pointermove', { clientX: 840, clientY: 501 })
+    pointer(target, 'pointerup')
+    pointer(target, 'click')
+    expect(steps()).toEqual([])
+  })
+
+  it('steps once per notch of a mouse wheel however slowly or quickly it is turned', () => {
+    wheelWithLegacy(channelSwitch(), -4, 120)
+    expect(steps()).toEqual([1])
+    wheelWithLegacy(channelSwitch(), 400, -120)
+    expect(steps()).toEqual([1, -1])
+    wheelWithLegacy(channelSwitch(), -400, 240)
+    expect(steps()).toEqual([1, -1, 1, 1])
+  })
+
+  it('does not take the 40 px of a trackpad for a notch', () => {
+    wheelWithLegacy(channelSwitch(), -40, 120)
+    expect(steps()).toEqual([])
+    wheelWithLegacy(channelSwitch(), -60, 180)
+    expect(steps()).toEqual([1])
+  })
+
+  it('NFR-08 says which steps are one of many, so that they can be slowed down', () => {
+    const kinds = (): unknown[] => {
+      const kinds = handlers.onChannelStep.mock.calls.map(([, kind]: unknown[]) => kind)
+      handlers.onChannelStep.mockClear()
+      return kinds
+    }
+    const target = channelSwitch()
+    key(target, 'ArrowUp')
+    pointer(target, 'click')
+    expect(kinds()).toEqual(['press', 'press'])
+    wheelWithLegacy(target, -400, 240)
+    wheel(target, -100)
+    pointer(target, 'pointerdown', { clientY: 500 })
+    pointer(target, 'pointermove', { clientY: 470 })
+    pointer(target, 'pointerup')
+    expect(kinds()).toEqual(['turn', 'turn', 'turn', 'turn'])
+  })
+
+  it('has no finer gear: Shift, which macOS turns into a sideways wheel, still steps once per notch', () => {
+    wheel(channelSwitch(), 0, { deltaX: -100, shiftKey: true })
+    expect(steps()).toEqual([1])
+  })
+
+  it('answers the wheel over its lamps too, where it is lit up as well', () => {
+    expect(wheel(lamp(3), -100).defaultPrevented).toBe(true)
+    expect(steps()).toEqual([1])
+  })
+
+  it('steps once per notch of the wheel and adds up small trackpad movements', () => {
+    expect(wheel(channelSwitch(), -100).defaultPrevented).toBe(true)
+    expect(steps()).toEqual([1])
+    for (let part = 0; part < 9; part += 1) wheel(channelSwitch(), 10)
+    expect(steps()).toEqual([1])
+    wheel(channelSwitch(), 10)
+    expect(steps()).toEqual([1, -1])
+  })
+
+  it('CHAN-08 steps with every notch of a wheel that is turned to and fro, whatever a trackpad has left over', () => {
+    wheel(channelSwitch(), 40)
+    for (const notch of [-120, 120, -120, 120]) wheelWithLegacy(channelSwitch(), -notch, notch)
+    expect(steps()).toEqual([-1, 1, -1, 1])
+  })
+
+  it('shows a channel, open or free, when its lamp is clicked', () => {
+    lamp(5).click()
+    expect(handlers.onChannel).toHaveBeenLastCalledWith(5)
+    lamp(7).click()
+    expect(handlers.onChannel).toHaveBeenLastCalledWith(7)
+    expect(steps()).toEqual([])
+  })
+
+  it('keeps the lamps out of the tab order', () => {
+    for (const number of [1, 2, 3, 4, 5, 6, 7, 8]) expect(lamp(number).tabIndex).toBe(-1)
+  })
+
+  it('lights up under the pointer, on its lamps too, and stays lit while it is dragged', () => {
+    pointer(lamp(3), 'pointerenter')
+    expect(controls.visuals.highlighted).toBe('knob-channel')
+    pointer(lamp(3), 'pointerleave')
+    expect(controls.visuals.highlighted).toBeNull()
+    pointer(channelSwitch(), 'pointerenter')
+    pointer(channelSwitch(), 'pointerdown', { clientY: 500 })
+    pointer(channelSwitch(), 'pointerleave')
+    expect(controls.visuals.highlighted).toBe('knob-channel')
+    pointer(document.body, 'pointerup')
+    expect(controls.visuals.highlighted).toBeNull()
+  })
+})
+
+describe('name plate (PANEL-01)', () => {
+  const plate = (): HTMLElement => named('button', 'Settings')
+
+  it('is a button that asks for the settings and says whether they are open', () => {
+    expect(plate().getAttribute('aria-expanded')).toBe('false')
+    plate().click()
+    expect(handlers.onSettings).toHaveBeenCalledTimes(1)
+    expect(plate().getAttribute('aria-expanded')).toBe('false')
+    controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: true })
+    expect(plate().getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('lies over the drawn plate and lights it up', () => {
+    expect(plate().style.top).toBe(`${LAYOUT.plate.y}px`)
+    expect(plate().style.width).toBe(`${LAYOUT.plate.width}px`)
+    pointer(plate(), 'pointerenter')
+    expect(controls.visuals.highlighted).toBe('plate')
+  })
+
+  it('is in while it is held, and stays in while the settings are open', () => {
+    expect(controls.visuals.plateIn).toBe(false)
+    pointer(plate(), 'pointerdown')
+    expect(controls.visuals.plateIn).toBe(true)
+    pointer(document.body, 'pointerup')
+    expect(controls.visuals.plateIn).toBe(false)
+    controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: true })
+    expect(controls.visuals.plateIn).toBe(true)
+  })
+
+  it('gives the keyboard back before it asks, so that the settings can take it', () => {
+    pointer(plate(), 'pointerdown')
+    pointer(plate(), 'pointerup')
+    pointer(plate(), 'click')
+    const [released] = handlers.onRelease.mock.invocationCallOrder
+    const [asked] = handlers.onSettings.mock.invocationCallOrder
+    expect(released).toBeLessThan(asked ?? Number.NaN)
   })
 })
 
@@ -126,7 +368,7 @@ describe('window dragging (APP-03)', () => {
         y + parseFloat(strip.style.height) > screen.y
       expect(overlapsGlass).toBe(false)
     }
-    for (const control of [knob(), named('radio', 'Ice'), named('switch', 'Sound')]) {
+    for (const control of [knob(), named('radio', 'Ice'), named('switch', 'Sound'), named('slider', 'Channel'), named('button', 'Settings')]) {
       expect(control.classList.contains('rt-control')).toBe(true)
       expect(strips.every((strip) => strip.compareDocumentPosition(control) === Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
     }
@@ -175,6 +417,13 @@ describe('knobs (CTRL-01)', () => {
     expect(lastKnob()).toEqual(['brightness', 0.67])
   })
 
+  it('turns by as much as an arrow key per notch of a mouse wheel, however macOS accelerates it', () => {
+    wheelWithLegacy(knob(), -4, 120)
+    expect(lastKnob()).toEqual(['brightness', 0.7])
+    wheelWithLegacy(knob(), 400, -120)
+    expect(lastKnob()).toEqual(['brightness', 0.65])
+  })
+
   it.each([
     ['ArrowUp', false, 0.7],
     ['ArrowRight', false, 0.7],
@@ -207,6 +456,9 @@ describe('keyboard stays with the shell (CTRL-07)', () => {
   it.each([
     ['slider', 'Glow'],
     ['radio', 'Ice'],
+    ['slider', 'Channel'],
+    ['button', 'Channel 3: free'],
+    ['button', 'Settings'],
     ['switch', 'Sound'],
   ])('does not take focus when the %s %s is used with the mouse, and hands back afterwards', (role, name) => {
     const element = named(role, name)
@@ -228,27 +480,35 @@ describe('keyboard stays with the shell (CTRL-07)', () => {
 describe('without a mouse (A11Y-03)', () => {
   it('cycles with Tab and Shift+Tab and leaves with Escape', () => {
     controls.focusFirst()
-    const visited = [0, 1, 2, 3, 4].map(() => {
+    const visited = [0, 1, 2, 3, 4, 5, 6].map(() => {
       const label = document.activeElement?.getAttribute('aria-label')
       key(document.activeElement as HTMLElement, 'Tab')
       return label
     })
-    expect(visited).toEqual(['Brightness', 'Glow', 'Interference', 'Amber', 'Sound'])
+    expect(visited).toEqual(['Brightness', 'Glow', 'Interference', 'Amber', 'Channel', 'Sound', 'Settings'])
     expect(document.activeElement).toBe(knob())
     key(knob(), 'Tab', { shiftKey: true })
-    expect(document.activeElement).toBe(named('switch', 'Sound'))
-    key(named('switch', 'Sound'), 'Escape')
+    expect(document.activeElement).toBe(named('button', 'Settings'))
+    key(named('button', 'Settings'), 'Escape')
     expect(handlers.onRelease).toHaveBeenCalledTimes(1)
     expect(document.activeElement).toBe(document.body)
   })
 
+  it.each([{ metaKey: true }, { ctrlKey: true }, { altKey: true }])('KEYS-08 leaves shortcuts with Tab, Esc or an arrow to the menu: %o', (modifier) => {
+    const amber = named('radio', 'Amber')
+    amber.focus()
+    for (const name of ['Tab', 'Escape', 'ArrowRight']) expect(key(amber, name, modifier).defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(amber)
+    expect(handlers.onRelease).not.toHaveBeenCalled()
+  })
+
   it('chooses a preset with the arrow keys, wrapping around', () => {
-    named('radio', 'Amber').focus()
-    key(named('radio', 'Amber'), 'ArrowRight')
+    named('radio', 'P7').focus()
+    key(named('radio', 'P7'), 'ArrowRight')
     expect(handlers.onPhosphor).toHaveBeenLastCalledWith('color')
     expect(document.activeElement).toBe(named('radio', 'Color'))
     key(named('radio', 'Color'), 'ArrowLeft')
-    expect(handlers.onPhosphor).toHaveBeenLastCalledWith('amber')
+    expect(handlers.onPhosphor).toHaveBeenLastCalledWith('p7')
   })
 
   it('chooses a preset by clicking it', () => {
@@ -260,7 +520,7 @@ describe('without a mouse (A11Y-03)', () => {
 
 describe('what the drawn controls show', () => {
   it('highlights the control under the pointer, or the one with keyboard focus', () => {
-    expect(controls.visuals).toEqual({ pressedButton: -1, highlighted: null })
+    expect(controls.visuals).toEqual(UNTOUCHED)
     pointer(named('switch', 'Sound'), 'pointerenter')
     expect(controls.visuals.highlighted).toBe('speaker')
     knob('Glow').focus()

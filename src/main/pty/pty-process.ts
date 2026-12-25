@@ -10,6 +10,8 @@ export interface PtyExit {
 /** The part of node-pty this app uses. */
 export interface PtyProcess {
   readonly pid: number
+  /** Writes that wait, because the program does not read what it is sent. */
+  readonly unread: number
   onData(listener: (data: string) => void): void
   onExit(listener: (exit: PtyExit) => void): void
   write(data: string): void

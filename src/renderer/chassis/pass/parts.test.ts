@@ -1,12 +1,14 @@
 import { PHOSPHOR_IDS } from '@shared/settings'
 import { describe, expect, it } from 'vitest'
 import { PHOSPHORS } from '../../gpu/phosphor'
-import { computeLayout } from '../layout'
+import { channelAngle, computeLayout } from '../layout'
 import {
+  CHANNEL_LAMP_COLOUR,
   KNOB_SWEEP_DEGREES,
   SPEAKER_SLOTS,
   VENT_PITCH,
   VENT_SLOT_WIDTH,
+  channelPointer,
   keyColour,
   knobAngle,
   knobPointer,
@@ -52,6 +54,33 @@ describe('knobPointer', () => {
     expect(low[1]).toBeCloseTo(Math.SQRT1_2, 6)
     expect(high[0]).toBeCloseTo(Math.SQRT1_2, 6)
     expect(high[1]).toBeCloseTo(Math.SQRT1_2, 6)
+  })
+})
+
+describe('channelPointer', () => {
+  it('CHAN-08 points from the middle of the switch at the lamp of the shown channel', () => {
+    const { channelKnob, channelLamps } = computeLayout({ width: 1283, height: 861 })
+    channelLamps.forEach((lamp, index) => {
+      const [x, y] = channelPointer(index + 1)
+      const distance = Math.hypot(lamp.cx - channelKnob.cx, lamp.cy - channelKnob.cy)
+      expect(x).toBeCloseTo((lamp.cx - channelKnob.cx) / distance, 6)
+      expect(y).toBeCloseTo((lamp.cy - channelKnob.cy) / distance, 6)
+      expect(x).toBeCloseTo(Math.sin(channelAngle(index)), 6)
+    })
+  })
+
+  it('CHAN-08 stays at a real position whatever number it is given', () => {
+    expect(channelPointer(0)).toEqual(channelPointer(1))
+    expect(channelPointer(99)).toEqual(channelPointer(8))
+    expect(channelPointer(Number.NaN)).toEqual(channelPointer(1))
+  })
+})
+
+describe('CHANNEL_LAMP_COLOUR', () => {
+  it('CHAN-08 CALL-03 is as warm as the call lamp, so that the two read as one signal', () => {
+    const [r, g, b] = CHANNEL_LAMP_COLOUR
+    expect(r).toBeGreaterThan(g)
+    expect(g).toBeGreaterThan(b * 2)
   })
 })
 

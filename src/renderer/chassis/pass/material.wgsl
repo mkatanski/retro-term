@@ -37,6 +37,8 @@ const LIP_HEIGHT = 9.0;
 const GLASS_DEPTH = 12.0;
 const SKIRT_HEIGHT = 4.0;
 const FACE_HEIGHT = 8.0;
+const DIAL = vec3f(0.050, 0.047, 0.041);
+const DIAL_HEIGHT = 1.4;
 
 fn ref_rect(rect: vec4f) -> vec4f {
   return vec4f((rect.xy - C.body.xy) / C.window.w, rect.zw / C.window.w);
@@ -227,7 +229,6 @@ fn name_plate(base: Surface, q: vec2f, pixel: vec2f) -> Surface {
 
   let tone = 0.86 + 0.28 * fbm(q / 24.0, 3, 51u);
   var plate: Surface;
-  plate.ink = 0.0;
   plate.albedo = mix(PLATE * tone, base.albedo * 0.55, 0.4);
   plate.gloss = 0.34;
   plate.height = base.height * 0.6 + 1.2 * smoothstep(0.0, 0.9, -d);
@@ -235,6 +236,7 @@ fn name_plate(base: Surface, q: vec2f, pixel: vec2f) -> Surface {
   let ink = label_ink(pixel, 0, 1);
   let kept = ink * (0.78 + 0.22 * value_noise(q * 0.9, 52u));
   plate.albedo = mix(plate.albedo, LETTER, kept);
+  plate.ink = kept;
   plate.height -= 0.16 * ink;
   return over(under, plate, cover(d));
 }
@@ -309,8 +311,44 @@ fn knob(base: Surface, q: vec2f, at: vec4f) -> Surface {
   return over(base, part, cover(r - radius));
 }
 
-// Dark socket with a small lens in it. Its light is added every frame.
-fn lamp(base: Surface, q: vec2f, at: vec4f, colour: vec3f) -> Surface {
+// The fixed part of the channel switch: a dark dial with a mark at each detent and the fluted foot of the knob.
+// Its grip turns, so it is drawn every frame.
+fn channel_dial(base: Surface, q: vec2f, at: vec4f) -> Surface {
+  let rel = q - at.xy;
+  let r = length(rel);
+  let radius = at.z * 0.97;
+  if (r > radius + 4.0) {
+    return base;
+  }
+  var under = base;
+  under.albedo *= 1.0 - 0.45 * exp(-max(r - radius, 0.0) / 1.3);
+
+  let turned = value_noise(vec2f(r * 2.2, atan2(rel.y, rel.x) * 1.5), 66u);
+  let edge = 1.0 - clamp((radius - r) / 1.3, 0.0, 1.0);
+  var part: Surface;
+  part.albedo = DIAL * (0.75 + 0.5 * turned);
+  part.albedo = mix(part.albedo, PRIMER * 0.5, edge * edge * (0.35 + 0.6 * value_noise(q / 4.0, 67u)));
+  part.gloss = 0.42;
+  part.height = DIAL_HEIGHT * sqrt(1.0 - edge * edge);
+  part.ink = 0.0;
+  for (var i = 0; i < 8; i++) {
+    let dir = normalize(C.channel_lamps[i].xy - C.channel_knob.xy);
+    let mark = cover(sd_segment(rel, dir * at.z * 0.79, dir * at.z * 0.88) - 0.75);
+    let kept = mark * (0.75 + 0.25 * value_noise(q * 0.9, 68u));
+    part.albedo = mix(part.albedo, LETTER, kept);
+    part.ink = max(part.ink, kept);
+  }
+
+  let flutes = 0.45 * cos(atan2(rel.y, rel.x) * 26.0);
+  let foot_radius = at.z * CHANNEL_FOOT + flutes * smoothstep(at.z * 0.45, at.z * 0.6, r);
+  let foot_edge = 1.0 - clamp((foot_radius - r) / 2.6, 0.0, 1.0);
+  let foot = Surface(RUBBER * 1.6, 0.34, DIAL_HEIGHT + (CHANNEL_FOOT_HEIGHT - DIAL_HEIGHT) * sqrt(1.0 - foot_edge * foot_edge), 0.0);
+  return over(under, over(part, foot, cover(r - foot_radius)), cover(r - radius));
+}
+
+// Dark socket with a small lens in it; `tint` is how much of its colour an unlit lens shows. Its light is added every
+// frame.
+fn lamp(base: Surface, q: vec2f, at: vec4f, colour: vec3f, tint: f32) -> Surface {
   let r = length(q - at.xy);
   let radius = at.z;
   if (r > radius + 4.0) {
@@ -323,9 +361,9 @@ fn lamp(base: Surface, q: vec2f, at: vec4f, colour: vec3f) -> Surface {
   let k = clamp(r / lens_radius, 0.0, 1.0);
   var part: Surface;
   part.ink = 0.0;
-  part.albedo = mix(vec3f(0.022, 0.020, 0.018), colour * 0.42 + 0.012, on_lens);
+  part.albedo = mix(vec3f(0.022, 0.020, 0.018), colour * tint + 0.012, on_lens);
   part.gloss = mix(0.4, 0.9, on_lens);
-  part.height = 0.9 * smoothstep(0.0, 0.8, radius - r) + on_lens * 1.9 * sqrt(1.0 - k * k);
+  part.height = 0.9 * smoothstep(0.0, 0.8, radius - r) + on_lens * 0.32 * radius * sqrt(1.0 - k * k);
   return over(under, part, cover(r - radius));
 }
 
@@ -341,7 +379,7 @@ fn key_well(base: Surface, q: vec2f, key: vec4f) -> Surface {
 }
 
 fn legends(base: Surface, q: vec2f, pixel: vec2f) -> Surface {
-  let ink = label_ink(pixel, 1, 8);
+  let ink = label_ink(pixel, 1, 10);
   if (ink <= 0.0) {
     return base;
   }
@@ -384,11 +422,17 @@ fn fs_material(@builtin(position) position: vec4f) -> MaterialOut {
   s = slots(s, slot_distance(q, ref_rect(C.speaker), C.slots.z, C.slots.w / unit, 6.0, false));
   for (var i = 0; i < 4; i++) {
     s = screw(s, q, ref_circle(C.screws[i]));
+    s = lamp(s, q, ref_circle(C.leds[i]), C.led_colors[i].rgb, 0.42);
+  }
+  s = channel_dial(s, q, ref_circle(C.channel_knob));
+  for (var i = 0; i < 8; i++) {
+    s = lamp(s, q, ref_circle(C.channel_lamps[i]), C.channel_color.rgb, 0.10);
+  }
+  for (var i = 0; i < 5; i++) {
     s = key_well(s, q, ref_rect(C.buttons[i]));
   }
   for (var i = 0; i < 3; i++) {
     s = knob(s, q, ref_circle(C.knobs[i]));
-    s = lamp(s, q, ref_circle(C.leds[i]), C.led_colors[i].rgb);
   }
   s = legends(s, q, position.xy);
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createFramePolicy, type FrameDemand, type FramePolicy } from './frame-policy'
 
-const STILL: FrameDemand = { changed: false, animating: false, restless: false, fading: false, nextBlink: Number.POSITIVE_INFINITY }
+const STILL: FrameDemand = { changed: false, nudged: false, calm: false, animating: false, restless: false, fading: false, nextBlink: Number.POSITIVE_INFINITY }
 
 /** Runs a display of the given rate and returns the times at which a frame was drawn. */
 function run(policy: FramePolicy, from: number, seconds: number, hertz: number, demand: (t: number) => FrameDemand): number[] {
@@ -72,6 +72,37 @@ describe('createFramePolicy', () => {
       expect((frames.at(-1) ?? 0) - blink).toBeGreaterThan(0.3)
       expect((frames.at(-1) ?? 0) - blink).toBeLessThan(0.45)
     }
+  })
+
+  it('NFR-03 a change of the load costs one frame: nobody has done anything', () => {
+    const policy = createFramePolicy()
+    policy.plan(0, { ...STILL, changed: true, fading: true })
+    run(policy, 0.01, 10, 60, () => ({ ...STILL, fading: true }))
+    expect(policy.plan(20, { ...STILL, nudged: true, fading: true })).toEqual({ draw: true, next: Number.POSITIVE_INFINITY })
+    expect(run(policy, 20.01, 5, 60, () => ({ ...STILL, fading: true }))).toEqual([])
+  })
+
+  it('NFR-03 a load that changes all the time does not lift a restless picture above the idle rate', () => {
+    const policy = createFramePolicy()
+    const drawn = run(policy, 0, 4, 60, (t) => ({ ...STILL, restless: true, nudged: Math.round(t * 60) % 60 === 0 }))
+    expect(drawn.length / 4).toBeLessThanOrEqual(31)
+  })
+
+  it.each([60, 120])('RADAR-04 a calm screen that never stands still keeps to 30 fps, from its first frame on (%i Hz)', (hertz) => {
+    const policy = createFramePolicy()
+    policy.plan(0, { ...STILL, changed: true, restless: true, fading: true })
+    const drawn = run(policy, 1 / hertz, 3, hertz, () => ({ ...STILL, changed: true, calm: true, restless: true, fading: true }))
+    expect(drawn.length / 3).toBeLessThanOrEqual(30.4)
+    expect(drawn.length / 3).toBeGreaterThan(28)
+  })
+
+  it('RADAR-05 a calm change on a flat picture is drawn once, and not lost when it comes between two beats', () => {
+    const policy = createFramePolicy()
+    expect(policy.plan(1, { ...STILL, changed: true, calm: true }).draw).toBe(true)
+    const { draw, next } = policy.plan(1.01, { ...STILL, changed: true, calm: true })
+    expect(draw).toBe(false)
+    expect(next).toBeCloseTo(1 + 1 / 30)
+    expect(policy.plan(next, { ...STILL, changed: true, calm: true })).toEqual({ draw: true, next: Number.POSITIVE_INFINITY })
   })
 
   it('asks for the very next frame while a transient runs', () => {

@@ -1,5 +1,7 @@
-/** The four chassis buttons, left to right. */
-export const PHOSPHOR_IDS = ['color', 'ice', 'green', 'amber'] as const
+import { sanitizeShortcuts, type ShortcutOverrides } from './commands'
+
+/** The chassis buttons, left to right. */
+export const PHOSPHOR_IDS = ['color', 'ice', 'green', 'amber', 'p7'] as const
 export type PhosphorId = (typeof PHOSPHOR_IDS)[number]
 
 export const EFFECT_LEVELS = ['off', 'subtle', 'full'] as const
@@ -10,6 +12,11 @@ export type EffectLevel = (typeof EFFECT_LEVELS)[number]
  * font pixel exactly one device px larger and the letters stay sharp.
  */
 export const FONT_SIZES = [12.5, 18.75, 25, 31.25, 37.5, 43.75, 50] as const
+
+/** Seconds a command must have run for its end to be worth a call; 0 never calls. */
+export const CALL_AFTER_SECONDS = [0, 5, 10, 30, 60, 300] as const
+/** Minutes without input or output before the process radar comes on; 0 never. */
+export const IDLE_MINUTES = [0, 1, 3, 5, 10, 30] as const
 
 export interface Settings {
   readonly phosphor: PhosphorId
@@ -24,6 +31,30 @@ export interface Settings {
   readonly fontSize: number
   readonly sound: boolean
   readonly bootSequence: boolean
+  /** How strongly a still picture burns into the phosphor, 0..1. */
+  readonly burnIn: number
+  /** Dust, fingerprints and the moving reflection on the glass, 0..1. */
+  readonly glass: number
+  /** The hum and the picture follow the load of the machine. */
+  readonly loadReaction: boolean
+  /** Pictures appear line by line instead of at once. */
+  readonly slowScan: boolean
+  /** Loudness of everything, 0..1. */
+  readonly volume: number
+  /** Share of the mains hum in it, 0..1. */
+  readonly hum: number
+  readonly keyClicks: boolean
+  /** One of CALL_AFTER_SECONDS. */
+  readonly callAfter: number
+  /** Programs may call, too: with the bell, a notification, or by getting ready for an answer. */
+  readonly callPrograms: boolean
+  /** A call also shows on the icon in the Dock. */
+  readonly callDock: boolean
+  /** One of IDLE_MINUTES. */
+  readonly idleMinutes: number
+  /** The dropped-down monitor leaves again as soon as another app is used. */
+  readonly dropDownHides: boolean
+  readonly shortcuts: ShortcutOverrides
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -35,6 +66,19 @@ export const DEFAULT_SETTINGS: Settings = {
   fontSize: 25,
   sound: false,
   bootSequence: true,
+  burnIn: 0.35,
+  glass: 0.4,
+  loadReaction: true,
+  slowScan: true,
+  volume: 0.7,
+  hum: 0.5,
+  keyClicks: true,
+  callAfter: 10,
+  callPrograms: true,
+  callDock: true,
+  idleMinutes: 5,
+  dropDownHides: true,
+  shortcuts: {},
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -60,5 +104,18 @@ export function sanitizeSettings(value: unknown, base: Settings = DEFAULT_SETTIN
     fontSize: oneOf<number>(FONT_SIZES, raw.fontSize, base.fontSize),
     sound: bool(raw.sound, base.sound),
     bootSequence: bool(raw.bootSequence, base.bootSequence),
+    burnIn: unit(raw.burnIn, base.burnIn),
+    glass: unit(raw.glass, base.glass),
+    loadReaction: bool(raw.loadReaction, base.loadReaction),
+    slowScan: bool(raw.slowScan, base.slowScan),
+    volume: unit(raw.volume, base.volume),
+    hum: unit(raw.hum, base.hum),
+    keyClicks: bool(raw.keyClicks, base.keyClicks),
+    callAfter: oneOf<number>(CALL_AFTER_SECONDS, raw.callAfter, base.callAfter),
+    callPrograms: bool(raw.callPrograms, base.callPrograms),
+    callDock: bool(raw.callDock, base.callDock),
+    idleMinutes: oneOf<number>(IDLE_MINUTES, raw.idleMinutes, base.idleMinutes),
+    dropDownHides: bool(raw.dropDownHides, base.dropDownHides),
+    shortcuts: sanitizeShortcuts(raw.shortcuts, base.shortcuts),
   }
 }

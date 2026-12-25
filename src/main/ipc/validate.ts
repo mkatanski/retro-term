@@ -1,3 +1,4 @@
+import { MAX_CHANNELS } from '@shared/commands'
 import { WINDOW_COMMANDS, type PtySpawnOptions, type WindowCommand } from '@shared/ipc'
 import { isRecord } from '../is-record'
 
@@ -19,3 +20,5 @@ export const isId = (value: unknown): value is string => typeof value === 'strin
 export const isText = (value: unknown): value is string => typeof value === 'string'
 
 export const isCharCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
+export const isCallCount = (value: unknown): value is number => isCharCount(value) && value <= MAX_CHANNELS

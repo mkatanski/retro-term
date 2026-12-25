@@ -12,7 +12,8 @@ export interface Status {
   setState(state: AppState): void
   /** Null when there is a picture. */
   setGpuError(reason: string | null): void
-  setShellNotice(notice: string): void
+  /** Null when the shown channel has a shell. */
+  setShellNotice(notice: string | null): void
 }
 
 /** Tells on the page what the app is doing and what is wrong with it. */
@@ -49,6 +50,7 @@ export function createStatus({ setPageState, message, retry, quit }: StatusOptio
       report()
     },
     setShellNotice(notice) {
+      if (notice === shellNotice) return
       shellNotice = notice
       report()
     },

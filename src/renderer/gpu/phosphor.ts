@@ -68,6 +68,19 @@ export const PHOSPHORS: Readonly<Record<PhosphorId, Phosphor>> = {
     rasterEdge: hexToLinear(0x060f16),
     decay: [0.04, 0.05, 0.08],
   },
+  // The two-layer tube of old radar screens: struck, it flashes blue-white; what stays is a long yellow-green glow.
+  // `decay` is that of the slow layer, crt/two-layers.ts has the rest.
+  p7: {
+    id: 'p7',
+    label: 'P7',
+    monochrome: true,
+    text: hexToLinear(0xc6f0d8),
+    hot: hexToLinear(0xeaf8f1),
+    dim: hexToLinear(0x5c9e74),
+    rasterCentre: hexToLinear(0x1c2a12),
+    rasterEdge: hexToLinear(0x0a1006),
+    decay: [0.5, 0.48, 0.03],
+  },
   color: {
     id: 'color',
     label: 'COLOR',
