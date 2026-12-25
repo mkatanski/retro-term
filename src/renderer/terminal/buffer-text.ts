@@ -1,4 +1,4 @@
-import type { IBuffer } from '@xterm/headless'
+import type { IBuffer, IBufferLine } from '@xterm/headless'
 
 /** A run of text from one cell to another; lines count from the top of the scrollback, `endCol` is exclusive. */
 export interface TextSpan {
@@ -18,7 +18,16 @@ const WORD_SEPARATORS = new Set('()[]{}\'",;')
 const isBlank = (chars: string): boolean => chars.trim() === ''
 const isWordPart = (chars: string): boolean => !isBlank(chars) && !WORD_SEPARATORS.has(chars)
 
-const isContinued = (buffer: IBuffer, line: number): boolean => buffer.getLine(line + 1)?.isWrapped ?? false
+/**
+ * The next row when it goes on with the same line. xterm keeps its rows in a ring: once that is full, the row after the
+ * last one is the first, and a loop over wrapped rows would never end.
+ */
+export function continuation(buffer: Pick<IBuffer, 'getLine' | 'length'>, line: number): IBufferLine | null {
+  const next = line + 1 < buffer.length ? buffer.getLine(line + 1) : undefined
+  return next?.isWrapped === true ? next : null
+}
+
+const isContinued = (buffer: IBuffer, line: number): boolean => continuation(buffer, line) !== null
 
 /** Columns of a line that hold text. A wide character that did not fit leaves an unwritten cell before the wrap. */
 function textColumns(buffer: IBuffer, line: number): number {

@@ -7,11 +7,12 @@ import { STROKE_FLOATS, type VectorScene } from '../contracts/pictures'
 import type { GridMetrics } from '../contracts/render'
 import { computeGridMetrics } from '../gpu/text'
 import { panelFontSize } from '../panel/panel-font-size'
-import { pointAt } from './draw'
+import { FRAMES_PER_SECOND } from '../scene/motion'
+import { pointAt } from '../scene/sonar/draw'
 import { bearingOf, distanceOf } from './echo-place'
 import { createRadar } from './radar'
 import { scopeOf } from './scope'
-import { FRAMES_PER_SECOND, STILL_SECONDS, SWEEP_SECONDS } from './sweep'
+import { STILL_SECONDS, SWEEP_SECONDS } from './sweep'
 
 const MB = 1024 * 1024
 

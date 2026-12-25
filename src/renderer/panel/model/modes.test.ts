@@ -1,10 +1,10 @@
-import { COMMAND_IDS, commandInfo } from '@shared/commands'
+import { COMMAND_GROUPS, COMMAND_IDS, commandInfo } from '@shared/commands'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { describe, expect, it } from 'vitest'
-import { changesInView, findResults, panelLayout } from '../layout'
+import { changesInView, findResults, linesInView, panelLayout } from '../layout'
 import { hintsOf } from './hints'
 import { statusOf } from './status'
-import { keyInput, modifierDown, Player } from './testing'
+import { keyInput, modifierDown, pageKey, Player } from './testing'
 
 const MACHINE = {
   facts: { version: '0.1.0', electron: '45.8.2', chrome: '156.0', gpu: 'Apple M3', shell: '/bin/zsh', openChannels: 3, runningChannels: 3, calling: [], startedAt: 0, terminal: { cols: 83, rows: 16 }, notice: '' },
@@ -13,14 +13,14 @@ const MACHINE = {
 }
 const status = (player: Player, notice = ''): string =>
   statusOf(player.state, { ...MACHINE, facts: { ...MACHINE.facts, notice }, dropDown: player.state.dropDown }, player.t)
-const record = (command = 'degauss', settings = {}): Player => new Player(settings).press('Digit6').send({ type: 'focus', row: `key:${command}` }).press('Enter')
+const record = (command = 'degauss', settings = {}): Player => new Player(settings).press(pageKey('keys')).send({ type: 'focus', row: `key:${command}` }).press('Enter')
 
 describe('KEYS-06 the recorder', () => {
   it('opens waiting, with Return, Space, a click or R on a taken default', () => {
     expect(record().state.recorder).toMatchObject({ row: 'key:degauss', mode: 'waiting', held: [], pressed: null })
-    expect(new Player().press('Digit6', 'Space').state.recorder?.mode).toBe('waiting')
-    expect(new Player().press('Digit6').send({ type: 'activate', row: 'key:radar' }).state.recorder?.row).toBe('key:radar')
-    expect(new Player().press('Digit5').send({ type: 'activate', row: 'drop-down-key' }).state.recorder?.row).toBe('drop-down-key')
+    expect(new Player().press(pageKey('keys'), 'Space').state.recorder?.mode).toBe('waiting')
+    expect(new Player().press(pageKey('keys')).send({ type: 'activate', row: 'key:radar' }).state.recorder?.row).toBe('key:radar')
+    expect(new Player().press(pageKey('window')).send({ type: 'activate', row: 'drop-down-key' }).state.recorder?.row).toBe('drop-down-key')
   })
 
   it('shows what is held and waits again when it is released', () => {
@@ -161,14 +161,14 @@ describe('KEYS-06 the recorder', () => {
   })
 
   it('serves DROP-DOWN KEY on WINDOW with the same drawer, and the row on KEYS follows', () => {
-    const player = new Player().press('Digit5', 'Enter', 'Ctrl+Alt+KeyY')
+    const player = new Player().press(pageKey('window'), 'Enter', 'Ctrl+Alt+KeyY')
     expect(player.settings.shortcuts).toEqual({ 'drop-down': 'Ctrl+Alt+Y' })
     expect(player.message).toBe('DROP-DOWN KEY is now CTRL OPT Y.')
     expect(player.focus).toBe('drop-down-key')
   })
 
   it('shows the list with the command in view while recording from the overview, and the overview again afterwards', () => {
-    const player = new Player().press('Digit6').send({ type: 'focus', row: 'key:close' })
+    const player = new Player().press(pageKey('keys')).send({ type: 'focus', row: 'key:close' })
     expect(panelLayout(player.state).overview).not.toBeNull()
     player.press('Enter')
     const layout = panelLayout(player.state)
@@ -184,7 +184,7 @@ describe('KEYS-06 the recorder', () => {
 
 describe('PANEL-08 restoring the factory settings', () => {
   const CHANGED = { glow: 0.72, sound: true, shortcuts: { degauss: 'Cmd+Shift+Y' } }
-  const ask = (): Player => new Player(CHANGED).press('Digit7').send({ type: 'focus', row: 'restore' }).press('Enter')
+  const ask = (): Player => new Player(CHANGED).press(pageKey('service')).send({ type: 'focus', row: 'restore' }).press('Enter')
 
   it('asks first, with KEEP MINE ahead', () => {
     const player = ask()
@@ -222,7 +222,7 @@ describe('PANEL-08 restoring the factory settings', () => {
   })
 
   it('stays in front of undo, and goes when the last difference goes', () => {
-    const player = new Player().press('ArrowDown', 'ArrowRight', 'Digit7', 'End', 'Enter').press('Cmd+KeyZ')
+    const player = new Player().press('ArrowDown', 'ArrowRight', pageKey('service'), 'End', 'Enter').press('Cmd+KeyZ')
     expect([player.state.restore !== null, player.state.page, player.settings.brightness, player.last?.prevent]).toEqual([true, 'service', 0.7, true])
     // A knob on the chassis goes on working behind the question.
     player.send({ type: 'settings', settings: DEFAULT_SETTINGS })
@@ -230,7 +230,7 @@ describe('PANEL-08 restoring the factory settings', () => {
   })
 
   it('has nothing to ask when nothing is changed', () => {
-    const player = new Player().press('Digit7').send({ type: 'focus', row: 'restore' }).press('Enter')
+    const player = new Player().press(pageKey('service')).send({ type: 'focus', row: 'restore' }).press('Enter')
     expect(player.state.restore).toBeNull()
     expect(status(player)).toBe('Nothing differs from the factory.')
     expect(hintsOf(player.state).map(({ key }) => key)).not.toContain('RETURN')
@@ -241,7 +241,7 @@ describe('PANEL-08 restoring the factory settings', () => {
       phosphor: 'ice', brightness: 0.1, glow: 0.2, interference: 0.3, burnIn: 0.4, glass: 0.5, bootSequence: false, sound: true, volume: 0.1,
     } as const
     for (const [cols, rows] of [[55, 11], [74, 15], [218, 15], [104, 20]] as const) {
-      const player = new Player(many, { cols, rows }).press('Digit7').send({ type: 'focus', row: 'restore' }).press('Enter')
+      const player = new Player(many, { cols, rows }).press(pageKey('service')).send({ type: 'focus', row: 'restore' }).press('Enter')
       const { most } = changesInView(player.state)
       for (let step = 0; step < 20; step += 1) player.press('ArrowDown')
       expect(changesInView(player.state).first, `${cols} x ${rows}`).toBe(most)
@@ -253,7 +253,7 @@ describe('PANEL-08 restoring the factory settings', () => {
   })
 
   it('shows what it changes in place of the facts where there is no field', () => {
-    const player = new Player(CHANGED, { cols: 55, rows: 11 }).press('Digit7').send({ type: 'focus', row: 'restore' }).press('Enter')
+    const player = new Player(CHANGED, { cols: 55, rows: 11 }).press(pageKey('service')).send({ type: 'focus', row: 'restore' }).press('Enter')
     expect(panelLayout(player.state).lines.map((line) => line.kind)).toEqual(['change', 'change', 'change', 'row', 'drawer', 'drawer'])
   })
 })
@@ -304,7 +304,7 @@ describe('PANEL-13 undo and redo', () => {
   })
 
   it('takes a moved shortcut back in one step, both commands at once', () => {
-    const player = new Player().press('Digit6').send({ type: 'focus', row: 'key:degauss' }).press('Enter', 'Cmd+Shift+KeyE', 'Enter', 'KeyU')
+    const player = new Player().press(pageKey('keys')).send({ type: 'focus', row: 'key:degauss' }).press('Enter', 'Cmd+Shift+KeyE', 'Enter', 'KeyU')
     expect(player.settings.shortcuts).toEqual({})
     expect(player.message).toBe('DEGAUSS is back at CMD SHIFT D.')
     expect(player.focus).toBe('key:degauss')
@@ -312,7 +312,7 @@ describe('PANEL-13 undo and redo', () => {
 
   it('brings everything back after a restore', () => {
     const changed = { glow: 0.72, phosphor: 'green' as const, shortcuts: { degauss: null } }
-    const player = new Player(changed).press('Digit7').send({ type: 'focus', row: 'restore' }).press('Enter', 'ArrowRight', 'Enter', 'KeyU')
+    const player = new Player(changed).press(pageKey('service')).send({ type: 'focus', row: 'restore' }).press('Enter', 'ArrowRight', 'Enter', 'KeyU')
     expect(player.settings).toMatchObject(changed)
     expect(player.message).toBe('Your settings are back.')
     expect(player.press('Shift+KeyU').settings).toEqual(DEFAULT_SETTINGS)
@@ -349,7 +349,7 @@ describe('PANEL-13 undo and redo', () => {
   it('lets a message go after 4 s', () => {
     const player = new Player().press('KeyU')
     expect(status(player)).toBe('Nothing to undo.')
-    expect(status(player.wait(4.1))).toBe('Coating of the tube. Also the five square keys.')
+    expect(status(player.wait(4.1))).toBe('Coating of the tube. Also the switch marked PHOSPHOR.')
   })
 })
 
@@ -462,7 +462,9 @@ describe('PANEL-14 find', () => {
   it('lets Return do on a result what it does on its row: type a value, record, ask', () => {
     const typed = new Player().press('Slash', 'KeyG', 'KeyL', 'Enter', 'Digit7', 'Enter')
     expect([typed.settings.glow, typed.state.find?.text]).toEqual([0.07, 'GL'])
-    const recorded = new Player().press('Slash', 'KeyD', 'KeyE', 'KeyG', 'ArrowDown', 'Enter')
+    // The coil itself, the key of the chassis that starts it, and its shortcut.
+    expect(findResults(new Player().press('Slash', 'KeyD', 'KeyE', 'KeyG').state).map((row) => row.id)).toEqual(['degauss', 'button-4', 'key:degauss'])
+    const recorded = new Player().press('Slash', 'KeyD', 'KeyE', 'KeyG', 'ArrowDown', 'ArrowDown', 'Enter')
     expect(recorded.state.recorder).toMatchObject({ row: 'key:degauss', mode: 'waiting' })
     expect(recorded.press('Cmd+Shift+KeyY', 'Escape').settings.shortcuts).toEqual({ degauss: 'Cmd+Shift+Y' })
     const asked = new Player({ glow: 0.1 }).press('Slash', 'KeyR', 'KeyE', 'KeyS', 'KeyE', 'KeyT', 'Enter')
@@ -498,7 +500,7 @@ describe('PANEL-05 what the pointer does', () => {
     const asking = record().send({ type: 'hover', row: 'key:radar', key: null })
     expect(asking.state.hover).toBeNull()
     expect(asking.send({ type: 'hover', row: null, key: 'E' }).state.hoverKey).toBe('E')
-    const restoring = new Player({ glow: 0.1 }).press('Digit7').send({ type: 'activate', row: 'restore' }).send({ type: 'hover', row: 'gpu', key: null })
+    const restoring = new Player({ glow: 0.1 }).press(pageKey('service')).send({ type: 'activate', row: 'restore' }).send({ type: 'hover', row: 'gpu', key: null })
     expect(restoring.state.hover).toBeNull()
   })
 
@@ -531,19 +533,32 @@ describe('PANEL-05 what the pointer does', () => {
     const player = new Player().send({ type: 'hover', row: 'glass', key: null })
     expect(player.focus).toBe('phosphor')
     expect(status(player)).toBe('Dust, fingerprints and the reflection on the glass.')
-    expect(status(player.send({ type: 'hover', row: null, key: null }))).toBe('Coating of the tube. Also the five square keys.')
+    expect(status(player.send({ type: 'hover', row: null, key: null }))).toBe('Coating of the tube. Also the switch marked PHOSPHOR.')
   })
 
   it('scrolls a list with the wheel without changing a value or the focus, and follows the focus again afterwards', () => {
-    const player = new Player({}, { cols: 55, rows: 11 }).press('Digit6')
+    const player = new Player({}, { cols: 55, rows: 11 }).press(pageKey('keys'))
     expect(panelLayout(player.state).offset).toBe(0)
     player.send({ type: 'wheel', lines: 5 })
     expect([panelLayout(player.state).offset, player.focus, player.patches]).toEqual([5, 'key:copy', []])
-    expect(panelLayout(player.send({ type: 'wheel', lines: 500 }).state).offset).toBe(34)
+    expect(panelLayout(player.send({ type: 'wheel', lines: 500 }).state).offset).toBe(COMMAND_IDS.length + COMMAND_GROUPS.length - 6)
     expect(panelLayout(player.send({ type: 'wheel', lines: -500 }).state).offset).toBe(0)
     expect(panelLayout(player.send({ type: 'wheel', lines: 9 }).press('ArrowDown').state).offset).toBe(0)
     const still = new Player().send({ type: 'wheel', lines: 3 })
     expect(still.state.scroll).toBeNull()
+  })
+
+  it('leaves the view where it is when a row in it is clicked, so that a double click meets one row', () => {
+    for (const size of [{ cols: 58, rows: 12 }, { cols: 78, rows: 16 }, { cols: 106, rows: 21 }]) {
+      const player = new Player({}, size).press(pageKey('keys')).send({ type: 'wheel', lines: 2 })
+      const { offset, room } = panelLayout(player.state)
+      expect(offset, `${size.cols} columns`).toBeGreaterThan(0)
+      const last = linesInView(panelLayout(player.state)).findLast((line) => line.kind === 'row')
+      player.send({ type: 'focus', row: last?.kind === 'row' ? last.id : '' })
+      expect([panelLayout(player.state).offset, panelLayout(player.state).room], `${size.cols} columns`).toEqual([offset, room])
+      // A key brings the focus back to where one looks.
+      expect(player.press('ArrowUp').state.scroll).toBeNull()
+    }
   })
 
   it('does what the key of a hint does', () => {
@@ -579,11 +594,13 @@ describe('what the help line says', () => {
     expect(status(player.press('ArrowRight'))).toBe('Sound off.')
     expect(status(player.press('ArrowRight'))).toBe('Calls after 10 seconds.')
     expect(status(player.press('ArrowRight').send({ type: 'drop-down', state: 'taken' }))).toBe('Another app holds this key. Record a different one.')
+    expect(status(player.press('ArrowRight'))).toBe('Channels start the shell of the system.')
+    expect(status(player.press('ArrowRight'))).toBe('NEW, FIND, RADAR, COIL, FULL.')
     expect(status(player.press('ArrowRight', 'ArrowRight'))).toBe('Up 10 min.')
   })
 
   it('tells the state of the drop-down key', () => {
-    const player = new Player().press('Digit5', 'ArrowDown')
+    const player = new Player().press(pageKey('window'), 'ArrowDown')
     expect(status(player)).toBe('No key is set, so nothing drops down.')
     expect(status(player.send({ type: 'drop-down', state: 'ready' }))).toBe('macOS gives this key to Retro-Term.')
     expect(status(player.send({ type: 'drop-down', state: 'taken' }).press('ArrowUp'))).toBe('Another app holds this key. Record a different one.')
@@ -595,7 +612,7 @@ describe('what the monitor has to say', () => {
     const player = new Player()
     expect(status(player, 'COIL IS HOT')).toBe('COIL IS HOT')
     expect(status(player)).not.toBe('')
-    player.press('Digit6', 'Enter')
+    player.press(pageKey('keys'), 'Enter')
     expect(status(player, 'COIL IS HOT')).not.toContain('COIL')
   })
 })

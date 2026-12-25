@@ -55,6 +55,10 @@ export function press(area: HitArea | null, point: Point, state: PanelState): Pr
     case 'cap': return only({ type: 'cap', key: target.key })
     case 'notch': return only({ type: 'scroll-to', line: target.line })
     case 'call': return only({ type: 'answer' })
+    case 'option': return only({ type: 'choose', index: target.index })
+    case 'letter': return only({ type: 'caret', at: target.at })
+    // Beside the letters it means their end.
+    case 'writing': return only({ type: 'caret', at: Infinity })
     case 'row': {
       const { row, part } = target
       if (part === 'scale' && area.from !== undefined && area.to !== undefined) {
@@ -68,7 +72,7 @@ export function press(area: HitArea | null, point: Point, state: PanelState): Pr
       }
       if (part === 'reading') return only({ type: 'type', row })
       if (part === 'switch') return only({ type: 'flip', row })
-      if (part === 'button' || part === 'caps') return only({ type: 'activate', row })
+      if (part === 'button' || part === 'caps' || part === 'list') return only({ type: 'activate', row })
       return only({ type: 'focus', row })
     }
     default: return NOTHING
@@ -87,11 +91,12 @@ export function move(drag: Drag, area: HitArea | null, point: Point): Pressed {
   return { events: [], drag }
 }
 
-/** What a double click means: on a row with a shortcut it opens the recorder. */
+/** What a double click means: on a row with a shortcut it opens the recorder, on one with a list the list. */
 export function doublePress(area: HitArea | null): Happening | null {
   const target = area?.target
   if (target?.kind !== 'row') return null
-  return rowOf(target.row)?.kind === 'shortcut' ? { type: 'activate', row: target.row } : null
+  const kind = rowOf(target.row)?.kind
+  return kind === 'shortcut' || kind === 'list' ? { type: 'activate', row: target.row } : null
 }
 
 const rowUnder = (target: Target | undefined): string | null =>
@@ -101,10 +106,30 @@ const rowUnder = (target: Target | undefined): string | null =>
 export const hovered = (area: HitArea | null): { readonly row: string | null; readonly key: string | null } =>
   ({ row: rowUnder(area?.target), key: area?.target.kind === 'cap' ? area.target.key : null })
 
+/** Px and milliseconds within which a second press belongs to the first. */
+const [SAME_SPOT, SAME_CLICK] = [4, 500]
+
+export const isSameSpot = (a: Point, b: Point): boolean => Math.hypot(a.x - b.x, a.y - b.y) < SAME_SPOT
+
+/** A press of the main button, in the window. */
+export interface Press extends Point {
+  /** Milliseconds. */
+  readonly at: number
+  readonly target: Target | null
+}
+
+/**
+ * Whether a press only is the second half of a double click on a row whose list the first half has opened: in a small
+ * window the list can come to lie under the pointer, and must not take what happens to be there.
+ */
+export const isSecondHalf = (now: Press, before: Press | null): boolean =>
+  before !== null && now.target?.kind === 'option' && before.target?.kind !== 'option' && now.at - before.at < SAME_CLICK && isSameSpot(now, before)
+
 /** The pointer the place asks for. */
-export function cursorFor(area: HitArea | null): 'default' | 'pointer' | 'grab' {
+export function cursorFor(area: HitArea | null): 'default' | 'pointer' | 'grab' | 'text' {
   const target = area?.target
   if (target === undefined || target.kind === 'drawer' || target.kind === 'status' || target.kind === 'find') return 'default'
+  if (target.kind === 'writing' || target.kind === 'letter') return 'text'
   if (target.kind === 'row') return target.part === 'scale' ? 'grab' : 'pointer'
   return 'pointer'
 }

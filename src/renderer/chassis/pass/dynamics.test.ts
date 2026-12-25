@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS } from '@shared/settings'
+import { DEFAULT_SETTINGS, PHOSPHOR_IDS } from '@shared/settings'
 import { describe, expect, it } from 'vitest'
 import { UNTOUCHED, type ControlId } from '../../contracts/render'
 import { ONE_CHANNEL, STEADY_SIGNAL } from '../../contracts/signal'
@@ -6,7 +6,7 @@ import { brightnessGain } from '../../gpu/crt/crt-math'
 import { PHOSPHORS } from '../../gpu/phosphor'
 import chassisWgsl from './chassis.wgsl?raw'
 import { DYNAMICS_FLOATS, packDynamics, type DynamicsInput } from './dynamics'
-import { channelPointer, knobPointer } from './parts'
+import { GLIMMER, knobPointer, phosphorColour, switchPointer } from './parts'
 import { vec4StructLayout } from './wgsl-struct'
 
 const base: DynamicsInput = {
@@ -15,6 +15,7 @@ const base: DynamicsInput = {
   controls: UNTOUCHED,
   signal: STEADY_SIGNAL,
   channels: ONE_CHANNEL,
+  keys: [],
 }
 
 const KEYS = [0, 1, 2, 3, 4]
@@ -47,21 +48,35 @@ describe('packDynamics', () => {
     })
   })
 
-  it('CTRL-02 lights exactly the key of the active phosphor', () => {
-    const lit = (phosphor: typeof DEFAULT_SETTINGS.phosphor): number[] => {
-      const at = pack({ ...base, settings: { ...DEFAULT_SETTINGS, phosphor } })
+  it('CTRL-09 lights each key as much as its face says, in the colour of the phosphor, and none with the power off', () => {
+    const keys = [0, 1, 0.4].map((light) => ({ name: '', legend: '', light, on: null }))
+    const lit = (power: number): number[] => {
+      const at = pack({ ...base, keys, leds: { ...base.leds, power } })
       return KEYS.map((index) => at('keys', index)[0] ?? Number.NaN)
     }
-    expect(lit('color')).toEqual([1, 0, 0, 0, 0])
-    expect(lit('ice')).toEqual([0, 1, 0, 0, 0])
-    expect(lit('green')).toEqual([0, 0, 1, 0, 0])
-    expect(lit('amber')).toEqual([0, 0, 0, 1, 0])
-    expect(lit('p7')).toEqual([0, 0, 0, 0, 1])
+    lit(1).forEach((light, index) => { expect(light).toBeCloseTo([0, 1, 0.4, 0, 0][index] ?? Number.NaN, 6) })
+    expect(lit(0)).toEqual([0, 0, 0, 0, 0])
+    pack({ ...base, settings: { ...DEFAULT_SETTINGS, phosphor: 'ice' } })('key_color').forEach((value, index) => {
+      expect(value).toBeCloseTo([...phosphorColour('ice'), 1][index] ?? Number.NaN, 6)
+    })
   })
 
-  it('CTRL-02 presses only the held key, and none for -1 or a bad index', () => {
-    const pressed = (pressedButton: number): number[] => {
-      const at = pack({ ...base, controls: { ...UNTOUCHED, pressedButton } })
+  it('CTRL-08 turns the phosphor switch to the chosen one, whose lamp is bright while the others glimmer', () => {
+    PHOSPHOR_IDS.forEach((phosphor, chosen) => {
+      const at = pack({ ...base, settings: { ...DEFAULT_SETTINGS, phosphor } })
+      const [x, y] = switchPointer(chosen, PHOSPHOR_IDS.length)
+      expect(at('switches', 1)[0]).toBeCloseTo(x, 6)
+      expect(at('switches', 1)[1]).toBeCloseTo(y, 6)
+      const lamps = [...at('switch_lamps', 2), ...at('switch_lamps', 3)]
+      lamps.forEach((light, index) => { expect(light).toBeCloseTo(index === chosen ? 1 : index < 5 ? GLIMMER : 0, 6) })
+    })
+    const dark = pack({ ...base, leds: { ...base.leds, power: 0 } })
+    expect([...dark('switch_lamps', 2), ...dark('switch_lamps', 3)]).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
+  })
+
+  it('CTRL-09 presses only the held key, and none for -1 or a bad index', () => {
+    const pressed = (pressedKey: number): number[] => {
+      const at = pack({ ...base, controls: { ...UNTOUCHED, pressedKey } })
       return KEYS.map((index) => at('keys', index)[1] ?? Number.NaN)
     }
     expect(pressed(2)).toEqual([0, 0, 1, 0, 0])
@@ -87,8 +102,8 @@ describe('packDynamics', () => {
 
   it('CHAN-08 turns the switch to the shown channel', () => {
     for (const active of [1, 2, 5, 8]) {
-      const [x, y] = channelPointer(active)
-      const [px, py, highlight] = pack({ ...base, channels: { ...ONE_CHANNEL, active } })('channel')
+      const [x, y] = switchPointer(active - 1, 8)
+      const [px, py, highlight] = pack({ ...base, channels: { ...ONE_CHANNEL, active } })('switches')
       expect(px).toBeCloseTo(x, 6)
       expect(py).toBeCloseTo(y, 6)
       expect(highlight).toBe(0)
@@ -97,12 +112,12 @@ describe('packDynamics', () => {
 
   it('CHAN-08 passes the light of all eight channel lamps through, clamped to 0..1', () => {
     const at = pack({ ...base, channels: { active: 2, lamps: [0.25, 1, 0, 7, -1, Number.NaN, 0.5, 0.75] } })
-    expect([...at('channel_lamps', 0), ...at('channel_lamps', 1)]).toEqual([0.25, 1, 0, 1, 0, 0, 0.5, 0.75])
+    expect([...at('switch_lamps', 0), ...at('switch_lamps', 1)]).toEqual([0.25, 1, 0, 1, 0, 0, 0.5, 0.75])
   })
 
   it('CHAN-08 leaves lamps dark that nobody mentions, and never writes past them', () => {
     const at = pack({ ...base, channels: { active: 1, lamps: [1] } })
-    expect([...at('channel_lamps', 0), ...at('channel_lamps', 1)]).toEqual([1, 0, 0, 0, 0, 0, 0, 0])
+    expect([...at('switch_lamps', 0), ...at('switch_lamps', 1)]).toEqual([1, 0, 0, 0, 0, 0, 0, 0])
     const many = pack({ ...base, channels: { active: 1, lamps: Array.from({ length: 20 }, () => 1) } })
     expect(many('speaker')[0]).toBe(0)
     expect(many('raster_centre')).toEqual(pack(base)('raster_centre'))
@@ -112,12 +127,13 @@ describe('packDynamics', () => {
     ['knob-brightness', 'pointers', 0],
     ['knob-glow', 'pointers', 1],
     ['knob-interference', 'pointers', 2],
-    ['button-color', 'keys', 0],
-    ['button-ice', 'keys', 1],
-    ['button-green', 'keys', 2],
-    ['button-amber', 'keys', 3],
-    ['button-p7', 'keys', 4],
-    ['knob-channel', 'channel', 0],
+    ['key-1', 'keys', 0],
+    ['key-2', 'keys', 1],
+    ['key-3', 'keys', 2],
+    ['key-4', 'keys', 3],
+    ['key-5', 'keys', 4],
+    ['knob-channel', 'switches', 0],
+    ['knob-phosphor', 'switches', 1],
     ['speaker', 'speaker', 0],
     ['plate', 'plate', 0],
   ])('highlights only %s when it is under the pointer or focused', (highlighted, field, index) => {
@@ -125,7 +141,8 @@ describe('packDynamics', () => {
     const flags = [
       ...[0, 1, 2].map((knob) => at('pointers', knob)[2]),
       ...KEYS.map((key) => at('keys', key)[2]),
-      at('channel')[2],
+      at('switches', 0)[2],
+      at('switches', 1)[2],
       at('speaker')[2],
       at('plate')[2],
     ]
@@ -161,7 +178,7 @@ describe('packDynamics', () => {
 
   it('highlights nothing when no control is highlighted', () => {
     const at = pack(base)
-    for (const field of ['speaker', 'channel', 'plate']) expect(at(field)[2]).toBe(0)
+    for (const field of ['speaker', 'switches', 'plate']) expect(at(field)[2]).toBe(0)
     expect(at('keys', 3)[2]).toBe(0)
   })
 })

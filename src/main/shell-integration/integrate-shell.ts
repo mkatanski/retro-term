@@ -2,6 +2,7 @@ import { accessSync, constants } from 'node:fs'
 import { shellKind } from '../shell/find-shell'
 import type { ShellLaunch } from '../shell/shell-launch'
 import { zshEnvFile, type ShellIntegration } from './install'
+import { quoteForFish } from './quote-for-fish'
 
 /** Arguments and environment that start `shell` as a login shell which reports exit codes, if that is possible. */
 export function integrateShell(
@@ -9,16 +10,27 @@ export function integrateShell(
   env: Readonly<Record<string, string>>,
   integration: ShellIntegration | null,
 ): Pick<ShellLaunch, 'args' | 'env' | 'integrated'> {
-  const kind = shellKind(shell)
-  if (integration !== null && kind === 'zsh' && isReadable(zshEnvFile(integration))) {
-    const userDir = env.ZDOTDIR === undefined ? {} : { RETRO_TERM_ZDOTDIR: env.ZDOTDIR }
-    return { args: ['-l'], env: { ...env, ...userDir, ZDOTDIR: integration.zshDir }, integrated: true }
+  const plain = { args: ['-l'], env, integrated: false }
+  if (integration === null) return plain
+  switch (shellKind(shell)) {
+    case 'zsh': {
+      if (!isReadable(zshEnvFile(integration))) return plain
+      const userDir = env.ZDOTDIR === undefined ? {} : { RETRO_TERM_ZDOTDIR: env.ZDOTDIR }
+      return { args: ['-l'], env: { ...env, ...userDir, ZDOTDIR: integration.zshDir }, integrated: true }
+    }
+    case 'bash':
+      // A login bash ignores --init-file, so the script reads the login files itself.
+      return isReadable(integration.bashInit) ? { args: ['--init-file', integration.bashInit], env, integrated: true } : plain
+    case 'fish':
+      return isReadable(integration.fishInit)
+        ? { args: ['--login', '--init-command', `source ${quoteForFish(integration.fishInit)}`], env, integrated: true }
+        : plain
+    case 'nushell':
+      // Marks, exit codes and the working directory are what it sends itself, unless the user has turned that off.
+      return { args: ['--login'], env, integrated: true }
+    case 'other':
+      return plain
   }
-  if (integration !== null && kind === 'bash' && isReadable(integration.bashInit)) {
-    // A login bash ignores --init-file, so the script reads the login files itself.
-    return { args: ['--init-file', integration.bashInit], env, integrated: true }
-  }
-  return { args: ['-l'], env, integrated: false }
 }
 
 function isReadable(path: string): boolean {

@@ -29,13 +29,16 @@ export function parseProcessList(output: string, ownPid?: number): ProcessInfo[]
     processes.push({
       pid: Number(pid),
       parent: Number(parent),
-      name: readableName(fullName(kernelName.trimEnd(), title)),
+      name: programName(kernelName.trimEnd(), title),
       cpu: Number(`${whole}.${fraction}`),
       memory: Number(kilobytes) * 1024,
     })
   }
   return busiest(processes)
 }
+
+/** What to call a program in front of the user. Both names as `ps` has printed them, one character per byte. */
+export const programName = (kernelName: string, title: string): string => readableName(fullName(kernelName, title))
 
 /**
  * Only an absolute path to a program of that name is trusted to be one, and what follows a blank in it could be an

@@ -35,6 +35,8 @@ function setup(first: ScreenKind = 'terminal') {
     onTyped: () => { log.push('typed') },
     onPanelKey: () => { log.push('panel key') },
     onPaste: () => undefined,
+    links: { pressed: () => null, open: () => undefined },
+    onMenu: () => { log.push('menu') },
     onEvent: () => undefined,
   })
   user.attach(one.session)
@@ -120,6 +122,14 @@ describe('listenToUser', () => {
     expect(log.filter((entry) => entry === 'panel key')).toHaveLength(1)
   })
 
+  it('INPUT-12 the menu takes the release of the button for itself', () => {
+    app.surface.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 2 }))
+    expect(app.user.pointerIsDown).toBe(true)
+    app.surface.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }))
+    expect(app.log).toContain('menu')
+    expect(app.user.pointerIsDown).toBe(false)
+  })
+
   it('RADAR-01 a mouse that lies still is nobody, even when the browser reports it', () => {
     const at = (x: number): void => { window.dispatchEvent(new PointerEvent('pointermove', { screenX: x, screenY: 5 })) }
     at(5)
@@ -135,6 +145,18 @@ describe('listenToUser while the radar is on', () => {
   beforeEach(() => { app = setup('radar') })
   // It goes on listening to the window that all tests share.
   afterEach(() => { app.scene.shown = 'terminal' })
+
+  it('INPUT-12 the click that ends it opens no menu; the next one does', () => {
+    const menu = (): boolean => app.surface.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }))
+    press(app.surface)
+    expect(app.log).toContain('wake')
+    expect(menu()).toBe(false)
+    expect(app.log).not.toContain('menu')
+    press(app.surface)
+    mouse(app.surface, 'mouseup')
+    menu()
+    expect(app.log).toContain('menu')
+  })
 
   it('RADAR-03 the key that ends it goes nowhere else, held or not; the next one reaches the shell', () => {
     expect(key(app.input, 'a')).toBe(false)

@@ -27,6 +27,7 @@ export interface Picture {
 export function shownRow({ state }: PanelView): string | null {
   if (state.recorder !== null) return state.recorder.row
   if (state.restore !== null) return 'restore'
+  if (state.picker !== null) return state.picker.row
   if (state.hover !== null) return state.hover
   return state.find === null && state.focus.kind === 'dial' ? null : focusedRow(state)?.id ?? null
 }
@@ -50,7 +51,7 @@ export function draw(view: PanelView, metrics: GridMetrics): Picture {
   drawDial(s, sized)
   s.layer('rows')
   const lines = layout.overview === null ? drawLines(s, layout, sized) : null
-  if (layout.overview !== null) drawOverview(s, layout.overview, sized)
+  if (layout.overview !== null) drawOverview(s, layout.overview, layout, sized)
   drawFooter(s, layout, sized)
   const figureRow = shownRow(sized)
   if (layout.field !== null) {

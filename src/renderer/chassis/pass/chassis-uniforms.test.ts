@@ -4,7 +4,7 @@ import { computeLayout } from '../layout'
 import chassisWgsl from './chassis.wgsl?raw'
 import { CHASSIS_FLOATS, packChassis } from './chassis-uniforms'
 import { computeLabels, packLabelAtlas } from './labels'
-import { CHANNEL_LAMP_COLOUR, LED_COLOURS, screwSlotAngles, ventSlots } from './parts'
+import { CHANNEL_LAMP_COLOUR, LED_COLOURS, phosphorColour, screwSlotAngles, ventSlots } from './parts'
 import { vec4StructLayout } from './wgsl-struct'
 
 describe('packChassis', () => {
@@ -31,7 +31,7 @@ describe('packChassis', () => {
 
   it('CHASSIS-01 writes window, body, recess and screen in device px', () => {
     close(at('window'), [2566, 1722, 2, layout.scale * 2])
-    close(at('body'), [28, 28, 2510, 1666])
+    close(at('body'), [0, 0, 2566, 1722])
     close(at('recess'), [layout.recess.x * 2, layout.recess.y * 2, layout.recess.width * 2, layout.recess.height * 2])
     close(at('screen'), [layout.screen.x * 2, layout.screen.y * 2, layout.screen.width * 2, layout.screen.height * 2])
     close(at('radii'), [layout.body.radius * 2, layout.recess.radius * 2, layout.screen.radius * 2, 0])
@@ -48,20 +48,25 @@ describe('packChassis', () => {
   it('CHASSIS-05 writes every knob, lamp, key and screw', () => {
     layout.knobs.forEach((knob, index) => { close(at('knobs', index), [knob.cx * 2, knob.cy * 2, knob.radius * 2, 0]) })
     layout.leds.forEach((led, index) => { close(at('leds', index), [led.cx * 2, led.cy * 2, led.radius * 2, 0]) })
-    layout.buttons.forEach((button, index) => {
-      close(at('buttons', index), [button.x * 2, button.y * 2, button.width * 2, button.height * 2])
+    layout.keys.forEach((key, index) => {
+      close(at('keys', index), [key.x * 2, key.y * 2, key.width * 2, key.height * 2])
     })
     layout.screws.forEach((screw, index) => {
       close(at('screws', index), [screw.cx * 2, screw.cy * 2, screw.radius * 2, screwSlotAngles()[index] ?? Number.NaN])
     })
   })
 
-  it('CHAN-08 writes the channel switch and its eight lamps', () => {
-    const { channelKnob, channelLamps } = layout
-    close(at('channel_knob'), [channelKnob.cx * 2, channelKnob.cy * 2, channelKnob.radius * 2, 0])
-    expect(channelLamps).toHaveLength(8)
-    channelLamps.forEach((lamp, index) => { close(at('channel_lamps', index), [lamp.cx * 2, lamp.cy * 2, lamp.radius * 2, 0]) })
-    close(at('channel_color'), [...CHANNEL_LAMP_COLOUR, 1])
+  it('CHAN-08 CTRL-08 writes both switches with their lamps, and none where there is none', () => {
+    ;[layout.channelSwitch, layout.phosphorSwitch].forEach(({ knob, lamps }, index) => {
+      close(at('switches', index), [knob.cx * 2, knob.cy * 2, knob.radius * 2, 0])
+      lamps.forEach((lamp, position) => {
+        close(at('switch_lamps', index * 8 + position), [lamp.cx * 2, lamp.cy * 2, lamp.radius * 2, 0])
+      })
+    })
+    for (const position of [13, 14, 15]) close(at('switch_lamps', position), [0, 0, 0, 0])
+    close(at('switch_colors', 7), [...CHANNEL_LAMP_COLOUR, 1])
+    close(at('switch_colors', 8 + 1), [...phosphorColour('ice'), 1])
+    close(at('switch_colors', 8 + 3), [...hexToLinear(0xc4701c), 1])
   })
 
   it('CHASSIS-04 writes where each label is in the window and in the atlas', () => {
@@ -71,13 +76,12 @@ describe('packChassis', () => {
     })
   })
 
-  it('CTRL-02 CTRL-03 writes key and lamp colours', () => {
-    close(at('key_colors', 3), [...hexToLinear(0xc4701c), 1])
+  it('CTRL-03 writes the colours of the lamps', () => {
     close(at('led_colors', 0), [...LED_COLOURS[0], 1])
     close(at('led_colors', 2), [...LED_COLOURS[2], 1])
   })
 
   it('refuses a target of the wrong size', () => {
-    expect(() => { packChassis(new Float32Array(8), layout, dpr, atlas.cells) }).toThrow(/256/)
+    expect(() => { packChassis(new Float32Array(8), layout, dpr, atlas.cells) }).toThrow(/340/)
   })
 })

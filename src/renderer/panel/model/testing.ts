@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
+import { PAGE_IDS, type PageId } from '../catalog/rows'
 import type { Effect, KeyInput, PanelEvent, Reduction } from './events'
 import { reduce } from './reduce'
 import { initialState, type PanelState } from './state'
@@ -14,6 +15,9 @@ export function keyInput(spelling: string, repeat = false): KeyInput {
   const key = letter !== undefined ? (shiftKey ? letter : letter.toLowerCase()) : /^Digit(\d)$/.exec(code)?.[1] ?? KEY_OF_CODE[code] ?? code
   return { code, key, metaKey: parts.includes('Cmd'), ctrlKey: parts.includes('Ctrl'), altKey: parts.includes('Alt'), shiftKey, repeat }
 }
+
+/** The key that opens a page. */
+export const pageKey = (page: PageId): string => `Digit${PAGE_IDS.indexOf(page) + 1}`
 
 /** A modifier going down on its own. */
 export const modifierDown = (name: 'Meta' | 'Control' | 'Alt' | 'Shift', held: Partial<Record<'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey', boolean>>): KeyInput =>

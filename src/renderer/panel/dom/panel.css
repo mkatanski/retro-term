@@ -29,6 +29,10 @@
   caret-color: transparent;
 }
 
+.rt-panel .rt-panel-part[role='textbox'] {
+  user-select: text;
+}
+
 /* Takes the mouse over the glass, and nowhere else: knobs and keys of the chassis keep working. */
 .rt-panel-mouse {
   position: fixed;
@@ -44,4 +48,8 @@
 
 .rt-panel-mouse[data-cursor='grab'] {
   cursor: ew-resize;
+}
+
+.rt-panel-mouse[data-cursor='text'] {
+  cursor: text;
 }

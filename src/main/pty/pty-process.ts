@@ -1,4 +1,4 @@
-import type { PtySpawnOptions } from '@shared/ipc'
+import type { PtySize } from '@shared/ipc'
 import type { ShellLaunch } from '../shell/shell-launch'
 
 export interface PtyExit {
@@ -21,4 +21,4 @@ export interface PtyProcess {
   resume(): void
 }
 
-export type SpawnPty = (launch: ShellLaunch, size: PtySpawnOptions) => PtyProcess
+export type SpawnPty = (launch: ShellLaunch, size: PtySize) => PtyProcess

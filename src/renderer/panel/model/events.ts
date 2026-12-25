@@ -1,5 +1,5 @@
 import type { KeyPress } from '@shared/accelerator'
-import type { DropDownState } from '@shared/ipc'
+import type { DropDownState, ShellList } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
 import type { PageId } from '../catalog/rows'
 import type { PanelAction } from '../types'
@@ -11,7 +11,7 @@ export interface KeyInput extends KeyPress {
 /** A hint of the key line: a click on it does what its key does. */
 export type HintId = 'left' | 'right' | 'return' | 'delete' | 'reset' | 'undo' | 'find' | 'tab' | 'esc'
 /** Buttons of the drawers. */
-export type ButtonId = 'move' | 'leave' | 'clear' | 'cancel' | 'keep' | 'restore'
+export type ButtonId = 'move' | 'leave' | 'clear' | 'cancel' | 'keep' | 'restore' | 'set' | 'run'
 
 export type Happening =
   | { readonly type: 'open'; readonly settings: Settings }
@@ -20,6 +20,7 @@ export type Happening =
   /** The settings are these now, whoever changed them. */
   | { readonly type: 'settings'; readonly settings: Settings }
   | { readonly type: 'drop-down'; readonly state: DropDownState }
+  | { readonly type: 'shells'; readonly shells: ShellList }
   | { readonly type: 'key'; readonly key: KeyInput }
   | { readonly type: 'keyup'; readonly key: KeyInput }
   /** The window lost the keyboard. */
@@ -39,6 +40,16 @@ export type Happening =
   /** A click on a slider's reading. */
   | { readonly type: 'type'; readonly row: string }
   | { readonly type: 'button'; readonly button: ButtonId }
+  /** The pointer is on an entry of the open list. */
+  | { readonly type: 'mark'; readonly index: number }
+  /** An entry of the open list was clicked. */
+  | { readonly type: 'choose'; readonly index: number }
+  /** What the input for the text of a key holds now, and what is marked in it. */
+  | { readonly type: 'write'; readonly text: string; readonly from: number; readonly to: number }
+  /** A click in the drawn text of a key. */
+  | { readonly type: 'caret'; readonly at: number }
+  /** What was on the clipboard when the text of a key asked for it. */
+  | { readonly type: 'paste'; readonly text: string }
   | { readonly type: 'hint'; readonly hint: HintId }
   /** A key or modifier of the drawn keyboard, named as in an accelerator. */
   | { readonly type: 'cap'; readonly key: string }
@@ -55,6 +66,9 @@ export type Effect =
   | { readonly type: 'run'; readonly action: PanelAction }
   /** Copy the lines of SERVICE. */
   | { readonly type: 'copy' }
+  | { readonly type: 'copy-text'; readonly text: string }
+  /** Ask for the clipboard; the answer is a `paste`. */
+  | { readonly type: 'paste' }
   | { readonly type: 'close' }
 
 export interface Out {

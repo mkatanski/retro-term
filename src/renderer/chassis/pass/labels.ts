@@ -1,4 +1,5 @@
-import type { ChassisLayout, Rect } from '../layout'
+import { BUTTON_COUNT } from '@shared/buttons'
+import type { ChassisLayout, Circle, Rect } from '../layout'
 
 export type LabelStyle = 'plate' | 'legend'
 
@@ -10,20 +11,24 @@ export interface Label {
 }
 
 const KNOB_LEGENDS = ['BRT', 'GLOW', 'INT'] as const
-const KEY_LEGENDS = ['COLOR', 'ICE', 'GREEN', 'AMBER', 'P7'] as const
 
 /** Height of the legends' capitals in CSS px that a small window does not go below, or they could not be read. */
 const MIN_LEGEND_HEIGHT = 5.5
 
-export const LABEL_COUNT = 2 + KNOB_LEGENDS.length + KEY_LEGENDS.length
+/** Those that never change and are baked into the metal come first: the name plate, the knobs, the two switches. */
+export const FIXED_LABELS = 1 + KNOB_LEGENDS.length + 2
+export const LABEL_COUNT = FIXED_LABELS + BUTTON_COUNT
 
-/** Where the stamped texts go: the name plate, the knob legends, the key legends, the channel switch. */
-export function computeLabels(layout: ChassisLayout): readonly Label[] {
+/** Where the stamped texts go. `keys` are the legends of the programmable keys. */
+export function computeLabels(layout: ChassisLayout, keys: readonly string[] = []): readonly Label[] {
   const s = layout.scale
   const { plate } = layout
   const legendHeight = (height: number): number => Math.max(MIN_LEGEND_HEIGHT, height * s)
   const keyLegendHeight = legendHeight(6.5)
   const centred = (cx: number, y: number, width: number, height: number): Rect => ({ x: cx - width / 2, y, width, height })
+  const under = (knob: Circle, text: string, width: number): Label => ({
+    text, style: 'legend', rect: centred(knob.cx, knob.cy + knob.radius + 2 * s, width * s, legendHeight(7)),
+  })
 
   return [
     {
@@ -31,21 +36,14 @@ export function computeLabels(layout: ChassisLayout): readonly Label[] {
       style: 'plate',
       rect: { x: plate.x + plate.width * 0.13, y: plate.y + plate.height * 0.29, width: plate.width * 0.74, height: plate.height * 0.44 },
     },
-    ...layout.knobs.map((knob, index): Label => ({
-      text: KNOB_LEGENDS[index] ?? '',
+    ...layout.knobs.map((knob, index) => under(knob, KNOB_LEGENDS[index] ?? '', 34)),
+    under(layout.phosphorSwitch.knob, 'PHOSPHOR', 46),
+    under(layout.channelSwitch.knob, 'CH', 34),
+    ...layout.keys.map((key, index): Label => ({
+      text: keys[index] ?? '',
       style: 'legend',
-      rect: centred(knob.cx, knob.cy + knob.radius + 2 * s, 34 * s, legendHeight(7)),
+      rect: centred(key.x + key.width / 2, key.y - 4.5 * s - keyLegendHeight, key.width + 4 * s, keyLegendHeight),
     })),
-    ...layout.buttons.map((button, index): Label => ({
-      text: KEY_LEGENDS[index] ?? '',
-      style: 'legend',
-      rect: centred(button.x + button.width / 2, button.y - 4.5 * s - keyLegendHeight, button.width + 4 * s, keyLegendHeight),
-    })),
-    {
-      text: 'CH',
-      style: 'legend',
-      rect: centred(layout.channelKnob.cx, layout.channelKnob.cy + layout.channelKnob.radius + 2 * s, 34 * s, legendHeight(7)),
-    },
   ]
 }
 

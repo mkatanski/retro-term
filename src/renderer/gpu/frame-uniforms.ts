@@ -32,7 +32,7 @@ export function packFrame(target: Float32Array, layout: ChassisLayout, dpr: numb
     settings.brightness, settings.glow, settings.interference, EFFECT_AMOUNT[settings.effects],
     CURVATURE[settings.effects], phosphor.monochrome ? 1 : 0, signal.power, signal.collapse,
     signal.glitch, signal.roll, signal.noise, signal.flash,
-    signal.flicker, PHOSPHOR_IDS.indexOf(settings.phosphor), controls.pressedButton, settings.sound ? 1 : 0,
+    signal.flicker, PHOSPHOR_IDS.indexOf(settings.phosphor), controls.pressedKey, settings.sound ? 1 : 0,
     leds.power, leds.activity, leds.fault, leds.call,
     settings.brightness, settings.glow, settings.interference, 0,
     controls.highlighted === null ? -1 : CONTROL_IDS.indexOf(controls.highlighted), signal.degauss, signal.degaussAge, signal.load,

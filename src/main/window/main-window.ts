@@ -26,7 +26,8 @@ export function createMainWindow({ boundsFile, preload, hidden, onPageLost, isAw
     show: false,
     frame: false,
     transparent: true,
-    hasShadow: false,
+    // Its outline comes from the picture (window-shadow.ts), so the monitor itself reaches the border of the window.
+    hasShadow: true,
     // Lets the drop-down put it above the top edge of the display.
     enableLargerThanScreen: true,
     webPreferences: {

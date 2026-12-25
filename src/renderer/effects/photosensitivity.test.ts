@@ -73,7 +73,8 @@ const TORMENTS = {
   'a bell that never stops': every(1, (director, t) => { director.bell(t) }),
   'failing commands': every(7, (director, t) => { director.commandFinished(t, 1) }),
   'settings opened and closed': every(9, (director, t) => { director.screenChanged(t) }),
-  'phosphor buttons': every(11, (director, t) => { director.phosphorChanged(t) }),
+  'phosphor switch turned': every(11, (director, t) => { director.phosphorChanged(t) }),
+  'a program that plays effects (API-04)': every(5, (director, t, frame) => { director.play((['flash', 'glitch', 'roll'] as const)[(frame / 5) % 3] ?? 'flash', t) }),
   'load jumping up and down': every(30, (director, _t, frame) => { director.setLoad(frame % 60 === 0 ? 1 : 0) }),
 } as const satisfies Record<string, Torment>
 

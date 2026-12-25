@@ -44,6 +44,7 @@ function setup() {
     onParsed: parsed,
     onTitle: (channel) => { log(`title ${channel.number} ${channel.title}`) },
     onBell: (channel) => { log(`bell ${channel.number}`) },
+    onCopy: (channel, encoded) => { log(`copy ${channel.number} ${encoded}`) },
     onCommand: (channel, exitCode) => { log(`command ${channel.number} ${exitCode ?? 'started'}`) },
     onCall: (channel) => { log(`call ${channel.number}`) },
     onChange: vi.fn<() => void>(),
@@ -223,6 +224,41 @@ describe('opening and showing', () => {
     expect(numbers()).toEqual([1, 6])
     for (const nonsense of [0, 9, -1, 1.5, Number.NaN]) bank.show(nonsense)
     expect(numbers()).toEqual([1, 6])
+  })
+
+  it('SHELL-09 a new channel starts in the folder of the one shown', async () => {
+    const { bank, main, say, openMany } = setup()
+    await openMany(1)
+    expect(bank.shown.folder).toBeNull()
+    await say('a', '\x1b]7;file://mac/tmp/a%20b\x07')
+    expect(bank.shown.folder).toBe('/tmp/a b')
+    bank.openNew()
+    await main.answer('b')
+    // It has not said where it is.
+    bank.openNew()
+    await main.answer('c')
+    bank.show(1)
+    bank.show(7)
+    expect(main.folders).toEqual([null, '/tmp/a b', null, '/tmp/a b'])
+  })
+
+  it('SHELL-09 a folder on another machine gives the home directory', async () => {
+    const { bank, main, say, openMany } = setup()
+    await openMany(1)
+    await say('a', '\x1b]7;file:///tmp\x07\x1b]7;file://server/srv\x07')
+    bank.openNew()
+    expect(main.folders).toEqual([null, null])
+  })
+
+  it('SHELL-09 a folder is known only once the shell is', async () => {
+    const { bank, main } = setup()
+    const started = bank.start()
+    bank.shown.session.write('\x1b]7;file://mac/tmp\x07')
+    await settled()
+    expect(bank.shown.folder).toBeNull()
+    await main.answer('a')
+    await started
+    expect(bank.shown.folder).toBe('/tmp')
   })
 
   it('CHAN-03 steps through the open ones and around', async () => {
@@ -635,6 +671,14 @@ describe('reports', () => {
     await say('a', '\x1b]0;\x07\x1b]133;C\x07')
     expect(channel(1).title).toBe('zsh')
     expect(channel(1).fault).toBe(false)
+  })
+
+  it('CLIP-01 come with their channel, too, when a program copies', async () => {
+    const { events, say, openMany } = setup()
+    await openMany(2)
+    await say('a', '\x1b]52;c;YQ==\x07\x1b]52;c;?\x07')
+    await say('b', '\x1b]52;c;Yg==\x07')
+    expect(events).toEqual(['copy 1 YQ==', 'copy 2 Yg=='])
   })
 
   it('a new channel is named like the shells before it until it has a name of its own', async () => {

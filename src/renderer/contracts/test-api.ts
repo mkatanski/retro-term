@@ -1,3 +1,4 @@
+import type { ApiAnswer, ApiCall, ApiNotice, MonitorKey, ScenePlace } from '@shared/api'
 import type { ChassisLayout } from '../chassis/layout'
 import type { GridMetrics } from './render'
 import type { ScreenImage } from './pictures'
@@ -34,6 +35,19 @@ export interface TestStats {
   readonly curvature: number
   readonly sag: number
   readonly signal: SignalState
+  /** What programs show in the channel on the tube, in either place. */
+  readonly scenes: readonly { readonly id: string; readonly place: ScenePlace; readonly elements: number }[]
+  /** Values of the monitor that programs of this channel hold now. */
+  readonly held: readonly MonitorKey[]
+}
+
+/** Programs without the socket: what main would pass on, straight to the page. */
+export interface ProgramsTestApi {
+  /** `client` is any number, `channel` the one that it runs in; without it the one on the tube. */
+  request(client: number, call: ApiCall, channel?: number): ApiAnswer
+  gone(client: number): void
+  /** What clients were told, the last 200. */
+  notices(): readonly ApiNotice[]
 }
 
 /** `window.retroTermTest`: exists only when AppInfo.e2e is true. */
@@ -43,6 +57,7 @@ export interface RetroTermTestApi {
   loseGpuDevice(): void
   /** From now on the app behaves as if this many more seconds had passed with nothing happening: for burn-in and the radar. */
   passTime(seconds: number): void
+  readonly programs: ProgramsTestApi
 }
 
 declare global {

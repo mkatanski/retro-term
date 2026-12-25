@@ -1,3 +1,4 @@
+import type { LigatureTile } from './ligatures'
 import { ShelfPacker } from './shelf-packer'
 
 export interface GlyphRequest {
@@ -5,6 +6,8 @@ export interface GlyphRequest {
   readonly bold: boolean
   readonly italic: boolean
   readonly wide: boolean
+  /** The part of a sign that is drawn in place of the grapheme. */
+  readonly tile?: LigatureTile | undefined
 }
 
 /** Where a glyph's pixels go, in device px relative to the top-left corner of its cell. */
@@ -47,8 +50,8 @@ export interface GlyphAtlasOptions {
 export class GlyphAtlas {
   readonly #options: GlyphAtlasOptions
   readonly #packer: ShelfPacker
-  /** One map per combination of bold, italic and wide. */
-  readonly #glyphs = Array.from({ length: 8 }, () => new Map<string, AtlasGlyph>())
+  /** One map per combination of bold, italic, wide and part of a sign. */
+  readonly #glyphs = Array.from({ length: 16 }, () => new Map<string, AtlasGlyph>())
   #pages = 0
   #generation = 0
 
@@ -64,12 +67,13 @@ export class GlyphAtlas {
 
   /** `mayEvict` allows dropping all other glyphs when the atlas is full; without it the atlas grows. */
   get(request: GlyphRequest, mayEvict: boolean): AtlasGlyph {
-    const style = (request.bold ? 1 : 0) | (request.italic ? 2 : 0) | (request.wide ? 4 : 0)
-    const known = this.#glyphs[style]?.get(request.grapheme)
+    const style = (request.bold ? 1 : 0) | (request.italic ? 2 : 0) | (request.wide ? 4 : 0) | (request.tile === undefined ? 0 : 8)
+    const key = request.tile?.id ?? request.grapheme
+    const known = this.#glyphs[style]?.get(key)
     if (known !== undefined) return known
     const image = this.#options.draw(request)
     const glyph = this.#store(image, mayEvict)
-    this.#glyphs[style]?.set(request.grapheme, glyph)
+    this.#glyphs[style]?.set(key, glyph)
     return glyph
   }
 

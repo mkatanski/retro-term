@@ -2,6 +2,7 @@ import { CellFlag, type CellGrid } from '../../contracts/cell-grid'
 import type { LinearRgb, Phosphor } from '../phosphor'
 import { CellColorCache } from './cell-style'
 import type { AtlasGlyph, GlyphRequest } from './glyph-atlas'
+import { findLigatures, type LigatureTile } from './ligatures'
 import { isAreaGlyph } from './procedural-glyphs'
 
 /** Size of the `Cell` struct in text.wgsl. */
@@ -27,6 +28,10 @@ export interface PackInput {
   /** Seconds since a cell with this `changedAt` was written. */
   readonly ageOf: (changedAt: number) => number
   readonly glyphFor: (request: GlyphRequest) => AtlasGlyph
+  /** Draws signs of several characters as one (TEXT-07). */
+  readonly ligatures: boolean
+  /** Index of the cell under the cursor, or -1. A sign it is on shows its letters. */
+  readonly cursorAt: number
 }
 
 export interface PackedCells {
@@ -43,15 +48,23 @@ export class CellPacker {
   readonly #colors = new CellColorCache()
   #floats = new Float32Array(0)
   #words = new Uint32Array(0)
+  /** Of the row being packed. */
+  readonly #tiles: (LigatureTile | undefined)[] = []
 
-  pack({ grid, phosphor, ageOf, glyphFor }: PackInput): PackedCells {
+  pack({ grid, phosphor, ageOf, glyphFor, ligatures, cursorAt }: PackInput): PackedCells {
     const count = grid.cols * grid.rows
     this.#reserve(count)
     const [floats, words] = [this.#floats, this.#words]
     let youngest = Infinity
     let blinking = false
 
+    this.#tiles.length = 0
     for (let index = 0; index < count; index++) {
+      if (ligatures && index % grid.cols === 0) {
+        this.#tiles.length = 0
+        findLigatures(grid, index / grid.cols, cursorAt, this.#tiles)
+      }
+      const tile = this.#tiles[index % grid.cols]
       const char = grid.chars[index] ?? ''
       const flags = grid.flags[index] ?? 0
       const hidden = (flags & CellFlag.Invisible) !== 0
@@ -63,6 +76,7 @@ export class CellPacker {
             bold: (flags & CellFlag.Bold) !== 0,
             italic: (flags & CellFlag.Italic) !== 0,
             wide: (flags & CellFlag.Wide) !== 0,
+            ...(tile === undefined ? {} : { tile }),
           })
 
       let draw = 0

@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ONE_CHANNEL } from '../../contracts/signal'
-import { computeLayout, type Circle, type Rect } from '../layout'
-import { channelLampStates, channelText, channelTargets, openChannels } from './channel-lamps'
-import { squareAround } from './lamps'
+import { channelLampStates, channelText, openChannels } from './channel-lamps'
 
 const DARK = 0
 const DIM = 0.3
@@ -42,39 +40,5 @@ describe('channelText (CHAN-08)', () => {
 
   it('leaves calls out when there are none', () => {
     expect(channelText(1, ['shown', 'free', 'free', 'free', 'free', 'free', 'free', 'free'])).toBe('Channel 1, open: 1')
-  })
-})
-
-describe.each([
-  { width: 720, height: 520 },
-  { width: 1283, height: 861 },
-  { width: 2560, height: 700 },
-  { width: 760, height: 1400 },
-  { width: 3840, height: 2160 },
-])('channelTargets at $width x $height (CHAN-08)', (size) => {
-  const layout = computeLayout(size)
-  const targets = channelTargets(layout)
-  const apart = (a: Circle, b: Circle): number => Math.hypot(a.cx - b.cx, a.cy - b.cy) - a.radius - b.radius
-  const overlaps = (a: Rect, b: Rect): boolean =>
-    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-
-  it('are centred on the lamps and large enough to hit', () => {
-    expect(targets).toHaveLength(8)
-    targets.forEach((target, index) => {
-      expect(target.cx).toBe(layout.channelLamps[index]?.cx)
-      expect(target.cy).toBe(layout.channelLamps[index]?.cy)
-      expect(target.radius * 2).toBeGreaterThanOrEqual(12)
-    })
-  })
-
-  it('never overlap each other, another control, or the glass', () => {
-    targets.forEach((target, index) => {
-      for (const other of targets.slice(index + 1)) expect(apart(target, other)).toBeGreaterThan(0)
-      for (const other of [...layout.buttons, layout.speaker, layout.recess]) expect(overlaps(squareAround(target), other)).toBe(false)
-    })
-  })
-
-  it('leave the knob its own face', () => {
-    for (const target of targets) expect(apart(target, { ...layout.channelKnob, radius: 0 })).toBeGreaterThan(layout.channelKnob.radius * 0.9)
   })
 })

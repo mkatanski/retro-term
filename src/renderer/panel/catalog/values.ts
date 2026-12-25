@@ -1,15 +1,17 @@
+import { isSameAction, type ButtonAction } from '@shared/buttons'
 import { COMMANDS, resolveShortcuts, type CommandId } from '@shared/commands'
 import type { DropDownState } from '@shared/ipc'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import type { PanelFacts } from '../types'
 import { capsText } from './caps'
-import { ROWS, type ChoiceRow, type IdleReason, type InfoRow, type Row, type ShortcutRow, type SliderRow } from './rows'
+import { ROWS, type ButtonRow, type ChoiceRow, type IdleReason, type InfoRow, type Row, type ShortcutRow, type SliderRow } from './rows'
 
 /** A slider's value as it is shown and typed: 0..100. */
 export const sliderValue = (row: SliderRow, settings: Settings): number => Math.round(settings[row.key] * 100)
 /** Index of the chosen stop; -1 never happens with sanitised settings. */
 export const choiceIndex = (row: ChoiceRow, settings: Settings): number => row.values.indexOf(settings[row.key])
 export const shortcutOf = (command: CommandId, settings: Settings): string | null => resolveShortcuts(settings.shortcuts)[command]
+export const actionOf = (row: ButtonRow, settings: Settings): ButtonAction => settings.buttons[row.index] ?? null
 export const factoryShortcut = (command: CommandId): string | null => COMMANDS[command].shortcut
 
 /** Why the row moves nothing right now, or null. */
@@ -26,11 +28,26 @@ export function isChanged(row: Row, settings: Settings): boolean {
     case 'choice':
     case 'switch': return settings[row.key] !== DEFAULT_SETTINGS[row.key]
     case 'shortcut': return shortcutOf(row.command, settings) !== factoryShortcut(row.command)
+    case 'list': return row.key === 'shell' ? settings.shell !== DEFAULT_SETTINGS.shell : !isSameAction(actionOf(row, settings), actionOf(row, DEFAULT_SETTINGS))
     default: return false
   }
 }
 
 const onOff = (on: boolean): string => (on ? 'ON' : 'OFF')
+
+/** Letters of a key's text that a sentence or a list has room for. */
+const QUOTED = 20
+
+/** What a key does: `DEGAUSS`, `"git status" RETURN`, `NOTHING`. Capitals name a command, quotes hold a text as it is spelled. */
+export function actionText(action: ButtonAction, room = QUOTED): string {
+  if (action === null) return 'NOTHING'
+  if ('command' in action) return COMMANDS[action.command].label.toUpperCase()
+  const text = action.text.length <= room ? action.text : `${action.text.slice(0, room - 1)}…`
+  return `"${text}"${action.run ? ' RETURN' : ''}`
+}
+
+/** The last part of a path, spelled as it is: capitals would name another file. */
+export const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 
 /** The value as the screen words it: `72`, `AMBER`, `ON`, `CMD SHIFT D`. */
 export function valueText(row: Row, settings: Settings): string {
@@ -39,6 +56,7 @@ export function valueText(row: Row, settings: Settings): string {
     case 'choice': return row.stops[choiceIndex(row, settings)] ?? ''
     case 'switch': return onOff(settings[row.key])
     case 'shortcut': return capsText(shortcutOf(row.command, settings))
+    case 'list': return row.key === 'buttons' ? actionText(actionOf(row, settings)) : settings.shell === '' ? 'SYSTEM' : baseName(settings.shell)
     default: return ''
   }
 }
@@ -46,12 +64,17 @@ export function valueText(row: Row, settings: Settings): string {
 export const factoryText = (row: Row): string =>
   row.kind === 'shortcut' ? capsText(factoryShortcut(row.command)) : valueText(row, DEFAULT_SETTINGS)
 
+/** The keys of the chassis with another meaning for one of them. */
+export const withAction = ({ buttons }: Settings, { index }: ButtonRow, action: ButtonAction): Partial<Settings> =>
+  ({ buttons: buttons.map((other, at) => (at === index ? action : other)) })
+
 /** What brings a row back to the factory; null where there is nothing to bring back. */
-export function factoryPatch(row: Row): Partial<Settings> | null {
+export function factoryPatch(row: Row, settings: Settings): Partial<Settings> | null {
   switch (row.kind) {
     case 'slider':
     case 'choice':
     case 'switch': return { [row.key]: DEFAULT_SETTINGS[row.key] }
+    case 'list': return row.key === 'shell' ? { shell: DEFAULT_SETTINGS.shell } : withAction(settings, row, actionOf(row, DEFAULT_SETTINGS))
     default: return null
   }
 }

@@ -7,6 +7,9 @@ import type { ButtonId, HintId } from '../model/events'
 /** The text, cut with an ellipsis where it is longer than `cols`. */
 export const shorten = (text: string, cols: number): string => (text.length <= cols ? text : `${text.slice(0, Math.max(0, cols - 1))}…`)
 
+/** The end of a path says more than its beginning. */
+export const shortenPath = (path: string, cols: number): string => (path.length <= cols ? path : `…${path.slice(path.length - Math.max(0, cols - 1))}`)
+
 /** The text in lines of at most `cols` letters, broken between words. */
 export function wrap(text: string, cols: number): string[] {
   const lines: string[] = []
@@ -28,11 +31,16 @@ export interface Look {
 /** What a place on the screen is, for the pointer and for the widgets that lie over the drawing. */
 export type Target =
   | { readonly kind: 'tab'; readonly page: PageId }
-  | { readonly kind: 'row'; readonly row: string; readonly part: 'body' | 'label' | 'scale' | 'reading' | 'switch' | 'button' | 'caps' | 'value' }
+  | { readonly kind: 'row'; readonly row: string; readonly part: 'body' | 'label' | 'scale' | 'reading' | 'switch' | 'button' | 'caps' | 'value' | 'list' }
   | { readonly kind: 'stop'; readonly row: string; readonly index: number }
   | { readonly kind: 'hint'; readonly hint: HintId; readonly name: string }
   | { readonly kind: 'button'; readonly button: ButtonId }
   | { readonly kind: 'cap'; readonly key: string }
+  /** An entry of the open list. */
+  | { readonly kind: 'option'; readonly index: number }
+  /** The line on which the text of a key is written, and each letter on it. */
+  | { readonly kind: 'writing' }
+  | { readonly kind: 'letter'; readonly at: number }
   | { readonly kind: 'notch'; readonly line: number }
   | { readonly kind: 'drawer'; readonly row: string }
   | { readonly kind: 'call' }

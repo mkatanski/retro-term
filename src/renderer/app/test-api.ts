@@ -1,4 +1,6 @@
+import type { ApiNotice } from '@shared/api'
 import type { Settings } from '@shared/settings'
+import type { Programs } from '../api'
 import type { AudioEngine } from '../audio'
 import type { ChannelBank } from '../channels'
 import type { ChannelState, SignalState } from '../contracts/signal'
@@ -26,7 +28,9 @@ export interface TestApiOptions {
   readonly view: () => View
   readonly settings: () => Settings
   readonly director: Pick<EffectsDirector, 'stats'>
-  readonly bank: Pick<ChannelBank, 'calls'>
+  readonly bank: Pick<ChannelBank, 'calls' | 'open' | 'shown'>
+  readonly programs: Pick<Programs, 'scenes' | 'held' | 'request' | 'gone'>
+  readonly notices: () => readonly ApiNotice[]
   readonly painter: Pick<Painter, 'frames' | 'repaint'>
   readonly audio: Pick<AudioEngine, 'contextsCreated'>
   readonly user: Pick<UserInput, 'latency'>
@@ -38,7 +42,7 @@ export interface TestApiOptions {
 
 /** `window.retroTermTest`, for e2e runs only. */
 export function createTestApi(options: TestApiOptions): RetroTermTestApi {
-  const { last, shown, view, settings, director, bank, painter, audio, user, echo, radar, renderer, wake } = options
+  const { last, shown, view, settings, director, bank, programs, notices, painter, audio, user, echo, radar, renderer, wake } = options
   return {
     stats() {
       const { picture, channels, signal } = last()
@@ -59,6 +63,8 @@ export function createTestApi(options: TestApiOptions): RetroTermTestApi {
         curvature: curvatureFor(effects),
         sag: sagFor(effects, signal.load),
         signal,
+        scenes: programs.scenes,
+        held: programs.held,
       }
     },
     loseGpuDevice: () => renderer()?.loseDevice(),
@@ -67,6 +73,14 @@ export function createTestApi(options: TestApiOptions): RetroTermTestApi {
       renderer()?.ageBurnIn(seconds)
       painter.repaint()
       wake()
+    },
+    programs: {
+      request(client, call, channel = bank.shown.number) {
+        const session = bank.open.find(({ number }) => number === channel)?.id ?? ''
+        return programs.request({ ticket: 0, client, session, call })
+      },
+      gone: programs.gone,
+      notices: () => [...notices()],
     },
   }
 }

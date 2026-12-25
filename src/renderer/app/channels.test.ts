@@ -42,6 +42,7 @@ async function setup() {
     hasFocus: () => scene.hasFocus,
     attach: (session) => { attached = session },
     onOutput: note('output'),
+    onCopy: () => undefined,
   })
   void bank.start()
   await main.answer('one')

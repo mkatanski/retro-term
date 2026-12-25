@@ -90,6 +90,45 @@ describe('booking a flash that happens in any case (NFR-08)', () => {
     expect(booked).toBeLessThan(2.1)
   })
 
+  it('lets something go on that spreads, and counts it once, as of now', () => {
+    const gate = createFlashGate()
+    expect(gate.goesOn(1, 1.1)).toBe(false)
+    expect(gate.allowShow(1)).toBe(true)
+    expect([gate.goesOn(1, 1.1), gate.goesOn(1, 1.2), gate.goesOn(1.1, 1.2)]).toEqual([true, false, true])
+    expect(gate.allow(1.5)).toBe(false)
+    expect([gate.allow(1.56), gate.goesOn(1.2, 1.6)]).toEqual([true, false])
+    // Both are still within a second.
+    expect([gate.allowShow(2.1), gate.allow(2.1), gate.allow(2.19)]).toEqual([false, true, false])
+  })
+
+  it('gives a place to what has waited for a second, also when the bell never stops', () => {
+    const gate = createFlashGate()
+    const [bells, shows]: [number[], number[]] = [[], []]
+    for (let frame = 0; frame < 600; frame += 1) {
+      const t = frame / 60
+      if (gate.allow(t)) bells.push(t)
+      if (t >= 3 && gate.allowShow(t)) shows.push(t)
+    }
+    expect(shows[0]).toBeGreaterThan(4)
+    expect(shows[0]).toBeLessThan(5.2)
+    // The bell is still heard at least once a second.
+    for (let from = 0; from < 9; from += 0.5) expect(bells.some((time) => time >= from && time < from + 1.5)).toBe(true)
+    const all = [...bells, ...shows]
+    all.forEach((time) => expect(all.filter((other) => other >= time && other <= time + 1).length).toBeLessThanOrEqual(3))
+  })
+
+  it('keeps no place for what has given up waiting', () => {
+    const gate = createFlashGate()
+    const bells: number[] = []
+    for (let frame = 0; frame < 300; frame += 1) {
+      const t = frame / 60
+      if (gate.allow(t)) bells.push(t)
+      if (t > 1 && t < 2.2) gate.allowShow(t)
+    }
+    // One in each 0.37 s again.
+    expect(bells.filter((time) => time > 3 && time <= 4.2)).toHaveLength(3)
+  })
+
   it('never puts more than three into a second, whoever else asks', () => {
     const gate = createFlashGate()
     const starts: number[] = []

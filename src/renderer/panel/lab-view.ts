@@ -1,3 +1,4 @@
+import type { ShellList } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
 import type { GridMetrics } from '../contracts/render'
 import { PAGE_IDS } from './catalog/rows'
@@ -10,6 +11,13 @@ import { statusOf } from './model/status'
 const FACTS = {
   version: '0.2.0', electron: '45.8.2', chrome: '156.0.7613.42', gpu: 'Apple M3 Pro', shell: '/bin/zsh', openChannels: 3, runningChannels: 3,
   startedAt: 0, terminal: { cols: 83, rows: 16 }, notice: '',
+}
+const SHELLS: ShellList = {
+  system: '/bin/zsh',
+  shells: [
+    { path: '/bin/zsh', name: 'zsh', integrated: true }, { path: '/bin/bash', name: 'bash', integrated: true }, { path: '/bin/dash', name: 'dash', integrated: false },
+    { path: '/opt/homebrew/bin/fish', name: 'fish', integrated: true }, { path: '/opt/homebrew/Cellar/bash/5.3.9/bin/bash', name: 'bash', integrated: true },
+  ],
 }
 const NAMED: Readonly<Record<string, string>> = { Space: ' ', Slash: '/' }
 
@@ -42,6 +50,12 @@ const STEPS: Readonly<Record<string, Step>> = {
   'hover-key': (state, key, t) => ({ type: 'hover', row: state.hover, key, t }),
   grab: (_, row, t) => ({ type: 'grab', row, value: null, t }),
   wheel: (_, lines, t) => ({ type: 'wheel', lines: Number(lines), t }),
+  mark: (_, index, t) => ({ type: 'mark', index: Number(index), t }),
+  /** With `_` for a blank. */
+  write: (_, words, t) => {
+    const text = words.replaceAll('_', ' ')
+    return { type: 'write', text, from: text.length, to: text.length, t }
+  },
   'drop-down': (_, state, t) => ({ type: 'drop-down', state: state === 'ready' || state === 'taken' ? state : 'off', t }),
 }
 
@@ -53,6 +67,7 @@ export function labView(params: URLSearchParams, settings: Settings, metrics: Gr
   let t = 10
   const size = { cols: metrics.cols, rows: metrics.rows }
   let state = reduce({ ...initialState(settings), size }, { type: 'open', settings, t }).state
+  state = reduce(state, { type: 'shells', shells: SHELLS, t }).state
   const send = (event: PanelEvent): void => {
     state = reduce(state, event).state
   }

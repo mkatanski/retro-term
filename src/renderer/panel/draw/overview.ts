@@ -1,8 +1,9 @@
 import { COMMAND_IDS, COMMANDS } from '@shared/commands'
 import { plusText } from '../catalog/caps'
-import { keyRowId, rowOf } from '../catalog/rows'
+import { rowOf } from '../catalog/rows'
 import { isChanged, shortcutOf } from '../catalog/values'
-import { OVERVIEW_COLUMNS, type Area } from '../layout'
+import { linesInView, OVERVIEW_COLUMNS, overviewLines, type Area, type PanelLayout } from '../layout'
+import { drawRail, groupStarts, RAIL_GAP } from './rail'
 import { drawCorners, drawLamp } from './row'
 import { shorten, type Surface } from './surface'
 import type { PanelView } from './view'
@@ -13,17 +14,6 @@ const BETWEEN = 2
 const LEAD = 2
 /** Blanks between a label and its shortcut, at least. */
 const LEAST_LEADER = 2
-
-type Entry = { readonly heading: string } | { readonly row: string } | null
-
-/** The lines of one column: each group under its name, a blank line between groups where there is room. */
-function entriesOf(groups: readonly string[], room: number): Entry[] {
-  const parts = groups.map((group): Entry[] => [
-    { heading: group }, ...COMMAND_IDS.filter((id) => COMMANDS[id].group === group).map((id): Entry => ({ row: keyRowId(id) })),
-  ])
-  const tight = parts.flat()
-  return tight.length + parts.length - 1 <= room ? parts.flatMap((part, index) => (index === 0 ? part : [null, ...part])) : tight
-}
 
 interface Column {
   readonly col: number
@@ -47,23 +37,24 @@ export function overviewWidths(cols: number): Column[] {
   })
 }
 
-/** All commands at once, in three columns over the full width. */
-export function drawOverview(s: Surface, area: Area, view: PanelView): void {
+/** All commands at once, in three columns over the full width. Where they are longer than the tube is high they scroll as one. */
+export function drawOverview(s: Surface, area: Area, layout: PanelLayout, view: PanelView): void {
+  const { offset, room } = layout
   const { state } = view
   const columns = overviewWidths(area.cols)
   const focus = state.focus.kind === 'row' ? state.focus.id : null
-  OVERVIEW_COLUMNS.forEach((groups, column) => {
+  if (layout.lines.length > room) drawRail(s, area.cols + RAIL_GAP, area, { count: layout.lines.length, offset, marks: groupStarts(layout.lines) })
+  overviewLines(room).forEach((lines, column) => {
     const { col, cols: width } = columns[column] ?? { col: 0, cols: 0 }
-    entriesOf(groups, area.rows).slice(0, area.rows).forEach((entry, index) => {
+    linesInView({ lines, offset, room }).forEach((line, index) => {
       const at = area.row + index
-      if (entry === null) return
-      if ('heading' in entry) {
-        s.text(col + LEAD, at, entry.heading, { dim: true })
+      if (line.kind === 'heading') {
+        s.text(col + LEAD, at, line.text, { dim: true })
         const y = s.y(at + 0.55)
-        s.strokes.line(s.x(col + LEAD + entry.heading.length + 1), y, s.x(col + width), y, { width: 1.25, light: 0.35 })
-        return
+        s.strokes.line(s.x(col + LEAD + line.text.length + 1), y, s.x(col + width), y, { width: 1.25, light: 0.35 })
       }
-      const row = rowOf(entry.row)
+      if (line.kind !== 'row') return
+      const row = rowOf(line.id)
       if (row?.kind !== 'shortcut') return
       const shortcut = shortcutOf(row.command, state.settings)
       const keys = plusText(shortcut)

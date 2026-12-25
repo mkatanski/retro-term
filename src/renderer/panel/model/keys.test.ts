@@ -4,19 +4,20 @@ import { describe, expect, it } from 'vitest'
 import { PAGE_IDS, ROWS, rowsOfPage } from '../catalog/rows'
 import { reachableRows } from '../layout'
 import { hintsOf } from './hints'
-import { keyInput, Player } from './testing'
+import { keyInput, pageKey, Player } from './testing'
 
 const on = (row: string, settings = {}, size = { cols: 104, rows: 20 }): Player => new Player(settings, size).send({ type: 'activate', row: 'none' }).send({ type: 'focus', row })
 const onPage = (page: (typeof PAGE_IDS)[number], row: string, settings = {}, size = { cols: 104, rows: 20 }): Player =>
-  new Player(settings, size).press(`Digit${PAGE_IDS.indexOf(page) + 1}`).send({ type: 'focus', row })
+  new Player(settings, size).press(pageKey(page)).send({ type: 'focus', row })
 
 describe('PANEL-04 moving the focus', () => {
   it('starts on the first row of PICTURE and walks down over every row, information included, without wrapping', () => {
     const player = new Player()
     expect(player.focus).toBe('phosphor')
     const seen = [player.focus]
-    for (let step = 0; step < 12; step += 1) seen.push(player.press('ArrowDown').focus)
-    expect(seen.slice(0, 9)).toEqual(rowsOfPage('picture').map((row) => row.id))
+    const rows = rowsOfPage('picture').map((row) => row.id)
+    for (let step = 0; step < rows.length + 3; step += 1) seen.push(player.press('ArrowDown').focus)
+    expect(seen.slice(0, rows.length)).toEqual(rows)
     expect(seen.at(-1)).toBe('degauss')
     const service = onPage('service', 'version')
     expect(service.press('ArrowDown').focus).toBe('electron')
@@ -51,7 +52,8 @@ describe('PANEL-04 moving the focus', () => {
     player.press('ArrowDown', 'Digit1')
     expect(player.focus).toBe('brightness')
     expect(player.press('Digit3').focus).toBe('volume')
-    expect(player.press('Digit8', 'Digit0', 'Shift+Digit2').state.page).toBe('sound')
+    expect(player.press('Digit0', 'Shift+Digit2').state.page).toBe('sound')
+    PAGE_IDS.forEach((page, index) => expect(player.press(`Digit${index + 1}`).state.page).toBe(page))
   })
 
   it('turns the dial with Left and Right, without wrapping, and stays on it', () => {
@@ -65,7 +67,7 @@ describe('PANEL-04 moving the focus', () => {
 
   it('moves a view with Page Up and Page Down', () => {
     const player = onPage('keys', 'key:copy', {}, { cols: 55, rows: 11 })
-    expect(player.press('PageDown').focus).toBe('key:channel-close')
+    expect(player.press('PageDown').focus).toBe('key:find-next')
     expect(player.press('PageUp').focus).toBe('key:copy')
     for (let step = 0; step < 10; step += 1) player.press('PageDown')
     expect(player.focus).toBe('key:close')
@@ -186,10 +188,12 @@ describe('KEYS: the page of the shortcuts', () => {
     expect(player.press('ArrowRight').focus).toBe('key:settings')
     expect(player.press('ArrowRight').focus).toBe('key:settings')
     expect(player.press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowLeft').focus).toBe('key:channel-2')
-    expect(player.press('ArrowLeft').focus).toBe('key:zoom-in')
+    expect(player.press('ArrowLeft').focus).toBe('key:find-previous')
+    // EDIT and WINDOW stand in one column, so the walk goes on from the last of the one to the first of the other.
+    expect(player.press('ArrowDown', 'ArrowDown', 'ArrowDown').focus).toBe('key:drop-down')
     const order = reachableRows(player.state)
-    expect(order.slice(0, 5)).toEqual(['key:copy', 'key:paste', 'key:select-all', 'key:clear', 'key:zoom-in'])
-    expect(order).toHaveLength(COMMAND_IDS.length)
+    expect(order.slice(0, 2)).toEqual(['key:copy', 'key:paste'])
+    expect([...order].sort()).toEqual(COMMAND_IDS.map((id) => `key:${id}`).sort())
   })
 
   it('lists the commands in their own order on a small screen, and jumps from group to group', () => {
@@ -226,7 +230,11 @@ describe('PANEL-06 no key escapes', () => {
     choice: () => on('effects'),
     switch: () => onPage('sound', 'sound'),
     action: () => on('degauss'),
-    information: () => onPage('service', 'shell'),
+    information: () => onPage('service', 'shell-shown'),
+    'key of the chassis': () => onPage('buttons', 'button-2'),
+    shell: () => onPage('programs', 'shell'),
+    'open list': () => onPage('buttons', 'button-2').press('Enter'),
+    'open list in find': () => new Player().press('Slash', 'KeyK', 'KeyE', 'KeyY', 'Space', 'Digit4', 'Enter'),
     'restore row': () => onPage('service', 'restore', { glow: 0.1 }),
     'shortcut on WINDOW': () => onPage('window', 'drop-down-key'),
     overview: () => onPage('keys', 'key:degauss'),
@@ -284,7 +292,7 @@ describe('PANEL-06 no key escapes', () => {
 
   it('has every row of every page in reach of the keyboard', () => {
     for (const page of PAGE_IDS) {
-      const player = new Player().press(`Digit${PAGE_IDS.indexOf(page) + 1}`)
+      const player = new Player().press(pageKey(page))
       const seen = new Set([player.focus])
       for (let step = 0; step < 60; step += 1) seen.add(player.press('ArrowDown').focus)
       expect([...seen].sort()).toEqual(ROWS.filter((row) => row.page === page).map((row) => row.id).sort())

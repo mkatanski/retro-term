@@ -1,4 +1,4 @@
-import type { DropDownState } from '@shared/ipc'
+import type { DropDownState, ShellList } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
 import type { ChassisLayout } from '../chassis/layout'
 import type { CellGrid, CursorState } from '../contracts/cell-grid'
@@ -32,6 +32,8 @@ export interface SettingsPanelOptions {
   run(action: PanelAction): void
   captureShortcut(on: boolean): void
   copy(text: string): void
+  /** What is on the clipboard, for the text of a key. Without it Cmd+V does nothing there. */
+  paste?(): Promise<string>
   /** Asked in frame(), like load(). */
   facts(): PanelFacts
   /** 0..1, for live instruments. */
@@ -66,6 +68,8 @@ export interface SettingsPanel {
   readonly fontSize: number
   readonly metrics: GridMetrics
   setDropDownState(state: DropDownState): void
+  /** The shells of this machine, asked for whenever the screen opens. */
+  setShells(shells: ShellList): void
   /** From anywhere, itself included. */
   settingsChanged(t: number): void
   frame(t: number): PanelFrame

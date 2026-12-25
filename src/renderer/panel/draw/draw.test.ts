@@ -1,4 +1,5 @@
 import { COMMAND_IDS, commandInfo } from '@shared/commands'
+import type { ShellList } from '@shared/ipc'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { describe, expect, it, vi } from 'vitest'
 import { CellFlag } from '../../contracts/cell-grid'
@@ -12,7 +13,7 @@ import { COMMAND_LABEL_COLS } from './lines'
 import { placeStops } from './stops'
 import { Surface } from './surface'
 import { FACTS, metricsOf, playerAt, textOf, viewOf } from './testing'
-import type { Player } from '../model/testing'
+import { pageKey, type Player } from '../model/testing'
 
 const SIZES = [[60, 16], [80, 18], [110, 20], [180, 24]] as const
 const CHANGED = { brightness: 0.72, glass: 0.15, fontSize: 31.25, shortcuts: { degauss: 'Cmd+Shift+Y' } } as const
@@ -58,21 +59,21 @@ describe.each(SIZES)('PANEL-01 the picture at %i x %i cells', (cols, rows) => {
 
   it('shows every other page', () => {
     for (const page of PAGE_IDS.slice(1)) {
-      expect(shown(playerAt(cols, rows, CHANGED).press(`Digit${PAGE_IDS.indexOf(page) + 1}`)), page).toMatchSnapshot()
+      expect(shown(playerAt(cols, rows, CHANGED).press(pageKey(page))), page).toMatchSnapshot()
     }
   })
 
   it('shows the recorder asking, the restore question, find and a typed value', () => {
-    expect(shown(playerAt(cols, rows).press('Digit6').send({ type: 'focus', row: 'key:degauss' }).press('Enter', 'Cmd+Shift+KeyE'))).toMatchSnapshot()
-    expect(shown(playerAt(cols, rows).press('Digit5', 'Enter', 'Ctrl+KeyC'))).toMatchSnapshot()
-    expect(shown(playerAt(cols, rows, CHANGED).press('Digit7').send({ type: 'focus', row: 'restore' }).press('Enter'))).toMatchSnapshot()
+    expect(shown(playerAt(cols, rows).press(pageKey('keys')).send({ type: 'focus', row: 'key:degauss' }).press('Enter', 'Cmd+Shift+KeyE'))).toMatchSnapshot()
+    expect(shown(playerAt(cols, rows).press(pageKey('window'), 'Enter', 'Ctrl+KeyC'))).toMatchSnapshot()
+    expect(shown(playerAt(cols, rows, CHANGED).press(pageKey('service')).send({ type: 'focus', row: 'restore' }).press('Enter'))).toMatchSnapshot()
     expect(shown(playerAt(cols, rows, CHANGED).press('Slash', 'KeyG', 'KeyL'))).toMatchSnapshot()
     expect(shown(playerAt(cols, rows).press('ArrowDown', 'Enter', 'Digit4'))).toMatchSnapshot()
   })
 
   it('keeps every text and every area inside the screen and never writes one text over another', () => {
     for (const page of PAGE_IDS) {
-      const player = playerAt(cols, rows, CHANGED).press(`Digit${PAGE_IDS.indexOf(page) + 1}`)
+      const player = playerAt(cols, rows, CHANGED).press(pageKey(page))
       for (let step = 0; step < 40; step += 1) {
         expect(collisions(player), `${page} ${player.focus}`).toEqual([])
         for (const area of pictureOf(player).areas) {
@@ -83,9 +84,9 @@ describe.each(SIZES)('PANEL-01 the picture at %i x %i cells', (cols, rows) => {
         player.press('ArrowDown')
       }
     }
-    const asking = playerAt(cols, rows, CHANGED).press('Digit6').send({ type: 'focus', row: 'key:degauss' }).press('Enter', 'Cmd+Shift+KeyE')
-    const refused = playerAt(cols, rows).press('Digit5', 'Enter', 'Ctrl+KeyC')
-    const restoring = playerAt(cols, rows, CHANGED).press('Digit7').send({ type: 'focus', row: 'restore' }).press('Enter')
+    const asking = playerAt(cols, rows, CHANGED).press(pageKey('keys')).send({ type: 'focus', row: 'key:degauss' }).press('Enter', 'Cmd+Shift+KeyE')
+    const refused = playerAt(cols, rows).press(pageKey('window'), 'Enter', 'Ctrl+KeyC')
+    const restoring = playerAt(cols, rows, CHANGED).press(pageKey('service')).send({ type: 'focus', row: 'restore' }).press('Enter')
     for (const player of [asking, refused, restoring, playerAt(cols, rows, CHANGED).press('Slash', 'KeyG', 'KeyL')]) expect(collisions(player)).toEqual([])
   })
 })
@@ -104,13 +105,14 @@ describe('what two judges found wrong in the mock-up', () => {
     expect(stops[0]?.col).toBeLessThanOrEqual(3)
     expect(104 - (stops.at(-1)?.col ?? 0) - (stops.at(-1)?.cols ?? 0)).toBeLessThanOrEqual(4)
     expect(placeStops(['50', '75', '100'], 24).map((stop) => stop.col)).toEqual([24, 28, 32])
-    expect(dialStops(74).names[0]).toBe('1 PICTURE')
-    expect(dialStops(55).names[0]).toBe('PICTURE')
+    // Numbers go first, then the length of the names; all nine are there at any size.
+    expect([106, 78, 74, 58, 55].map((cols) => dialStops(cols).names[0])).toEqual(['1 PICTURE', 'PICTURE', 'PICTURE', 'PICT', 'PICT'])
+    for (const cols of [55, 78, 106]) expect(dialStops(cols).names).toHaveLength(PAGE_IDS.length)
   })
 
   it('cuts no default label in the overview from 104 columns on', () => {
     for (const cols of [104, 110, 127, 218]) {
-      const text = textOf(pictureOf(playerAt(cols, 20).press('Digit6')).grid).join('\n')
+      const text = textOf(pictureOf(playerAt(cols, 20).press(pageKey('keys'))).grid).join('\n')
       expect(text, `at ${cols}`).toContain('DROP DOWN FROM ANYWHERE  ')
       expect(text).not.toContain('…')
     }
@@ -162,7 +164,7 @@ describe('what two judges found wrong in the mock-up', () => {
   it('names every change in full in the list of what a restore changes', () => {
     const shortcuts = { ...DEFAULT_SETTINGS.shortcuts, degauss: 'Cmd+Shift+Y', 'drop-down': 'Ctrl+Alt+Y' }
     for (const [cols, rows] of [[104, 20], [110, 20], [180, 24]] as const) {
-      const text = textOf(pictureOf(playerAt(cols, rows, { shortcuts, brightness: 0.8 }).press('Digit7').send({ type: 'focus', row: 'restore' })).grid).join('\n')
+      const text = textOf(pictureOf(playerAt(cols, rows, { shortcuts, brightness: 0.8 }).press(pageKey('service')).send({ type: 'focus', row: 'restore' })).grid).join('\n')
       expect(text, `${cols} columns`).toMatch(/BRIGHTNESS +80 > 65/)
       expect(text, `${cols} columns`).toMatch(/DEGAUSS +(CMD SHIFT Y )?> CMD SHIFT D/)
       expect(text, `${cols} columns`).toMatch(/(CTRL OPT Y )?> CTRL OPT T/)
@@ -170,7 +172,7 @@ describe('what two judges found wrong in the mock-up', () => {
   })
 
   it('frames the buttons of a drawer and fills the chosen one, without any brackets', () => {
-    const asking = playerAt(104, 20, CHANGED).press('Digit7').send({ type: 'focus', row: 'restore' }).press('Enter')
+    const asking = playerAt(104, 20, CHANGED).press(pageKey('service')).send({ type: 'focus', row: 'restore' }).press('Enter')
     const picture = pictureOf(asking)
     const lines = textOf(picture.grid, true)
     const at = lines.findIndex((line) => line.includes('KEEP MINE'))
@@ -186,7 +188,7 @@ describe('what two judges found wrong in the mock-up', () => {
   })
 
   it('draws the frame of a drawer through the margins, where no row stands, and keeps the lines inside away from it', () => {
-    const player = playerAt(104, 20).press('Digit6').send({ type: 'focus', row: 'key:degauss' }).press('Enter', 'Cmd+Shift+KeyE')
+    const player = playerAt(104, 20).press(pageKey('keys')).send({ type: 'focus', row: 'key:degauss' }).press('Enter', 'Cmd+Shift+KeyE')
     const picture = pictureOf(player)
     const frame = strokesOf(picture).filter((stroke) => stroke.width === 2.5 && near(stroke.light, 1.7))
     expect(frame).toHaveLength(4)
@@ -215,7 +217,7 @@ describe('what two judges found wrong in the mock-up', () => {
   })
 
   it('keeps the name of every drawn key half a column away from its frame', () => {
-    const player = playerAt(104, 20).press('Digit6').send({ type: 'focus', row: 'key:degauss' }).press('Enter')
+    const player = playerAt(104, 20).press(pageKey('keys')).send({ type: 'focus', row: 'key:degauss' }).press('Enter')
     const write = vi.spyOn(Surface.prototype, 'text')
     const { areas } = pictureOf(player)
     const texts = write.mock.calls.map(([col, row, text]) => ({ from: X + col * CW, to: X + (col + text.length) * CW, y: Y + (row + 0.5) * CH, text }))
@@ -233,7 +235,7 @@ describe('what two judges found wrong in the mock-up', () => {
   })
 
   it.each([[110, 13], [110, 14], [110, 15], [110, 16], [110, 17], [110, 20], [180, 24]])('keeps the drawn keyboard inside the frame of its field at %i x %i', (cols, rows) => {
-    const player = playerAt(cols, rows).press('Digit6').send({ type: 'focus', row: 'key:degauss' }).press('Enter')
+    const player = playerAt(cols, rows).press(pageKey('keys')).send({ type: 'focus', row: 'key:degauss' }).press('Enter')
     const { areas, layout } = pictureOf(player)
     const caps = areas.filter(({ target }) => target.kind === 'cap')
     const field = layout.field ?? { row: 0, rows: 0 }
@@ -244,7 +246,7 @@ describe('what two judges found wrong in the mock-up', () => {
 
   it('puts the keyboard right below the drawer where there is no room beside it', () => {
     for (const [cols, rows] of [[55, 16], [55, 20], [74, 40]] as const) {
-      const picture = pictureOf(playerAt(cols, rows).press('Digit6', 'Enter'))
+      const picture = pictureOf(playerAt(cols, rows).press(pageKey('keys'), 'Enter'))
       const first = Math.min(...picture.areas.filter(({ target }) => target.kind === 'cap').map(({ y }) => y))
       const drawer = picture.areas.find(({ target }) => target.kind === 'drawer')
       expect((first - (drawer?.y ?? 0) - (drawer?.height ?? 0)) / CH, `${cols} x ${rows}`).toBeLessThanOrEqual(1.01)
@@ -284,6 +286,66 @@ describe('what two judges found wrong in the mock-up', () => {
   })
 })
 
+/** The cells of the windows of docs/design/settings-screen.md, section 2. */
+const WINDOWS = [[58, 12], [78, 16], [106, 21], [124, 23], [115, 20], [218, 15]] as const
+const SHELLS: ShellList = {
+  system: '/bin/zsh',
+  shells: [
+    { path: '/bin/zsh', name: 'zsh', integrated: true }, { path: '/bin/dash', name: 'dash', integrated: false },
+    { path: '/opt/homebrew/Cellar/a-shell-with-a-very-long-name/5.3.9/bin/a-shell-with-a-very-long-name', name: 'a-shell-with-a-very-long-name', integrated: true },
+  ],
+}
+
+describe.each(WINDOWS)('PANEL-15 PANEL-16 the lists in a window of %i x %i cells', (cols, rows) => {
+  const LONG = 'docker compose --file ./deploy/compose.production.yaml up --detach --remove-orphans --wait'
+  const buttons = [{ text: LONG, run: true }, { text: LONG, run: false }, { text: 'ls', run: true }, null, { command: 'drop-down' as const }]
+  const inside = (player: Player, what: string): void => {
+    expect(collisions(player), what).toEqual([])
+    for (const { x, y, width, height, target } of pictureOf(player).areas) {
+      if (target.kind === 'notch') continue
+      expect(x, `${what} ${target.kind}`).toBeGreaterThanOrEqual(X - CW * 1.01)
+      expect(x + width, `${what} ${target.kind}`).toBeLessThanOrEqual(X + (cols + 1) * CW)
+      expect(y + height, `${what} ${target.kind}`).toBeLessThanOrEqual(Y + (rows + 0.01) * CH)
+    }
+  }
+
+  it('keeps every page, every entry and every text inside the screen, and writes none over another', () => {
+    for (const page of PAGE_IDS) inside(playerAt(cols, rows, { buttons }).press(pageKey(page)), page)
+    for (const row of [1, 5]) {
+      const player = playerAt(cols, rows, { buttons }).press(pageKey('buttons')).send({ type: 'focus', row: `button-${row}` }).press('Enter', 'Home')
+      for (let step = 0; step < 45; step += 1) inside(player.press('ArrowDown'), `key ${row}, entry ${step + 1}`)
+    }
+    const shells = playerAt(cols, rows, { shell: '/gone/with/a/path/that/is/rather/long/for/this/screen/and/for/its/figure/fish' }).send({ type: 'shells', shells: SHELLS }).press(pageKey('programs'))
+    inside(shells, 'a shell that is gone')
+    shells.press('Enter', 'Home')
+    for (let step = 0; step < 5; step += 1) inside(shells.press('ArrowDown'), `shell ${step + 1}`)
+    const found = playerAt(cols, rows, { buttons }).press('Slash', 'KeyK', 'KeyE', 'KeyY', 'Space', 'Digit2')
+    inside(found, 'found')
+    inside(found.press('Enter'), 'list in find')
+  })
+
+  it('shows the marked entry filled, the chosen one framed, and says which group begins', () => {
+    const player = playerAt(cols, rows).press(pageKey('buttons'), 'Enter')
+    const lines = (): string[] => textOf(pictureOf(player).grid, true)
+    const under = (name: string): string => lines()[lines().findIndex((line) => line.includes(name) && !line.includes('KEY')) + 1] ?? ''
+    expect(under(' NEW CHANNEL')).toMatch(/^ \^{13}$/)
+    player.press('ArrowDown')
+    expect(under(' CLOSE CHANNEL')).toMatch(/^ \^{15}$/)
+    expect(lines().join('\n')).toMatch(/NEW CHANNEL +NEW +CHANNELS/)
+  })
+
+  it('shows the cursor in a text of any length, and what was typed round it', () => {
+    const player = playerAt(cols, rows).press(pageKey('buttons'), 'Enter', 'Home', 'ArrowDown', 'Enter')
+    for (const at of [0, 20, LONG.length]) {
+      player.send({ type: 'write', text: LONG, from: at, to: at })
+      inside(player, `cursor at ${at}`)
+      const letters = pictureOf(player).areas.flatMap(({ target }) => (target.kind === 'letter' ? [target.at] : []))
+      expect(letters, `cursor at ${at}`).toContain(at)
+    }
+    expect(textOf(pictureOf(player.send({ type: 'write', text: 'żółw', from: 4, to: 4 })).grid).join('\n')).toContain('żółw')
+  })
+})
+
 describe('PANEL-07 a page with more rows than room', () => {
   const notches = (player: Player): number[] => pictureOf(player).areas.flatMap(({ target }) => (target.kind === 'notch' ? [target.line] : []))
 
@@ -295,7 +357,7 @@ describe('PANEL-07 a page with more rows than room', () => {
     expect(starts.length).toBeGreaterThan(2)
     expect(notches(player)).toEqual(starts)
     expect(panelLayout(player.send({ type: 'scroll-to', line: starts.at(-1) ?? 0 }).state).offset).toBe(lines.length - panelLayout(player.state).room)
-    expect(notches(playerAt(55, 11).press('Digit6'))).toHaveLength(5)
+    expect(notches(playerAt(55, 11).press(pageKey('keys')))).toHaveLength(5)
   })
 
   it('keeps the scroll scale on the glass at the smallest window', () => {
@@ -305,7 +367,7 @@ describe('PANEL-07 a page with more rows than room', () => {
   })
 
   it('never ends the view with the heading of a group that has no row in view', () => {
-    const player = playerAt(74, 15).press('Digit6')
+    const player = playerAt(74, 15).press(pageKey('keys'))
     for (let step = 0; step < 34; step += 1) {
       expect(linesInView(panelLayout(player.state)).at(-1)?.kind, player.focus).not.toBe('heading')
       player.press('ArrowDown')
@@ -332,7 +394,7 @@ describe('PANEL-10 motion', () => {
   it('is one frame with effects off or reduced motion', () => {
     const player = playerAt(104, 20)
     const picture = draw(viewOf(player, { still: true }), metricsOf(104, 20))
-    expect(textOf(picture.grid)[0]).toContain('7 SERVICE')
+    expect(textOf(picture.grid)[0]).toContain('9 SERVICE')
   })
 })
 
@@ -362,7 +424,7 @@ describe('PANEL-07 a picture that is hard to read', () => {
 
 describe('what the last review found', () => {
   const recording = (cols: number, rows: number, settings = {}): Player =>
-    playerAt(cols, rows, settings).press('Digit6').send({ type: 'focus', row: 'key:degauss' }).press('Enter')
+    playerAt(cols, rows, settings).press(pageKey('keys')).send({ type: 'focus', row: 'key:degauss' }).press('Enter')
 
   it('KEYS-06 writes a held key in dark letters on a filled plate', () => {
     const { grid } = pictureOf(recording(104, 20).press('Cmd+KeyV'))
@@ -409,12 +471,19 @@ describe('what the last review found', () => {
   })
 
   it('PANEL-08 says in the small field what a restore changes, and says it in full when that is nothing', () => {
-    const field = (settings: object): string[] => textOf(pictureOf(playerAt(74, 15, settings).press('Digit7').send({ type: 'focus', row: 'restore' })).grid)
+    const field = (settings: object): string[] => textOf(pictureOf(playerAt(74, 15, settings).press(pageKey('service')).send({ type: 'focus', row: 'restore' })).grid)
       .slice(2, 13).map((line) => line.slice(59).trim()).filter((line) => line !== '')
     expect(field({}).join(' ')).toBe('EVERYTHING IS AS IT LEFT THE FACTORY')
     expect(field({ glow: 0.8, effects: 'off' })).toEqual(['GLOW', '80 > 50', 'EFFECTS', 'OFF > FULL'])
     const many = { phosphor: 'ice', brightness: 0.1, glow: 0.2, interference: 0.3, effects: 'off', burnIn: 0.4 }
     expect(field(many)).toEqual(['PHOSPHOR', 'BRIGHTNESS', 'GLOW', 'INTERFERENCE', 'EFFECTS', 'BURN-IN'])
+  })
+
+  it('PANEL-08 asks the question of the restore in the list of results too, where no field stands beside it', () => {
+    for (const [cols, rows] of [[58, 12], [106, 21]] as const) {
+      const asked = playerAt(cols, rows, { glow: 0.1 }).press('Slash', 'KeyR', 'KeyE', 'KeyS', 'KeyE', 'KeyT', 'Enter')
+      expect(textOf(pictureOf(asked).grid).join('\n'), `${cols} columns`).toContain('KEEP MINE')
+    }
   })
 
   it('KEYS-06 has F13 to F20 and the legend also in the smallest window, beside the keyboard', () => {

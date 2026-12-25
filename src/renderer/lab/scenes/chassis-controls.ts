@@ -1,5 +1,5 @@
 import { MAX_CHANNELS } from '@shared/commands'
-import type { Settings } from '@shared/settings'
+import { PHOSPHOR_IDS, type Settings } from '@shared/settings'
 import { mountControls } from '../../chassis/controls'
 import type { ChannelState } from '../../contracts/signal'
 import type { LabScene } from '../lab-scene'
@@ -40,6 +40,12 @@ const scene: LabScene = {
     const controls = mountControls(document.body, {
       onKnob: (id, value) => change({ [id]: value }),
       onPhosphor: (phosphor) => change({ phosphor }),
+      onPhosphorStep: (direction) => {
+        const next = PHOSPHOR_IDS.indexOf(settings.phosphor) + direction + PHOSPHOR_IDS.length
+        change({ phosphor: PHOSPHOR_IDS[next % PHOSPHOR_IDS.length] ?? settings.phosphor })
+      },
+      onKeyDown: () => draw(),
+      onKeyUp: () => draw(),
       onSound: (sound) => change({ sound }),
       onChannel: show,
       onChannelStep: step,
@@ -50,7 +56,7 @@ const scene: LabScene = {
       onRelease: () => draw(),
     })
     function draw(): void {
-      controls.update(stage.layout, settings, input.leds, channels, { calling, settingsOpen })
+      controls.update(stage.layout, settings, input.leds, channels, { calling, settingsOpen, keys: input.keys })
       const { visuals } = controls
       stage.draw({
         ...input, settings, channels,

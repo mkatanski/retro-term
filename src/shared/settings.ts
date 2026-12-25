@@ -1,6 +1,7 @@
+import { DEFAULT_BUTTONS, sanitizeButtons, type Buttons } from './buttons'
 import { sanitizeShortcuts, type ShortcutOverrides } from './commands'
 
-/** The chassis buttons, left to right. */
+/** The positions of the phosphor switch, clockwise. */
 export const PHOSPHOR_IDS = ['color', 'ice', 'green', 'amber', 'p7'] as const
 export type PhosphorId = (typeof PHOSPHOR_IDS)[number]
 
@@ -54,6 +55,18 @@ export interface Settings {
   readonly idleMinutes: number
   /** The dropped-down monitor leaves again as soon as another app is used. */
   readonly dropDownHides: boolean
+  /** Absolute path of the shell that new channels start; '' for the one of the system. */
+  readonly shell: string
+  /** Ask before a channel, the window or the app is closed while a command runs in it. */
+  readonly confirmClose: boolean
+  /** Programs may put text on the clipboard (OSC 52). They can never read it. */
+  readonly clipboardWrite: boolean
+  /** Programs may work the monitor and draw on it (docs/api.md). */
+  readonly api: boolean
+  /** Arrows and comparison signs of several characters are drawn as one. */
+  readonly ligatures: boolean
+  /** What the five keys on the chassis do. */
+  readonly buttons: Buttons
   readonly shortcuts: ShortcutOverrides
 }
 
@@ -78,6 +91,12 @@ export const DEFAULT_SETTINGS: Settings = {
   callDock: true,
   idleMinutes: 5,
   dropDownHides: true,
+  shell: '',
+  confirmClose: true,
+  clipboardWrite: true,
+  api: true,
+  ligatures: false,
+  buttons: DEFAULT_BUTTONS,
   shortcuts: {},
 }
 
@@ -91,6 +110,11 @@ const bool = (value: unknown, fallback: boolean): boolean => (typeof value === '
 
 const oneOf = <T>(options: readonly T[], value: unknown, fallback: T): T =>
   options.find((option) => option === value) ?? fallback
+
+const MAX_PATH = 1024
+/** Whether it can be started is found out when it is: a disk may be missing just now. */
+const shellPath = (value: unknown, fallback: string): string =>
+  typeof value === 'string' && (value === '' || (value.startsWith('/') && value.length <= MAX_PATH && !/\p{Cc}/u.test(value))) ? value : fallback
 
 /** Turns anything read from disk or received over IPC into valid settings. */
 export function sanitizeSettings(value: unknown, base: Settings = DEFAULT_SETTINGS): Settings {
@@ -116,6 +140,12 @@ export function sanitizeSettings(value: unknown, base: Settings = DEFAULT_SETTIN
     callDock: bool(raw.callDock, base.callDock),
     idleMinutes: oneOf<number>(IDLE_MINUTES, raw.idleMinutes, base.idleMinutes),
     dropDownHides: bool(raw.dropDownHides, base.dropDownHides),
+    shell: shellPath(raw.shell, base.shell),
+    confirmClose: bool(raw.confirmClose, base.confirmClose),
+    clipboardWrite: bool(raw.clipboardWrite, base.clipboardWrite),
+    api: bool(raw.api, base.api),
+    ligatures: bool(raw.ligatures, base.ligatures),
+    buttons: sanitizeButtons(raw.buttons, base.buttons),
     shortcuts: sanitizeShortcuts(raw.shortcuts, base.shortcuts),
   }
 }

@@ -1,3 +1,4 @@
+import type { ApiEffect } from '@shared/api'
 import type { EffectLevel, Settings } from '@shared/settings'
 import { STEADY_SIGNAL, type LedState, type SignalState } from '../contracts/signal'
 import { createActivityLamp } from './activity-lamp'
@@ -8,6 +9,7 @@ import {
   FADE_SECONDS,
   FLASH_SECONDS,
   GLITCH_SECONDS,
+  ROLL_SECONDS,
   SCREEN_CHANGE_SECONDS,
   SYNC_LOSS_SECONDS,
   WARM_UP_SECONDS,
@@ -20,6 +22,7 @@ import {
   flashAt,
   glitchAt,
   lampDipAt,
+  rollAt,
   syncLossAt,
   warmUpPower,
   warmUpRoll,
@@ -53,6 +56,13 @@ export interface EffectsDirector {
   channelShown(t: number, fault: boolean): void
   /** The settings were opened or closed. */
   screenChanged(t: number): void
+  /** What a program asks for. False when there is no room for it, or when the user does not want it. */
+  play(effect: Exclude<ApiEffect, 'degauss'>, t: number): boolean
+  /**
+   * Whether a program may change the whole picture now; a yes uses up part of the budget (NFR-08). A change that spreads
+   * needs one place only: `since` is when it was last allowed to.
+   */
+  readonly mayChange: (t: number, since?: number) => boolean
   /** Load of the machine, 0..1, or null for no reaction to it. */
   setLoad(load: number | null): void
   /** How many channels are calling. */
@@ -63,7 +73,7 @@ export interface EffectsDirector {
   isAnimating(t: number): boolean
   /** When the load moves the picture next, for a screen on which nothing else moves; Infinity for never. */
   nextChange(t: number): number
-  /** Failure glitches, bell flashes and degaussings started so far. */
+  /** Glitches, flashes and degaussings started so far. */
   stats(): { readonly glitches: number; readonly flashes: number; readonly degausses: number }
 }
 
@@ -112,6 +122,7 @@ export function createEffectsDirector({ reducedMotion, random }: EffectsDirector
   let glitchSince = Number.NEGATIVE_INFINITY
   let flashSince = Number.NEGATIVE_INFINITY
   let wobbleSince = Number.NEGATIVE_INFINITY
+  let rollSince = Number.NEGATIVE_INFINITY
   let sync = IN_SYNC
   let fault = false
   let calling = false
@@ -144,7 +155,7 @@ export function createEffectsDirector({ reducedMotion, random }: EffectsDirector
   const alive = (t: number, since: number): SignalState => {
     const age = t - since
     const warming = !plain() && age < WARM_UP_SECONDS
-    const glitch = lively() ? glitchAt(t - glitchSince) : 0
+    const tear = lively() ? glitchAt(t - glitchSince) : 0
     const flicker = lively() ? 1 + (random() * 2 - 1) * FLICKER_DEPTH : 1
     const lost = plain() ? 0 : sync.strength * syncLossAt(t - sync.since, sync.seconds)
     const coilAge = coil.age(t)
@@ -154,9 +165,9 @@ export function createEffectsDirector({ reducedMotion, random }: EffectsDirector
     return {
       ...STEADY_SIGNAL,
       power: tubePower(t),
-      glitch: lively() ? Math.max(glitch, wobbleAt(t - wobbleSince), LOST_TEAR * lost) : 0,
-      noise: Math.max(glitch * GLITCH_NOISE, LOST_NOISE * lost * (lively() ? 1 : SUBTLE_NOISE)),
-      roll: lively() ? (warming ? warmUpRoll(age) : LOST_ROLL * lost) : 0,
+      glitch: lively() ? Math.max(tear, wobbleAt(t - wobbleSince), LOST_TEAR * lost) : 0,
+      noise: Math.max(tear * GLITCH_NOISE, LOST_NOISE * lost * (lively() ? 1 : SUBTLE_NOISE)),
+      roll: lively() ? (warming ? warmUpRoll(age) : Math.max(LOST_ROLL * lost, rollAt(t - rollSince))) : 0,
       flash: peak * flashAt(t - flashSince),
       flicker: (warming ? flicker * warmUpSurge(age) : flicker) * dip,
       degauss,
@@ -167,6 +178,17 @@ export function createEffectsDirector({ reducedMotion, random }: EffectsDirector
 
   const loseSync = (t: number, seconds: number, strength: number): void => {
     if (supply.kind === 'on' && !plain() && gate.allowShow(t)) sync = { since: t, seconds, strength }
+  }
+
+  const mayChange = (t: number, since?: number): boolean => supply.kind === 'on' && (since === undefined ? gate.allowShow(t) : gate.goesOn(since, t))
+
+  const glitch = (t: number): void => {
+    glitchSince = t
+    glitches += 1
+  }
+  const flash = (t: number): void => {
+    flashSince = t
+    flashes += 1
   }
 
   const within = (t: number, since: number, seconds: number): boolean => t >= since && t - since < seconds
@@ -185,13 +207,10 @@ export function createEffectsDirector({ reducedMotion, random }: EffectsDirector
     commandFinished(t, exitCode) {
       fault = exitCode !== 0
       if (!fault || QUIET_EXIT_CODES.includes(exitCode) || supply.kind !== 'on' || !lively() || !gate.allow(t)) return
-      glitchSince = t
-      glitches += 1
+      glitch(t)
     },
     bell(t) {
-      if (supply.kind !== 'on' || !gate.allow(t)) return
-      flashSince = t
-      flashes += 1
+      if (supply.kind === 'on' && gate.allow(t)) flash(t)
     },
     mayTextFlash: (t) => supply.kind === 'on' && !plain() && gate.allowText(t),
     activity(t, chars) {
@@ -212,6 +231,16 @@ export function createEffectsDirector({ reducedMotion, random }: EffectsDirector
     screenChanged(t) {
       loseSync(t, SCREEN_CHANGE_SECONDS, SCREEN_CHANGE)
     },
+    play(effect, t) {
+      if ((effect !== 'flash' && !lively()) || !mayChange(t)) return false
+      switch (effect) {
+        case 'glitch': glitch(t); break
+        case 'flash': flash(t); break
+        case 'roll': rollSince = t; break
+      }
+      return true
+    },
+    mayChange,
     setLoad(value) {
       load.set(value ?? 0)
       if (value === null) load.reset()
@@ -241,6 +270,7 @@ export function createEffectsDirector({ reducedMotion, random }: EffectsDirector
         within(t, glitchSince, GLITCH_SECONDS) ||
         within(t, flashSince, FLASH_SECONDS) ||
         within(t, wobbleSince, WOBBLE_SECONDS) ||
+        within(t, rollSince, ROLL_SECONDS) ||
         within(t, sync.since, sync.seconds) ||
         coil.age(t) < coilSeconds() ||
         lamp.level(t) > 0

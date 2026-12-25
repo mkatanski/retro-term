@@ -1,14 +1,27 @@
 import { accessSync, constants, statSync } from 'node:fs'
 import { basename, isAbsolute } from 'node:path'
 
-export type ShellKind = 'zsh' | 'bash' | 'other'
+export type ShellKind = 'zsh' | 'bash' | 'fish' | 'nushell' | 'other'
+
+/** What says which shell the user wants. */
+export interface ShellChoice {
+  /** `RETRO_TERM_SHELL` is for tests and stands above everything else. */
+  readonly env: NodeJS.ProcessEnv
+  /** `shell` of the settings; '' for that of the system. */
+  readonly chosen: string
+  /** Login shell from the user database. */
+  readonly account: string | null
+}
+
+/** All that are worth looking for, and that are known as shells when they run. */
+export const KNOWN_SHELLS = ['zsh', 'bash', 'fish', 'nu', 'sh', 'dash', 'ksh', 'mksh', 'yash', 'tcsh', 'csh', 'elvish', 'xonsh', 'osh', 'pwsh'] as const
 
 /** Present on every Mac. */
 const LAST_RESORT = '/bin/zsh'
 
-/** First choice that can be started: the override, `$SHELL`, the shell of the account, zsh. */
-export function findShell(env: NodeJS.ProcessEnv, accountShell: string | null, isUsable: (path: string) => boolean): string {
-  const candidates = [env.RETRO_TERM_SHELL, env.SHELL, accountShell, LAST_RESORT]
+/** First choice that can be started: the override, the setting, `$SHELL`, the shell of the account, zsh. */
+export function findShell({ env, chosen, account }: ShellChoice, isUsable: (path: string) => boolean): string {
+  const candidates = [env.RETRO_TERM_SHELL, chosen, env.SHELL, account, LAST_RESORT]
     .filter((path) => typeof path === 'string')
     .filter((path) => path !== '')
   const shell = candidates.find(isUsable)
@@ -26,8 +39,12 @@ export function isExecutableFile(path: string): boolean {
   }
 }
 
+/** "bash-5.3" is a bash. */
+const withoutVersion = (name: string): string => name.replace(/-[\d.]+$/, '')
+
+export const isShellName = (name: string): boolean => KNOWN_SHELLS.some((shell) => shell === withoutVersion(name))
+
+const INTEGRATED: ReadonlyMap<string, ShellKind> = new Map([['zsh', 'zsh'], ['bash', 'bash'], ['fish', 'fish'], ['nu', 'nushell']])
+
 /** Which shell integration fits. `sh` counts as other: it reads none of the files zsh and bash do. */
-export function shellKind(path: string): ShellKind {
-  const [, kind] = /^(zsh|bash)(?:-[\d.]+)?$/.exec(basename(path)) ?? []
-  return kind === 'zsh' || kind === 'bash' ? kind : 'other'
-}
+export const shellKind = (path: string): ShellKind => INTEGRATED.get(withoutVersion(basename(path))) ?? 'other'

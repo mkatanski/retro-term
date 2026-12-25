@@ -42,6 +42,9 @@ function setup({ selected = '', clipboardText = '', shown = 'terminal', isRepeat
     dpr: () => 2,
     degauss: call('degauss'),
     focusControls: call('focusControls'),
+    find: { open: call('find'), step: (direction) => { calls.push(`find ${direction}`) } },
+    jumpToPrompt: (direction) => { calls.push(`prompt ${direction}`) },
+    pressButton: (button) => { calls.push(`button ${button}`) },
     isRepeating: () => isRepeating,
   })
   return { run, calls, written, settings: () => settings, switchChannel: () => { terminal = terminalNamed('other') } }
@@ -107,6 +110,12 @@ describe('createCommands', () => {
     ['select-all', 'selectAll'],
     ['clear', 'clear'],
     ['focus-controls', 'focusControls'],
+    ['find', 'find'],
+    ['find-next', 'find -1'],
+    ['find-previous', 'find 1'],
+    ['prompt-previous', 'prompt -1'],
+    ['prompt-next', 'prompt 1'],
+    ['button-2', 'button 2'],
     ['channel-new', 'openNew'],
     ['channel-close', 'close'],
     ['channel-next', 'step 1'],
@@ -171,10 +180,18 @@ describe('createCommands', () => {
     expect(calls).toEqual(['uncover', 'uncover', 'uncover', 'answer', 'degauss', 'toggle radar'])
   })
 
+  it('CTRL-09 a key of the chassis does what it says at the radar, too', () => {
+    const { run, calls } = setup({ shown: 'radar' })
+    run('find', 'key')
+    run('clear', 'key')
+    run('degauss', 'key')
+    expect(calls).toEqual(['uncover', 'find', 'uncover', 'clear', 'degauss'])
+  })
+
   it('CHAN-05 NFR-08 a held shortcut closes one channel and changes the effects once', () => {
     const { run, calls, settings } = setup({ isRepeating: true })
     for (const command of COMMANDS_OF_THE_PAGE) run(command)
-    expect(calls).toEqual(['step 1', 'step -1'])
+    expect(calls).toEqual(['find -1', 'find 1', 'prompt -1', 'prompt 1', 'step 1', 'step -1'])
     expect(settings()).toEqual(DEFAULT_SETTINGS)
     run('zoom-in')
     expect(settings().fontSize).toBe(31.25)

@@ -1,3 +1,4 @@
+import type { IMarker } from '@xterm/headless'
 import { Terminal } from '@xterm/headless/lib-headless/xterm-headless.mjs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createTestSession, screenText } from './testing'
@@ -65,14 +66,13 @@ describe('TERM-01 faults of xterm', () => {
     const next = numbers(7)
     for (let run = 0; run < 40; run++) {
       const terminal = new Terminal({ cols: next(24) + 2, rows: next(12) + 1, scrollback: [0, 3, 50][next(3)] ?? 0, allowProposedApi: true })
-      const afterResize = repairXterm(terminal)
+      const resize = repairXterm(terminal)
       const steps: string[] = []
       for (let step = 0; step < 25; step++) {
         if (next(6) === 0) {
           const size = [next(24) + 2, next(14) + 1] as const
           steps.push(size.join('x'))
-          terminal.resize(...size)
-          afterResize()
+          resize(...size)
         } else {
           const output = randomOutput(next)
           steps.push(output)
@@ -84,6 +84,50 @@ describe('TERM-01 faults of xterm', () => {
         expect(error, JSON.stringify(steps)).not.toHaveBeenCalled()
       }
       terminal.dispose()
+    }
+  })
+
+  it.each([[90, 100, 80], [90, 100, 30], [500, 100, 80], [950, 100, 63], [2500, 100, 99]])(
+    'APP-13 SHELL-09 lines of %i, %i columns made %i: with a full scrollback the screen stays and marks stay on their lines',
+    async (length, from, to) => {
+      for (let extra = 0; extra < 12; extra += 1) {
+        const terminal = new Terminal({ cols: from, rows: 10, scrollback: 100, allowProposedApi: true })
+        const resize = repairXterm(terminal)
+        await parse(terminal, Array.from({ length: 300 + extra }, (_, index) => `${index}:`.padEnd(length, 'x')).join('\r\n'))
+        const marks = new Map<string, IMarker>()
+        for (let index = 0; index < 9; index += 1) {
+          await parse(terminal, `\r\nshort ${index}`)
+          const marker = terminal.registerMarker(0)
+          if (marker !== undefined) marks.set(`short ${index}`, marker)
+        }
+        const { active } = terminal.buffer
+        const screen = (): (string | undefined)[] => Array.from({ length: 9 }, (_, row) => active.getLine(active.baseY + active.cursorY - row)?.translateToString(true))
+        const before = screen()
+        resize(to, 10)
+        expect(screen()).toEqual(before)
+        for (const [text, marker] of marks) expect(active.getLine(marker.line)?.translateToString(true)).toBe(text)
+        terminal.dispose()
+      }
+    },
+  )
+
+  it('loses only the marks of lines that no longer fit when a window gets narrower and wide again', async () => {
+    const terminal = new Terminal({ cols: 60, rows: 8, scrollback: 200, allowProposedApi: true })
+    const resize = repairXterm(terminal)
+    const next = numbers(3)
+    const marks: { readonly name: string; readonly marker: IMarker }[] = []
+    const { active } = terminal.buffer
+    for (let step = 0; step < 400; step += 1) {
+      const marker = terminal.registerMarker(0)
+      const name = `#${step}`
+      if (marker !== undefined) marks.push({ name, marker })
+      await parse(terminal, `${name} ${'y'.repeat(next(200))}\r\n`)
+      if (step % 7 === 0) resize(next(50) + 10, next(12) + 2)
+      const alive = marks.filter((mark) => !mark.marker.isDisposed)
+      for (const mark of alive) expect(active.getLine(mark.marker.line)?.translateToString(true).split(' ')[0], `${mark.name} after ${step}`).toBe(mark.name)
+      // Whatever begins in the buffer still has its mark.
+      const begins = Array.from({ length: active.length }, (_, line) => active.getLine(line)).filter((line) => line?.translateToString(true).startsWith('#') === true)
+      expect(alive.length).toBe(begins.length)
     }
   })
 

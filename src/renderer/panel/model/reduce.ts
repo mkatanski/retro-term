@@ -3,16 +3,17 @@ import { commandWith } from '@shared/commands'
 import { PAGE_IDS, rowOf, type Row, type SliderRow } from '../catalog/rows'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { changesOf, sliderValue } from '../catalog/values'
-import { worksWithSettingsOpen } from '../commands'
-import { focusedRow, panelLayout } from '../layout'
+import { worksWhileWriting, worksWithSettingsOpen } from '../commands'
+import { focusedRow, listInView, panelLayout } from '../layout'
 import { commit, received, redo, undo } from './change'
 import { out, type HintId, type KeyInput, type Out, type PanelEvent, type Reduction } from './events'
 import { findKey, openFind } from './find'
 import { edgeRow, focusOn, jumpRows, stepKeys, stepPage, stepRow, tabRow, toPage } from './focus'
+import { chooseAt, closePicker, keepMark, listKey, markAt, scrollList, writingButton, writingKey, written } from './picker'
 import { isModifierKey, recorderBlur, recorderButton, recorderCap, recorderKey, recorderKeyUp } from './recorder'
 import { restoreButton, restoreKey, scrollChanges } from './restore'
 import { activate, clear, reset, setChoice, setSlider, toEnd, turn } from './row-keys'
-import type { PanelState } from './state'
+import { takesShortcuts, type PanelState } from './state'
 import { typedKey } from './typed'
 
 /** Input ends a motion that is still running: what it acts on is already there. */
@@ -35,7 +36,7 @@ function endDrag(state: PanelState, keep: boolean, t: number): Out {
 const signOf = ({ code, key }: KeyInput): string =>
   (/^[!-~]$/.test(key) ? key.toUpperCase() : code === 'Slash' ? '/' : /^Key([A-Z])$/.exec(code)?.[1] ?? '')
 const digitOf = ({ code }: KeyInput): number | null => {
-  const digit = /^Digit([1-7])$/.exec(code)?.[1]
+  const digit = /^Digit([1-9])$/.exec(code)?.[1]
   return digit === undefined ? null : Number(digit)
 }
 
@@ -96,14 +97,20 @@ function keyDown(state: PanelState, key: KeyInput, t: number): Reduction {
 
   const pressed = acceleratorOf(key)
   const owner = pressed === null ? null : commandWith(pressed, state.settings.shortcuts)
-  // The menu hears nothing while the find line is open, so the screen has to see to its own shortcut.
-  if (state.find !== null && owner === 'settings') return swallow(out(state, { type: 'close' }))
-  if (state.find !== null && state.typed === null && state.restore === null) {
-    return swallow(findKey(state, state.find, key, t) ?? rowKey(state, key, t))
+  if (state.picker?.writing != null) {
+    const { picker, picker: { writing } } = state
+    const own = writingKey(state, picker, writing, key, signOf(key), t)
+    // The input takes the others, and the app those of its commands that leave the text alone.
+    return own !== null ? swallow(own) : { ...out(state), prevent: owner !== null && !worksWhileWriting(owner) }
+  }
+  if (state.find !== null && takesShortcuts(state)) {
+    // The menu hears nothing meanwhile, so the screen has to see to its own shortcut.
+    if (owner === 'settings') return swallow(out(state, { type: 'close' }))
+    if (state.typed === null && state.restore === null) return swallow(findKey(state, state.find, key, t) ?? rowKey(state, key, t))
   }
 
   if (key.metaKey && !key.ctrlKey && !key.altKey && signOf(key) === 'Z') {
-    if (state.restore !== null) return swallow(out(state))
+    if (state.restore !== null || state.picker !== null) return swallow(out(state))
     return swallow(key.shiftKey ? redo(state, t) : undo(state, t))
   }
   // The app carries these out, and closes the screen first where the command needs the terminal.
@@ -113,6 +120,7 @@ function keyDown(state: PanelState, key: KeyInput, t: number): Reduction {
   if (held) return swallow(out(state))
 
   if (state.restore !== null) return swallow(restoreKey(state, state.restore, key, t))
+  if (state.picker !== null) return swallow(listKey(state, state.picker, key, t))
   if (state.typed !== null) return swallow(typedKey(state, state.typed, key, t))
   return swallow(plainKey(state, key, t))
 }
@@ -134,7 +142,10 @@ const NO_MODIFIERS = { metaKey: false, ctrlKey: false, altKey: false, shiftKey: 
 const hint = (state: PanelState, id: HintId, t: number): Out => keyDown(state, { ...HINT_KEYS[id], ...NO_MODIFIERS }, t)
 
 /** True while a question is open that everything else has to wait for. */
-const asked = (state: PanelState): boolean => state.recorder !== null || state.restore !== null
+const asked = (state: PanelState): boolean => state.recorder !== null || state.restore !== null || state.picker?.writing != null
+
+/** What closes an open list when it happens beside it, as everywhere. */
+const BESIDE: ReadonlySet<PanelEvent['type']> = new Set<PanelEvent['type']>(['focus', 'page', 'pick', 'flip', 'grab', 'type', 'activate', 'answer'])
 
 /** The needle catches the factory dot. */
 const caught = (row: SliderRow, value: number): number => {
@@ -142,26 +153,50 @@ const caught = (row: SliderRow, value: number): number => {
   return Math.abs(value - factory) <= 1 ? factory : value
 }
 
+/**
+ * Focuses a row that was clicked. It is in view, so the view stays: the second half of a double click must meet the
+ * same row, and a needle must not jump away from the pointer.
+ */
+function pointAt(state: PanelState, id: string): PanelState {
+  const { lines, room, offset } = panelLayout(state)
+  return { ...focusOn(state, id), scroll: lines.length > room ? offset : null }
+}
+
 /** A row that can be reached with the pointer right now. */
 const rowIn = (state: PanelState, id: string): Row | null => (asked(state) ? null : rowOf(id) ?? null)
 
 function pointer(state: PanelState, event: PanelEvent): Out {
   const { t } = event
+  const { picker } = state
+  if (picker !== null) {
+    switch (event.type) {
+      case 'mark': return out(markAt(state, picker, event.index))
+      case 'choose': return chooseAt(state, picker, event.index, t)
+      case 'wheel': return out(scrollList(state, picker, listInView(state).first + event.lines))
+      case 'scroll-to': return out(scrollList(state, picker, event.line))
+      case 'button': return picker.writing === null ? out(state) : writingButton(state, picker, picker.writing, event.button, t)
+      case 'write':
+      case 'caret':
+      case 'paste': return out(written(state, event))
+      case 'activate': if (event.row === picker.row) return out(state)
+    }
+    if (picker.writing === null && BESIDE.has(event.type)) return pointer(closePicker(state), event)
+  }
   switch (event.type) {
-    case 'focus': return asked(state) ? out(state) : out(focusOn(state, event.row))
+    case 'focus': return asked(state) ? out(state) : out(event.row === null ? focusOn(state, null) : pointAt(state, event.row))
     case 'page': return asked(state) || state.find !== null ? out(state) : out(toPage({ ...state, typed: null }, event.page, t, true))
     case 'pick': {
       const row = rowIn(state, event.row)
-      return row?.kind === 'choice' ? setChoice(focusOn(state, row.id), row, event.index, t) : out(state)
+      return row?.kind === 'choice' ? setChoice(pointAt(state, row.id), row, event.index, t) : out(state)
     }
     case 'flip': {
       const row = rowIn(state, event.row)
-      return row?.kind === 'switch' ? commit(focusOn(state, row.id), { [row.key]: !state.settings[row.key] }, row.id, t) : out(state)
+      return row?.kind === 'switch' ? commit(pointAt(state, row.id), { [row.key]: !state.settings[row.key] }, row.id, t) : out(state)
     }
     case 'grab': {
       const row = rowIn(state, event.row)
       if (row?.kind !== 'slider') return out(state)
-      const taken = { ...focusOn(state, row.id), drag: { row: row.id, before: sliderValue(row, state.settings), id: t } }
+      const taken = { ...pointAt(state, row.id), drag: { row: row.id, before: sliderValue(row, state.settings), id: t } }
       return event.value === null ? out(taken) : setSlider(taken, row, caught(row, event.value), t)
     }
     case 'drag': {
@@ -171,11 +206,11 @@ function pointer(state: PanelState, event: PanelEvent): Out {
     case 'drop': return endDrag(state, true, t)
     case 'activate': {
       const row = rowIn(state, event.row)
-      return row === null ? out(state) : activate(focusOn(state, row.id), row, t)
+      return row === null ? out(state) : activate(pointAt(state, row.id), row, t)
     }
     case 'type': {
       const row = rowIn(state, event.row)
-      return row?.kind === 'slider' ? out({ ...focusOn(state, row.id), typed: { row: row.id, text: '' } }) : out(state)
+      return row?.kind === 'slider' ? out({ ...pointAt(state, row.id), typed: { row: row.id, text: '' } }) : out(state)
     }
     case 'button':
       if (state.recorder !== null) return recorderButton(state, state.recorder, event.button, t)
@@ -206,19 +241,20 @@ export function reduce(state: PanelState, event: PanelEvent): Reduction {
       })
     case 'close':
       return quiet({
-        ...state, open: false, drag: null, typed: null, recorder: null, restore: null, find: null, hover: null, hoverKey: null, scroll: null,
+        ...state, open: false, drag: null, typed: null, recorder: null, restore: null, picker: null, find: null, hover: null, hoverKey: null, scroll: null,
         message: null, motion: null,
       })
     // A resize ends a drag and keeps its value; the focus is a name and cannot be lost.
-    case 'resize': return quiet({ ...state, size: { cols: event.cols, rows: event.rows }, drag: null, scroll: null })
+    case 'resize': return quiet({ ...state, size: { cols: event.cols, rows: event.rows }, drag: null, scroll: null, picker: state.picker === null ? null : { ...state.picker, scroll: null } })
     case 'settings': {
       const next = received(state, event.settings, t)
       // When a knob takes the last difference away, there is nothing left to ask about.
       return quiet(next.restore !== null && changesOf(next.settings).length === 0 ? { ...next, restore: null } : next)
     }
     case 'drop-down': return quiet({ ...state, dropDown: event.state })
+    case 'shells': return quiet(keepMark(state, { ...state, shells: event.shells }))
     case 'hover': {
-      const row = asked(state) ? null : event.row
+      const row = asked(state) || state.picker !== null ? null : event.row
       return quiet(state.hover === row && state.hoverKey === event.key ? state : { ...state, hover: row, hoverKey: event.key })
     }
     case 'keyup': return quiet(state.recorder === null ? state : recorderKeyUp(state, state.recorder, event.key))

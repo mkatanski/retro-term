@@ -176,7 +176,8 @@ test('COLOR-01 the new preset is on the glass within 100 ms, afterglow included'
 
 test('FX-05 on power off the picture collapses into a bright line', async ({ launch }) => {
   const term = await launch({ settings: STILL })
-  await term.run('clear; repeat 40 print -r -- ${(pl:60::M:)}')
+  // Letters above the middle, which itself stays dark until the line appears.
+  await term.run('clear; repeat 10 print -r -- ${(pl:60::M:)}')
   const { screen } = (await term.stats()).layout
   const strip = (height: number, at: number): Region => ({ x: screen.x + screen.width * 0.4, y: screen.y + screen.height * at - height / 2, width: screen.width * 0.2, height })
   const watch = await watchLight(term.page, [strip(4, 0.5), strip(40, 0.25)])

@@ -1,4 +1,4 @@
-import type { PtySpawnOptions } from '@shared/ipc'
+import type { PtySize } from '@shared/ipc'
 import { isTyped } from '@shared/is-typed'
 import { FlowControl } from './flow-control'
 import { OutputBatcher } from './output-batcher'
@@ -26,13 +26,13 @@ export class PtySession {
   readonly #batcher: OutputBatcher
   readonly #flow: FlowControl
   readonly #ended: Promise<void>
-  #size: PtySpawnOptions
-  #wantedSize: PtySpawnOptions
+  #size: PtySize
+  #wantedSize: PtySize
   #resizeTimer: NodeJS.Timeout | null = null
   #drainTimer: NodeJS.Timeout | null = null
   #closed = false
 
-  constructor(pty: PtyProcess, size: PtySpawnOptions, isAlive: (pid: number) => boolean, handlers: PtySessionHandlers) {
+  constructor(pty: PtyProcess, size: PtySize, isAlive: (pid: number) => boolean, handlers: PtySessionHandlers) {
     this.#pty = pty
     this.#size = size
     this.#wantedSize = size
@@ -65,6 +65,10 @@ export class PtySession {
     })
   }
 
+  get pid(): number {
+    return this.#pty.pid
+  }
+
   /**
    * A program can put questions to the terminal for ever without reading one answer. Those would pile up here, so
    * they are dropped at some point; what the user types never is (NFR-09).
@@ -78,7 +82,7 @@ export class PtySession {
     this.#flow.acknowledged(chars)
   }
 
-  resize(size: PtySpawnOptions): void {
+  resize(size: PtySize): void {
     this.#wantedSize = size
     if (this.#resizeTimer === null) this.#applySize()
   }

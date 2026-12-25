@@ -97,6 +97,7 @@ export function createSwitchboard(pty: Pty): Switchboard {
           lines.delete(id)
           pty.kill(id)
         },
+        job: (id) => pty.job(id),
         onData(listener): Unsubscribe {
           line.data = listener
           return () => { line.data = null }

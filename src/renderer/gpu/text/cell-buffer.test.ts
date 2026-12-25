@@ -31,11 +31,11 @@ function readCell({ data }: PackedCells, index: number): Cell {
   }
 }
 
-function setUp(change: (grid: CellGrid) => void, glyph: AtlasGlyph = GLYPH) {
+function setUp(change: (grid: CellGrid) => void, glyph: AtlasGlyph = GLYPH, ligatures = false) {
   const grid = createCellGrid(4, 2)
   change(grid)
   const requests: GlyphRequest[] = []
-  const packed = new CellPacker().pack({ grid, phosphor, ageOf: (changedAt) => 100 - changedAt, glyphFor: (request) => { requests.push(request); return glyph } })
+  const packed = new CellPacker().pack({ grid, phosphor, ageOf: (changedAt) => 100 - changedAt, glyphFor: (request) => { requests.push(request); return glyph }, ligatures, cursorAt: -1 })
   return { packed, requests, cell: (index: number) => readCell(packed, index) }
 }
 
@@ -51,6 +51,13 @@ describe('CellPacker', () => {
       atlas: { x: 40, y: 80, page: 3, width: 17, height: 21, left: -2, top: 5 },
     })
     expect(requests).toEqual([{ grapheme: 'a', bold: false, italic: false, wide: false }])
+  })
+
+  it('TEXT-07 asks for the parts of a sign in place of its letters, only when ligatures are on', () => {
+    const arrow = (grid: CellGrid): void => { ['a', '-', '>', ' ', '-', '>'].forEach((char, index) => { grid.chars[index + 1] = char }) }
+    const tiles = ({ requests }: ReturnType<typeof setUp>) => requests.map(({ grapheme, tile }) => [grapheme, tile?.id])
+    expect(tiles(setUp(arrow))).toEqual([['a', undefined], ['-', undefined], ['>', undefined], ['-', undefined], ['>', undefined]])
+    expect(tiles(setUp(arrow, GLYPH, true))).toEqual([['a', undefined], ['-', '- right tail'], ['>', '- right head'], ['-', '- right tail'], ['>', '- right head']])
   })
 
   it('asks for no glyph where nothing is to be drawn', () => {
@@ -138,7 +145,7 @@ describe('CellPacker', () => {
     const small = createCellGrid(2, 1)
     const large = createCellGrid(30, 20)
     const pack = (grid: CellGrid, id: 'color' | 'green') =>
-      packer.pack({ grid, phosphor: PHOSPHORS[id], ageOf: () => 1, glyphFor: () => GLYPH })
+      packer.pack({ grid, phosphor: PHOSPHORS[id], ageOf: () => 1, glyphFor: () => GLYPH, ligatures: false, cursorAt: -1 })
     small.chars[0] = 'x'
     small.fg[0] = 0x336699
     small.flags[0] = CellFlag.DefaultBg

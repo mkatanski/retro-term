@@ -1,16 +1,19 @@
 import { DEFAULT_SETTINGS, type PhosphorId, type Settings } from '@shared/settings'
-import { CONTROL_IDS, type ControlId, type ControlVisuals } from '../../contracts/render'
+import type { ButtonFace } from '../../contracts/buttons'
+import type { ControlId, ControlVisuals } from '../../contracts/render'
 import type { ChannelState, LedState } from '../../contracts/signal'
 import type { ChassisLayout } from '../layout'
-import { channelTargets } from './channel-lamps'
-import { createChannelSwitch, type StepDirection, type StepKind } from './channel-switch'
+import { createChannelSwitch } from './channel-switch'
 import './controls.css'
 import { createElement, place, trackPointer } from './dom'
 import { dragRects } from './drag-regions'
+import { createKeys } from './keys'
 import { createKnob } from './knob'
+import { lampTargets } from './lamp-targets'
 import { createLamps, squareAround } from './lamps'
 import { createNamePlate } from './name-plate'
-import { createPhosphorButtons } from './phosphor-buttons'
+import { createPhosphorSwitch } from './phosphor-switch'
+import type { StepDirection, StepKind } from './rotary-switch'
 import { createSpeaker } from './speaker'
 
 const KNOBS = [
@@ -20,10 +23,17 @@ const KNOBS = [
 ] as const
 export type KnobId = (typeof KNOBS)[number][0]
 
+const KEY_IDS = ['key-1', 'key-2', 'key-3', 'key-4', 'key-5'] as const
+
 export interface ControlHandlers {
   /** `value` is 0..1. */
   onKnob(id: KnobId, value: number): void
   onPhosphor(id: PhosphorId): void
+  /** Show the next or previous phosphor. */
+  onPhosphorStep(direction: StepDirection, kind: StepKind): void
+  /** A programmable key, 1..BUTTON_COUNT, goes down and comes up; `clicked` is false when the pointer had left it. */
+  onKeyDown(number: number): void
+  onKeyUp(number: number, clicked: boolean): void
   onSound(on: boolean): void
   /** Show the channel with this number, 1..MAX_CHANNELS, whether it is open or free. */
   onChannel(number: number): void
@@ -39,6 +49,7 @@ export interface ControlOptions {
   /** Numbers of the calling channels: their lamps blink, so the light alone does not tell. */
   readonly calling: readonly number[]
   readonly settingsOpen: boolean
+  readonly keys: readonly ButtonFace[]
 }
 
 export interface Controls {
@@ -52,7 +63,6 @@ export interface Controls {
 export function mountControls(root: HTMLElement, handlers: ControlHandlers): Controls {
   const document = root.ownerDocument
   const onRelease = (): void => handlers.onRelease('mouse')
-  let pressedButton = -1
   let focused: ControlId | null = null
   let hovered: ControlId | null = null
   let dragged: ControlId | null = null
@@ -67,11 +77,14 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
       onRelease,
     }),
   )
-  const phosphor = createPhosphorButtons(document, {
-    onSelect: (id) => handlers.onPhosphor(id),
-    onPress: (index) => {
-      pressedButton = index
-    },
+  const keys = createKeys(document, {
+    onDown: (number) => { handlers.onKeyDown(number) },
+    onUp: (number, clicked) => { handlers.onKeyUp(number, clicked) },
+    onRelease,
+  })
+  const phosphorSwitch = createPhosphorSwitch(document, {
+    onStep: (direction, kind) => { handlers.onPhosphorStep(direction, kind) },
+    onPhosphor: (id) => { handlers.onPhosphor(id) },
     onRelease,
   })
   const channelSwitch = createChannelSwitch(document, {
@@ -83,14 +96,14 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
   const plate = createNamePlate(document, { onSettings: () => handlers.onSettings(), onRelease })
   const lamps = createLamps(document)
 
-  const buttonIds = CONTROL_IDS.filter((id) => id.startsWith('button-'))
-  /** In tab order. The lamps, last, belong to the channel switch and are no tab stops. */
+  /** In tab order. The lamps, last, belong to the switches and are no tab stops. */
   const widgetIds: readonly (ControlId | undefined)[] = [
-    ...KNOBS.map(([id]) => `knob-${id}` as const), ...buttonIds, 'knob-channel', 'speaker', 'plate',
-    ...channelSwitch.lamps.map(() => 'knob-channel' as const),
+    ...KNOBS.map(([id]) => `knob-${id}` as const), ...KEY_IDS, 'knob-phosphor', 'knob-channel', 'speaker', 'plate',
+    ...phosphorSwitch.lamps.map(() => 'knob-phosphor' as const), ...channelSwitch.lamps.map(() => 'knob-channel' as const),
   ]
   const widgets: readonly HTMLElement[] = [
-    ...knobs.map((knob) => knob.element), ...phosphor.buttons, channelSwitch.element, speaker.element, plate.element, ...channelSwitch.lamps,
+    ...knobs.map((knob) => knob.element), ...keys.elements, phosphorSwitch.element, channelSwitch.element, speaker.element, plate.element,
+    ...phosphorSwitch.lamps, ...channelSwitch.lamps,
   ]
   widgets.forEach((element, index) => {
     const id = widgetIds[index] ?? null
@@ -109,7 +122,7 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
     })
   })
   const stops = [
-    ...[...knobs, channelSwitch].map(({ element }) =>
+    ...[...knobs, phosphorSwitch, channelSwitch].map(({ element }) =>
       // A drag keeps its knob lit after the pointer has wandered off it.
       trackPointer(element, {
         down: () => {
@@ -124,10 +137,8 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
   ]
 
   const layer = createElement(document, 'div', 'rt-controls')
-  layer.append(
-    ...strips, ...knobs.map((knob) => knob.element), phosphor.group, channelSwitch.element, ...channelSwitch.lamps, speaker.element,
-    plate.element, ...lamps.elements,
-  )
+  // A lamp reaches over the rim of its knob and must lie above it.
+  layer.append(...strips, ...widgets, ...lamps.elements)
   root.append(layer)
 
   const tabStops = (): HTMLElement[] => widgets.filter((element) => element.tabIndex >= 0)
@@ -152,8 +163,9 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
       if (strip !== undefined) place(strip, rect)
     })
     const rects = [
-      ...layout.knobs.map(squareAround), ...layout.buttons, squareAround(layout.channelKnob), layout.speaker, layout.plate,
-      ...channelTargets(layout).map(squareAround),
+      ...layout.knobs.map(squareAround), ...layout.keys, squareAround(layout.phosphorSwitch.knob), squareAround(layout.channelSwitch.knob),
+      layout.speaker, layout.plate,
+      ...[layout.phosphorSwitch, layout.channelSwitch].flatMap((rotary) => lampTargets(rotary, layout.scale)).map(squareAround),
     ]
     widgets.forEach((element, index) => {
       const rect = rects[index]
@@ -163,7 +175,7 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
   }
 
   return {
-    update(layout, settings, leds, channels, { calling, settingsOpen }) {
+    update(layout, settings, leds, channels, { calling, settingsOpen, keys: faces }) {
       if (layout !== placedFor) {
         arrange(layout)
         placedFor = layout
@@ -172,20 +184,22 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
         const id = KNOBS[index]?.[0]
         if (id !== undefined) knob.show(settings[id])
       })
-      phosphor.show(settings.phosphor)
+      keys.show(faces)
+      phosphorSwitch.show(settings.phosphor)
       channelSwitch.show(channels, calling)
       speaker.show(settings.sound)
       plate.show(settingsOpen)
       lamps.show(leds)
     },
     get visuals() {
-      return { pressedButton, plateIn: plate.isIn, highlighted: focused ?? dragged ?? hovered }
+      return { pressedKey: keys.pressed, plateIn: plate.isIn, highlighted: focused ?? dragged ?? hovered }
     },
     focusFirst: () => widgets[0]?.focus(),
     dispose() {
       stops.forEach((stop) => stop())
       knobs.forEach((knob) => knob.dispose())
-      phosphor.dispose()
+      keys.dispose()
+      phosphorSwitch.dispose()
       channelSwitch.dispose()
       speaker.dispose()
       plate.dispose()

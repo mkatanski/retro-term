@@ -30,7 +30,7 @@ describe('a recorded vim session', () => {
   it('asks for the mouse, application cursor keys, bracketed paste and focus reports', async () => {
     const { session, sent } = await openVim()
     expect(session.modes).toEqual({
-      mouse: 'button', sgrMouse: true, bracketedPaste: true, applicationCursor: true, alternateScreen: true, focusEvents: true,
+      mouse: 'button', sgrMouse: true, bracketedPaste: true, applicationCursor: true, alternateScreen: true, focusEvents: true, keyboardFlags: 0,
     })
     expect(sent).toEqual(['\x1b[2;2R', '\x1b[3;1R', '\x1b[>0;276;0c'])
   })

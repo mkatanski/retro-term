@@ -1,0 +1,17 @@
+{
+  "name": "retro-term-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lets a program in Retro-Term work the monitor and draw on it.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./retro-term.d.mts",
+      "default": "./retro-term.mjs"
+    }
+  },
+  "types": "./retro-term.d.mts",
+  "engines": {
+    "node": ">=20"
+  }
+}

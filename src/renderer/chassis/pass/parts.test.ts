@@ -1,19 +1,19 @@
 import { PHOSPHOR_IDS } from '@shared/settings'
 import { describe, expect, it } from 'vitest'
 import { PHOSPHORS } from '../../gpu/phosphor'
-import { channelAngle, computeLayout } from '../layout'
+import { computeLayout, switchAngle } from '../layout'
 import {
   CHANNEL_LAMP_COLOUR,
   KNOB_SWEEP_DEGREES,
   SPEAKER_SLOTS,
   VENT_PITCH,
   VENT_SLOT_WIDTH,
-  channelPointer,
-  keyColour,
   knobAngle,
   knobPointer,
+  phosphorColour,
   screwSlotAngles,
   speakerSlots,
+  switchPointer,
   ventSlots,
 } from './parts'
 
@@ -57,22 +57,24 @@ describe('knobPointer', () => {
   })
 })
 
-describe('channelPointer', () => {
-  it('CHAN-08 points from the middle of the switch at the lamp of the shown channel', () => {
-    const { channelKnob, channelLamps } = computeLayout({ width: 1283, height: 861 })
-    channelLamps.forEach((lamp, index) => {
-      const [x, y] = channelPointer(index + 1)
-      const distance = Math.hypot(lamp.cx - channelKnob.cx, lamp.cy - channelKnob.cy)
-      expect(x).toBeCloseTo((lamp.cx - channelKnob.cx) / distance, 6)
-      expect(y).toBeCloseTo((lamp.cy - channelKnob.cy) / distance, 6)
-      expect(x).toBeCloseTo(Math.sin(channelAngle(index)), 6)
-    })
+describe('switchPointer', () => {
+  it('CHAN-08 CTRL-08 points from the middle of a switch at the lamp of its position', () => {
+    const { channelSwitch, phosphorSwitch } = computeLayout({ width: 1283, height: 861 })
+    for (const { knob, lamps } of [channelSwitch, phosphorSwitch]) {
+      lamps.forEach((lamp, index) => {
+        const [x, y] = switchPointer(index, lamps.length)
+        const distance = Math.hypot(lamp.cx - knob.cx, lamp.cy - knob.cy)
+        expect(x).toBeCloseTo((lamp.cx - knob.cx) / distance, 6)
+        expect(y).toBeCloseTo((lamp.cy - knob.cy) / distance, 6)
+        expect(x).toBeCloseTo(Math.sin(switchAngle(index, lamps.length)), 6)
+      })
+    }
   })
 
   it('CHAN-08 stays at a real position whatever number it is given', () => {
-    expect(channelPointer(0)).toEqual(channelPointer(1))
-    expect(channelPointer(99)).toEqual(channelPointer(8))
-    expect(channelPointer(Number.NaN)).toEqual(channelPointer(1))
+    expect(switchPointer(-1, 8)).toEqual(switchPointer(0, 8))
+    expect(switchPointer(99, 8)).toEqual(switchPointer(7, 8))
+    expect(switchPointer(Number.NaN, 8)).toEqual(switchPointer(0, 8))
   })
 })
 
@@ -129,16 +131,16 @@ describe('screwSlotAngles', () => {
   })
 })
 
-describe('keyColour', () => {
-  it('CTRL-02 lights the amber key orange, as in the reference', () => {
-    const [r, g, b] = keyColour('amber')
+describe('phosphorColour', () => {
+  it('CTRL-08 lights the lamp of amber orange, as the key in the reference', () => {
+    const [r, g, b] = phosphorColour('amber')
     expect(r).toBeGreaterThan(g * 2)
     expect(g).toBeGreaterThan(b * 2)
   })
 
-  it('CTRL-02 gives every key the hue of its phosphor', () => {
+  it('CTRL-08 gives every lamp the hue of its phosphor', () => {
     for (const id of PHOSPHOR_IDS) {
-      const colour = keyColour(id)
+      const colour = phosphorColour(id)
       const text = PHOSPHORS[id].text
       const strongest = (rgb: readonly number[]): number => rgb.indexOf(Math.max(...rgb))
       expect(strongest(colour)).toBe(strongest(text))

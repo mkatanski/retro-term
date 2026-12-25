@@ -21,7 +21,23 @@
       autocorrect="off"
       spellcheck="false"
     ></textarea>
-    <div data-testid="terminal-mirror" role="log" aria-label="Terminal output"></div>
+    <!-- A copy of the screen to read in. What is new on it is said by the announcer. -->
+    <div data-testid="terminal-mirror" role="log" aria-label="Terminal output" aria-live="off"></div>
+    <div data-testid="announcer" aria-live="polite"></div>
+    <!-- The tube draws the line; this is where its text is typed. -->
+    <div data-testid="find-line" hidden>
+      <input
+        data-testid="find"
+        type="search"
+        aria-label="Find"
+        aria-describedby="find-count"
+        autocapitalize="off"
+        autocomplete="off"
+        autocorrect="off"
+        spellcheck="false"
+      />
+      <div data-testid="find-count" id="find-count" role="status"></div>
+    </div>
     <div data-testid="osd" role="status"></div>
     <div data-testid="radar" role="status" tabindex="-1"></div>
     <div data-testid="message" role="alert"></div>

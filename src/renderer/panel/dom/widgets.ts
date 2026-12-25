@@ -1,15 +1,19 @@
+import { nameOf } from '@shared/button-legend'
+import { MAX_BUTTON_TEXT } from '@shared/buttons'
 import { commandInfo } from '@shared/commands'
 import { ariaShortcut, isModifier, spokenShortcut } from '../catalog/caps'
-import { PAGE_IDS, pageName, rowOf, type Row } from '../catalog/rows'
-import { changesOf, choiceIndex, factText, factoryText, idleReason, isChanged, shortcutOf, sliderValue } from '../catalog/values'
+import { chosenEntry, entriesOf } from '../catalog/lists'
+import { PAGE_IDS, pageName, rowOf, type ListRow, type Row } from '../catalog/rows'
+import { actionOf, changesOf, choiceIndex, factText, factoryText, idleReason, isChanged, shortcutOf, sliderValue } from '../catalog/values'
 import { IDLE_HELP } from '../catalog/words'
 import type { Picture } from '../draw/draw'
 import type { HitArea, Target } from '../draw/surface'
 import type { PanelView } from '../draw/view'
 import { BOARD, HIGH_KEYS } from '../figures/keyboard-keys'
 import { focusedRow, reachableRows } from '../layout'
-import { drawerWords } from '../model/drawer-words'
+import { drawerWords, writingWords, type DrawerWords } from '../model/drawer-words'
 import type { Happening } from '../model/events'
+import type { PanelState, WritingState } from '../model/state'
 
 export interface Box {
   readonly x: number
@@ -28,6 +32,8 @@ export interface Widget {
   readonly text?: string
   /** Where it is drawn, CSS px in the flat picture; null lies over the whole screen. */
   readonly box: Box | null
+  /** What is marked in a field, as it counts itself. */
+  readonly selection?: readonly [from: number, to: number]
   /** It has the keyboard. */
   readonly focus?: boolean
   /** What a click on it means. */
@@ -38,9 +44,16 @@ export interface Widget {
 type Find = (matches: (target: Target) => boolean) => Box | null
 
 const SPOKEN_KEYS: Readonly<Record<string, string>> = { Cmd: 'Command', Ctrl: 'Control', Alt: 'Option', Shift: 'Shift' }
-const BUTTON_NAMES: Readonly<Record<string, string>> = {
-  move: 'Move it', leave: 'Leave it', clear: 'No shortcut', cancel: 'Leave it', keep: 'Keep mine', restore: 'Restore',
-}
+/** A button is called what is drawn on it. */
+const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1).toLowerCase()}`
+
+/** The element that hears the letters while the text of a key is written. */
+export const WRITING_KEY = 'writing-text'
+const LIST_ID = 'rt-panel-list'
+const optionId = (index: number): string => `${LIST_ID}-${index}`
+
+/** Something is open that keeps the keyboard from the rows. */
+const isBusy = ({ recorder, restore, picker }: PanelState): boolean => recorder !== null || restore !== null || picker !== null
 
 const tabId = (page: string): string => `rt-panel-tab-${page}`
 export const rowElementId = (row: string): string => `rt-panel-row-${row.replace(/[^a-z0-9]+/gi, '-')}`
@@ -65,7 +78,7 @@ function rowWidget(row: Row, view: PanelView, find: Find, focused: boolean): Wid
   const box = find((target) => target.kind === 'row' && target.row === row.id && target.part === 'body')
   const base = { key: `row:${row.id}`, box, tabindex: focused ? '0' : '-1' }
   const attrs = { ...rowAttrs(row, view), tabindex: base.tabindex }
-  const focus = focused && state.recorder === null && state.restore === null && state.find === null
+  const focus = focused && !isBusy(state) && state.find === null
   switch (row.kind) {
     case 'slider': {
       const value = sliderValue(row, settings)
@@ -110,8 +123,21 @@ function rowWidget(row: Row, view: PanelView, find: Find, focused: boolean): Wid
         },
       }
     }
+    case 'list': {
+      const open = state.picker?.row === row.id && state.picker.writing === null
+      return {
+        key: base.key, tag: 'div', box, focus, click: { type: 'activate', row: row.id }, text: listText(row, state),
+        attrs: { ...attrs, role: 'combobox', 'aria-label': row.name, 'aria-haspopup': 'listbox', 'aria-expanded': String(open), ...(open ? { 'aria-controls': LIST_ID } : {}) },
+      }
+    }
     case 'info': return infoWidget(row, factText(row, machine), attrs, box, focus)
   }
+}
+
+/** What the row is set to now, as read out: `Types git status`, `System (zsh)`, `fish, gone, /opt/fish`. */
+function listText(row: ListRow, { settings, shells }: PanelState): string {
+  if (row.key === 'buttons') return nameOf(actionOf(row, settings))
+  return entriesOf(row, settings, shells)[chosenEntry(row, settings, shells)]?.name ?? ''
 }
 
 function infoWidget(row: Row, value: string, attrs: Record<string, string>, box: Box | null, focus: boolean): Widget {
@@ -127,7 +153,7 @@ function infoWidget(row: Row, value: string, attrs: Record<string, string>, box:
 
 function tabs(view: PanelView, find: Find): Widget {
   const { state } = view
-  const onDial = state.focus.kind === 'dial' && state.find === null && state.recorder === null && state.restore === null
+  const onDial = state.focus.kind === 'dial' && state.find === null && !isBusy(state)
   return {
     key: 'tabs', tag: 'div', box: null, attrs: { role: 'tablist', 'aria-label': 'Pages' },
     children: PAGE_IDS.map((page): Widget => {
@@ -166,7 +192,58 @@ const changeList = ({ state }: PanelView): Widget => ({
   })),
 })
 
+/** The open list of a row. The marked option has the keyboard, the selected one is what the row is set to. */
+function listbox({ state }: PanelView, find: Find): Widget[] {
+  const { picker, settings, shells } = state
+  const row = picker === null ? undefined : rowOf(picker.row)
+  if (row?.kind !== 'list' || picker?.writing !== null) return []
+  const chosen = chosenEntry(row, settings, shells)
+  return [{
+    key: 'list', tag: 'div', box: find((target) => target.kind === 'drawer'),
+    attrs: { role: 'listbox', id: LIST_ID, 'aria-label': row.name, 'data-list': row.id },
+    children: entriesOf(row, settings, shells).map(({ name, detail, group, help }, index): Widget => ({
+      key: `option:${index}`, tag: 'div', box: find((target) => target.kind === 'option' && target.index === index), text: name,
+      focus: index === picker.marked, click: { type: 'choose', index },
+      attrs: {
+        role: 'option', id: optionId(index), 'aria-selected': String(index === chosen), tabindex: index === picker.marked ? '0' : '-1',
+        'aria-description': row.key === 'shell' ? help : [group, detail === '' ? '' : `legend ${detail}`].filter((part) => part !== '').join(', '),
+      },
+    })),
+  }]
+}
+
+const drawerButtons = ({ buttons }: DrawerWords, find: Find): Widget[] => buttons.map((button): Widget => ({
+  key: `button:${button.id}`, tag: 'button', box: find((target) => target.kind === 'button' && target.button === button.id),
+  focus: button.chosen, click: { type: 'button', button: button.id },
+  attrs: { type: 'button', 'aria-label': sentence(button.text), tabindex: button.chosen ? '0' : '-1' },
+}))
+
+/** The text of a key. The input is a real one: dead keys, input methods and the letters of any language work in it. */
+function writer({ state }: PanelView, find: Find, { text, from, to, run, at }: WritingState): Widget[] {
+  const words = writingWords(state)
+  if (words === null) return []
+  return [{
+    key: 'writer', tag: 'div', box: find((target) => target.kind === 'drawer'), attrs: { role: 'dialog', 'aria-label': words.name, 'aria-modal': 'true' },
+    children: [
+      {
+        key: WRITING_KEY, tag: 'input', box: find((target) => target.kind === 'writing'), focus: at === 'text', selection: [from, to],
+        attrs: {
+          type: 'text', role: 'textbox', 'aria-label': words.name, value: text, maxlength: String(MAX_BUTTON_TEXT),
+          autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', tabindex: at === 'text' ? '0' : '-1',
+        },
+      },
+      {
+        key: 'writing-run', tag: 'div', box: find((target) => target.kind === 'button' && target.button === 'run'), focus: at === 'run', click: { type: 'button', button: 'run' },
+        attrs: { role: 'switch', 'aria-label': 'Return at the end', 'aria-checked': String(run), tabindex: at === 'run' ? '0' : '-1' },
+      },
+      ...drawerButtons(words, find),
+    ],
+  }]
+}
+
 function question(view: PanelView, find: Find): Widget[] {
+  const writing = view.state.picker?.writing
+  if (writing != null) return writer(view, find, writing)
   const words = drawerWords(view.state)
   if (words === null) return []
   const asks = words.buttons.some((button) => button.chosen)
@@ -179,11 +256,7 @@ function question(view: PanelView, find: Find): Widget[] {
         text: [words.prompt ?? (words.caps === null ? '' : spokenShortcut(words.caps.shortcut === '' ? null : words.caps.shortcut)), ...words.lines].filter((line) => line !== '').join(' '),
       },
       ...(view.state.restore === null ? [] : [changeList(view)]),
-      ...words.buttons.map((button): Widget => ({
-        key: `button:${button.id}`, tag: 'button', box: find((target) => target.kind === 'button' && target.button === button.id),
-        focus: button.chosen, click: { type: 'button', button: button.id },
-        attrs: { type: 'button', 'aria-label': BUTTON_NAMES[button.id] ?? button.text, tabindex: button.chosen ? '0' : '-1' },
-      })),
+      ...drawerButtons(words, find),
       ...(view.state.recorder === null ? [] : keyboardWidget(view, find)),
     ],
   }]
@@ -222,7 +295,7 @@ export function describe(view: PanelView, picture: Picture): Widget {
     ? { key: 'results', tag: 'div', box: null, attrs: { role: 'group', 'aria-label': 'Results', id: 'rt-panel-rows' }, children: rows }
     : { key: 'rows', tag: 'div', box: null, attrs: { role: 'tabpanel', id: 'rt-panel-rows', 'aria-labelledby': tabId(state.page) }, children: rows }
   const search: Widget[] = state.find === null ? [] : [{
-    key: 'find', tag: 'input', box: find((target) => target.kind === 'find'), focus: state.recorder === null && state.restore === null,
+    key: 'find', tag: 'input', box: find((target) => target.kind === 'find'), focus: !isBusy(state),
     attrs: {
       type: 'text', role: 'searchbox', 'aria-label': 'Find', readonly: '', 'aria-controls': 'rt-panel-rows', value: state.find.text,
       ...(focusId === null ? {} : { 'aria-activedescendant': rowElementId(focusId) }),
@@ -231,6 +304,6 @@ export function describe(view: PanelView, picture: Picture): Widget {
   return {
     key: 'dialog', tag: 'div', box: null,
     attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Settings', 'data-testid': 'settings', 'data-page': state.page, class: 'rt-panel' },
-    children: [...(searching ? search : [tabs(view, find)]), body, ...question(view, find), ...footer(view, picture, find)],
+    children: [...(searching ? search : [tabs(view, find)]), body, ...listbox(view, find), ...question(view, find), ...footer(view, picture, find)],
   }
 }

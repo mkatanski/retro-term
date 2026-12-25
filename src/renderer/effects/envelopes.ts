@@ -9,6 +9,8 @@ export const FLASH_SECONDS = 0.18
 export const WOBBLE_SECONDS = 0.3
 export const DEGAUSS_SECONDS = 1.4
 export const LAMP_DIP_SECONDS = 0.5
+/** The picture falls through its frame once. */
+export const ROLL_SECONDS = 0.7
 export const SYNC_LOSS_SECONDS = 0.2
 /** Opening and closing a screen of the monitor's own: just enough to be felt. */
 export const SCREEN_CHANGE_SECONDS = 0.12
@@ -32,6 +34,9 @@ export function warmUpRoll(age: number): number {
   const p = progress(age, 0.25, 0.85)
   return (1 - p) ** 3 % 1
 }
+
+/** The same once more, when the hold is lost on purpose. */
+export const rollAt = (age: number): number => (age > 0 && age < ROLL_SECONDS ? (1 - age / ROLL_SECONDS) ** 3 : 0)
 
 /** 0 full picture, 0.5 a line, 1 a dot. */
 export const collapseAt = (age: number): number => 0.5 * progress(age, 0, 0.25) + 0.5 * progress(age, 0.25, 0.5)

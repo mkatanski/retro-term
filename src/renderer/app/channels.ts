@@ -41,6 +41,8 @@ export interface ChannelsOptions {
   readonly attach: (session: TerminalSession) => void
   /** Output has arrived in the channel shown. */
   readonly onOutput: () => void
+  /** A program of any channel wants this on the clipboard: see decodeClipboard(). */
+  readonly onCopy: (channel: Channel, encoded: string) => void
 }
 
 /** The shell never got going: power off, fault on. */
@@ -139,6 +141,7 @@ export function createChannels(options: ChannelsOptions): ChannelBank {
       audio.bell()
       wake()
     },
+    onCopy: options.onCopy,
     onCommand: (channel, exitCode) => {
       if (channel !== bank.shown) return
       if (exitCode === null) director.commandStarted(now())

@@ -1,6 +1,7 @@
+import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { PtySession } from '@shared/ipc'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -11,6 +12,8 @@ import { PtyManager } from './pty-manager'
 import { MOST_UNREAD } from './pty-session'
 
 const TIMEOUT_MS = 8000
+
+const programOf = (pid: number): string => basename(spawnSync('/bin/ps', ['-o', 'comm=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim())
 
 /** Plays the renderer: collects output and acknowledges it unless told to hold back. */
 class Terminal {
@@ -36,6 +39,8 @@ class Terminal {
       onExit: ({ exitCode }) => {
         this.exitCode = exitCode
       },
+      onGone: () => undefined,
+      findJob: () => Promise.resolve(null),
     })
     this.session = this.manager.spawn({ cols: 80, rows: 24 })
   }
@@ -190,6 +195,8 @@ describe('a real shell behind PtyManager', () => {
     shell.type('echo job""=$!\r')
     await shell.until(() => /job=\d+\r/.test(shell.output))
     const survivor = Number(/job=(\d+)\r/.exec(shell.output)?.[1])
+    // Only once nohup has become sleep does it ignore the hangup.
+    await shell.until(() => programOf(survivor) === 'sleep')
     shell.type("sh -c 'echo fore=$$.; exec sleep 30'\r")
     await shell.until(() => /fore=\d+\./.test(shell.output))
     const foreground = Number(/fore=(\d+)\./.exec(shell.output)?.[1])

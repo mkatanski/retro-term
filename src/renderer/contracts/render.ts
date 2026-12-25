@@ -1,13 +1,14 @@
 import type { Settings } from '@shared/settings'
 import type { ChassisLayout } from '../chassis/layout'
+import type { ButtonFace } from './buttons'
 import type { CellGrid, CursorState } from './cell-grid'
-import type { ScreenImage, VectorScene } from './pictures'
+import type { ScreenArea, ScreenImage, VectorScene } from './pictures'
 import { ONE_CHANNEL, type ChannelState, type LedState, type SignalState } from './signal'
 
 /** How the physical controls look right now. */
 export interface ControlVisuals {
-  /** Phosphor button currently held down, 0..4, or -1. */
-  readonly pressedButton: number
+  /** Index of the programmable key that is held down, or -1. */
+  readonly pressedKey: number
   /** The name plate is in: held down, or kept there while the settings it opens are on the screen. */
   readonly plateIn: boolean
   /** Control under the pointer or keyboard focus, or null. */
@@ -15,18 +16,20 @@ export interface ControlVisuals {
 }
 
 /** Nobody touches the controls. */
-export const UNTOUCHED: ControlVisuals = { pressedButton: -1, plateIn: false, highlighted: null }
+export const UNTOUCHED: ControlVisuals = { pressedKey: -1, plateIn: false, highlighted: null }
 
 export const CONTROL_IDS = [
   'knob-brightness',
   'knob-glow',
   'knob-interference',
-  'button-color',
-  'button-ice',
-  'button-green',
-  'button-amber',
-  'button-p7',
+  'knob-phosphor',
   'knob-channel',
+  /** The programmable ones. */
+  'key-1',
+  'key-2',
+  'key-3',
+  'key-4',
+  'key-5',
   'speaker',
   /** The name plate opens the settings. */
   'plate',
@@ -44,9 +47,13 @@ export interface RenderInput {
   readonly leds: LedState
   readonly channels: ChannelState
   readonly controls: ControlVisuals
+  /** The programmable keys, left to right; one that is missing is blank. */
+  readonly keys: readonly ButtonFace[]
   /** Drawn together with the text; null for none. */
   readonly vectors: VectorScene | null
   readonly images: readonly ScreenImage[]
+  /** Something opaque stands here in front of the images. The grid has nothing behind it either. */
+  readonly plates: readonly ScreenArea[]
   /** Where the window lies on its display, -1..1 each way: the reflection on the glass moves against it. */
   readonly place: { readonly x: number; readonly y: number }
   /** `prefers-reduced-motion`: no pass may move, blink or flash anything of its own accord. */
@@ -54,8 +61,8 @@ export interface RenderInput {
 }
 
 /** The parts of a RenderInput that a lone terminal does not use. */
-export const PLAIN_SCENE: Pick<RenderInput, 'channels' | 'vectors' | 'images' | 'place'> = {
-  channels: ONE_CHANNEL, vectors: null, images: [], place: { x: 0, y: 0 },
+export const PLAIN_SCENE: Pick<RenderInput, 'channels' | 'keys' | 'vectors' | 'images' | 'plates' | 'place'> = {
+  channels: ONE_CHANNEL, keys: [], vectors: null, images: [], plates: [], place: { x: 0, y: 0 },
 }
 
 /** Where text lands, in CSS px relative to the screen rect's top-left corner. */
@@ -112,7 +119,7 @@ export interface BloomPass extends Resizable {
 
 /**
  * The monitor's body, lit by the room, the LEDs and the screen's own light.
- * Window-sized in device px, rgba16float, linear, premultiplied alpha (0 outside the body, soft shadow included).
+ * Window-sized in device px, rgba16float, linear, premultiplied alpha (0 outside the body, whose shadow macOS draws).
  * Inside the screen rect alpha is 0 and the colour is what the glass reflects: the composite pass adds it on top of
  * the picture and makes the result opaque.
  */

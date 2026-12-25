@@ -40,7 +40,7 @@ describe('PicturePass', () => {
   let pass: PicturePass
   let gpu: ReturnType<typeof fakeDevice>
   const encode = (images: readonly ScreenImage[]): GPUTextureView => {
-    const input = { settings: DEFAULT_SETTINGS, vectors: null, images } as unknown as RenderInput
+    const input = { settings: DEFAULT_SETTINGS, vectors: null, images, plates: [] } as unknown as RenderInput
     const encoder = { beginRenderPass: () => new Proxy({}, { get: () => () => undefined }) }
     return pass.encode({ encoder, input } as unknown as PassContext, TEXT)
   }

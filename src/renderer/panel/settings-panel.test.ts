@@ -3,6 +3,7 @@ import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from '@shared/setti
 import { afterEach, describe, expect, it } from 'vitest'
 import { computeLayout } from '../chassis/layout'
 import { PAGE_IDS, ROWS } from './catalog/rows'
+import { pageKey } from './model/testing'
 import { createSettingsPanel } from './settings-panel'
 import type { PanelAction, SettingsPanel } from './types'
 
@@ -18,6 +19,7 @@ interface Desk {
   calling: number[]
   load: number
   notice: string
+  clipboard: string
   /** Keys that reached the place where the terminal would listen. */
   readonly escaped: string[]
 }
@@ -32,7 +34,7 @@ function bench(start: Partial<Settings> = {}, window = { width: 1283, height: 86
   const root = document.createElement('div')
   document.body.append(root)
   const layout = computeLayout(window)
-  const desk: Desk = { root, settings: { ...DEFAULT_SETTINGS, ...start }, t: 100, ran: [], captured: [], copied: [], closes: 0, changes: 0, calling: [], load: 0.25, notice: '', escaped: [] }
+  const desk: Desk = { root, settings: { ...DEFAULT_SETTINGS, ...start }, t: 100, ran: [], captured: [], copied: [], closes: 0, changes: 0, calling: [], load: 0.25, notice: '', clipboard: '', escaped: [] }
   const made: Bench = Object.assign(desk, {
     panel: createSettingsPanel({
       root,
@@ -48,6 +50,7 @@ function bench(start: Partial<Settings> = {}, window = { width: 1283, height: 86
       run: (action) => desk.ran.push(action),
       captureShortcut: (on) => desk.captured.push(on),
       copy: (text) => desk.copied.push(text),
+      paste: () => Promise.resolve(made.clipboard),
       facts: () => ({ version: '0.2.0', electron: '45.8.2', chrome: '156.0', gpu: 'Apple M3', shell: '/bin/zsh', openChannels: 3, runningChannels: 3, calling: desk.calling, startedAt: 0, terminal: { cols: 83, rows: 16 }, notice: desk.notice }),
       load: () => desk.load,
       geometry: () => ({ layout, curvature: 0, sag: 0 }),
@@ -122,8 +125,8 @@ describe('PANEL-11 the hidden page', () => {
     const made = opened()
     expect(byRole(made, 'tablist', 'Pages')).toHaveLength(1)
     const tabs = byRole(made, 'tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Picture', 'Behaviour', 'Sound', 'Calls', 'Window', 'Keys', 'Service'])
-    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false', 'false', 'false', 'false'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Picture', 'Behaviour', 'Sound', 'Calls', 'Window', 'Programs', 'Buttons', 'Keys', 'Service'])
+    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(PAGE_IDS.map((page) => String(page === 'picture')))
     const [panel] = byRole(made, 'tabpanel')
     expect(panel?.getAttribute('aria-labelledby')).toBe(tabs[0]?.id)
     expect(tabs[0]?.getAttribute('aria-controls')).toBe(panel?.id)
@@ -143,7 +146,7 @@ describe('PANEL-11 the hidden page', () => {
     press(made, 'Digit2')
     expect(byRole(made, 'switch', 'Boot sequence')[0]?.getAttribute('aria-checked')).toBe('true')
     expect(buttons(made, 'Show the radar now')).toHaveLength(1)
-    press(made, 'Digit7')
+    press(made, pageKey('service'))
     expect(byRole(made, 'term').map((term) => term.textContent)).toEqual(['Version', 'Electron', 'Chrome', 'Gpu', 'Shell', 'Uptime', 'Channels'])
     expect(byRole(made, 'definition').map((value) => value.textContent)).toEqual(['RETRO-TERM 0.2.0', '45.8.2', '156.0', 'APPLE M3', '/bin/zsh', '1 MIN', '3 OF 8 OPEN'])
     expect(buttons(made, 'Restore factory settings')).toHaveLength(1)
@@ -155,14 +158,14 @@ describe('PANEL-11 the hidden page', () => {
 
   it('names a shortcut by its command and describes it in words', () => {
     const made = opened({ shortcuts: { degauss: 'Cmd+Shift+Y', 'toggle-sound': null } })
-    press(made, 'Digit6')
+    press(made, pageKey('keys'))
     const [degauss] = buttons(made, 'Degauss')
     expect([degauss?.getAttribute('aria-keyshortcuts'), degauss?.getAttribute('aria-description'), degauss?.dataset.changed]).toEqual(['Meta+Shift+Y', 'Command Shift Y, changed', 'true'])
     const [copy] = buttons(made, 'Copy')
     expect([copy?.getAttribute('aria-keyshortcuts'), copy?.getAttribute('aria-description')]).toEqual(['Meta+C', 'Command C'])
     expect(buttons(made, 'Sound')[0]?.getAttribute('aria-description')).toBe('No shortcut, changed')
     expect(buttons(made, 'Sound')[0]?.hasAttribute('aria-keyshortcuts')).toBe(false)
-    press(made, 'Digit5')
+    press(made, pageKey('window'))
     expect(buttons(made, 'Drop-down key')[0]?.getAttribute('aria-description')).toBe('Control Option T')
   })
 
@@ -175,7 +178,7 @@ describe('PANEL-11 the hidden page', () => {
   it('has a row for every row of every page, in view or not', () => {
     const made = opened({}, { width: 720, height: 520 })
     for (const page of PAGE_IDS) {
-      press(made, `Digit${PAGE_IDS.indexOf(page) + 1}`)
+      press(made, pageKey(page))
       const ids = [...dialog(made).querySelectorAll<HTMLElement>('[data-row]')].map((row) => row.dataset.row)
       expect(ids, page).toEqual(ROWS.filter((row) => row.page === page).map((row) => row.id))
     }
@@ -184,7 +187,7 @@ describe('PANEL-11 the hidden page', () => {
   it('keeps one status with the help line and the messages', () => {
     const made = opened()
     expect(byRole(made, 'status')).toHaveLength(1)
-    expect(status(made)).toBe('Coating of the tube. Also the five square keys.')
+    expect(status(made)).toBe('Coating of the tube. Also the switch marked PHOSPHOR.')
     press(made, 'KeyU')
     expect(status(made)).toBe('Nothing to undo.')
   })
@@ -238,7 +241,7 @@ describe('PANEL-04 real focus is the drawn focus', () => {
     expect(focusedName()).toBe('tab Behaviour')
     press(made, 'ArrowDown')
     expect(focusedName()).toBe('switch Boot sequence')
-    press(made, 'Digit7', 'End')
+    press(made, pageKey('service'), 'End')
     expect(focusedName()).toBe('definition Nothing changed')
   })
 
@@ -274,7 +277,7 @@ describe('PANEL-04 real focus is the drawn focus', () => {
       made.panel.setView(computeLayout(size), 2)
       expect(focusedName(), JSON.stringify(size)).toBe('slider Glow')
     }
-    expect(made.panel.metrics.cols).toBe(74)
+    expect(made.panel.metrics.cols).toBe(78)
   })
 
   it('follows a click that assistive technology makes on an element', () => {
@@ -320,7 +323,7 @@ describe('PANEL-06 keys stay in the screen', () => {
 describe('KEYS-06 the recorder in the page', () => {
   const recording = (): Bench => {
     const made = opened()
-    press(made, 'Digit6')
+    press(made, pageKey('keys'))
     buttons(made, 'Degauss')[0]?.click()
     return made
   }
@@ -373,7 +376,7 @@ describe('KEYS-06 the recorder in the page', () => {
 describe('PANEL-08 and PANEL-14 in the page', () => {
   it('asks in an alert dialog before it restores', () => {
     const made = opened({ glow: 0.9 })
-    press(made, 'Digit7')
+    press(made, pageKey('service'))
     buttons(made, 'Restore factory settings')[0]?.click()
     expect(byRole(made, 'alertdialog', 'Restore factory settings?')).toHaveLength(1)
     expect(focusedName()).toBe('button Keep mine')
@@ -412,7 +415,7 @@ describe('PANEL-09 what happens outside', () => {
 
   it('shows the state of the drop-down key', () => {
     const made = opened()
-    press(made, 'Digit5')
+    press(made, pageKey('window'))
     made.panel.setDropDownState('taken')
     expect(byRole(made, 'definition')[0]?.textContent).toBe('TAKEN')
   })
@@ -427,24 +430,157 @@ describe('PANEL-09 what happens outside', () => {
 
   it('PANEL-12 copies the lines of SERVICE', () => {
     const made = opened()
-    press(made, 'Digit7', 'Enter')
+    press(made, pageKey('service'), 'Enter')
     expect(made.copied).toEqual(['VERSION: RETRO-TERM 0.2.0\nELECTRON: 45.8.2\nCHROME: 156.0\nGPU: APPLE M3\nSHELL: /bin/zsh\nUPTIME: 1 MIN\nCHANNELS: 3 OF 8 OPEN'])
+  })
+})
+
+describe('PANEL-15 the lists and the text of a key on the hidden page', () => {
+  const written = (made: Bench): HTMLInputElement => {
+    const [input] = byRole(made, 'textbox')
+    if (!(input instanceof HTMLInputElement)) throw new Error('nothing is being written')
+    return input
+  }
+  /** Types as the browser does: the input changes, then says so. */
+  const type = (made: Bench, text: string, more: InputEventInit = {}): void => {
+    const input = written(made)
+    input.setRangeText(text, input.selectionStart ?? 0, input.selectionEnd ?? 0, 'end')
+    input.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, ...more }))
+  }
+  const writing = (start: Partial<Settings> = {}): Bench => {
+    const made = opened(start)
+    press(made, pageKey('buttons'), 'Enter', 'Home', 'ArrowDown', 'Enter')
+    return made
+  }
+
+  it('PANEL-11 has a combobox for each key that says what the key does', () => {
+    const made = opened({ buttons: [{ command: 'radar' }, { text: 'git status', run: true }, { text: 'ssh ', run: false }, null, { command: 'degauss' }] })
+    press(made, pageKey('buttons'))
+    expect(byRole(made, 'combobox').map((box) => `${box.getAttribute('aria-label') ?? ''}: ${box.textContent}`))
+      .toEqual(['Key 1: Process Radar', 'Key 2: Runs git status', 'Key 3: Types ssh', 'Key 4: Nothing', 'Key 5: Degauss'])
+    const [first, , , , last] = byRole(made, 'combobox')
+    expect([first?.getAttribute('aria-haspopup'), first?.getAttribute('aria-expanded'), first?.dataset.changed, last?.dataset.changed]).toEqual(['listbox', 'false', 'true', 'true'])
+    expect(focusedName()).toBe('combobox Key 1')
+  })
+
+  it('PANEL-11 has the open list as a listbox: the marked option has the focus, the one in use is selected', () => {
+    const made = opened()
+    press(made, pageKey('buttons'), 'Enter', 'ArrowDown')
+    const [list] = byRole(made, 'listbox', 'Key 1')
+    const [row] = byRole(made, 'combobox', 'Key 1')
+    expect([row?.getAttribute('aria-expanded'), row?.getAttribute('aria-controls')]).toEqual(['true', list?.id])
+    expect(focusedName()).toBe('option Close Channel')
+    expect([...(list?.querySelectorAll('[aria-selected="true"]') ?? [])].map((option) => option.textContent)).toEqual(['New Channel'])
+    expect(document.activeElement?.getAttribute('aria-description')).toBe('CHANNELS, legend CLOSE')
+    press(made, 'Escape')
+    expect([byRole(made, 'listbox').length, focusedName()]).toEqual([0, 'combobox Key 1'])
+  })
+
+  it('PANEL-05 takes the option that is clicked, also by assistive technology', () => {
+    const made = opened()
+    press(made, pageKey('buttons'))
+    byRole(made, 'combobox', 'Key 2')[0]?.click()
+    byRole(made, 'option').find((option) => option.textContent === 'Degauss')?.click()
+    expect([made.settings.buttons[1], focusedName(), made.ran]).toEqual([{ command: 'degauss' }, 'combobox Key 2', []])
+  })
+
+  it('SHELL-10 lists the shells it was told, whenever that comes', () => {
+    const made = opened()
+    press(made, pageKey('programs'), 'Enter')
+    expect(byRole(made, 'option').map((option) => option.textContent)).toEqual(['System'])
+    made.panel.setShells({ system: '/bin/zsh', shells: [{ path: '/bin/zsh', name: 'zsh', integrated: true }, { path: '/bin/dash', name: 'dash', integrated: false }] })
+    expect(byRole(made, 'option').map((option) => option.textContent)).toEqual(['System (zsh)', 'zsh, /bin/zsh', 'dash, /bin/dash'])
+    press(made, 'End', 'Enter')
+    expect([made.settings.shell, byRole(made, 'combobox', 'Shell')[0]?.textContent]).toEqual(['/bin/dash', 'dash, /bin/dash'])
+    made.panel.setShells({ system: '/bin/zsh', shells: [{ path: '/bin/zsh', name: 'zsh', integrated: true }] })
+    expect(byRole(made, 'combobox', 'Shell')[0]?.textContent).toBe('dash, gone, /bin/dash')
+  })
+
+  it('writes the text in a real input that has the focus, with every letter there is', () => {
+    const made = writing()
+    expect(focusedName()).toBe('textbox Text of key 1')
+    type(made, 'echo zażółć')
+    expect(written(made).value).toBe('echo zażółć')
+    press(made, 'Enter')
+    expect([made.settings.buttons[0], byRole(made, 'textbox').length, focusedName()]).toEqual([{ text: 'echo zażółć', run: true }, 0, 'combobox Key 1'])
+  })
+
+  it('leaves the input alone while an input method or a dead key is at work', () => {
+    const made = writing()
+    const input = written(made)
+    const key = (init: KeyboardEventInit): boolean => input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }))
+    expect(key({ key: 'Dead', code: 'KeyE', altKey: true })).toBe(true)
+    type(made, 'に', { isComposing: true })
+    // These confirm and leave the composition, not the text.
+    expect(key({ key: 'Enter', code: 'Enter', isComposing: true })).toBe(true)
+    expect(key({ key: 'Escape', code: 'Escape', isComposing: true })).toBe(true)
+    expect([written(made).value, made.settings.buttons[0]]).toEqual(['に', DEFAULT_SETTINGS.buttons[0]])
+    expect(key({ key: 'Enter', code: 'Enter' })).toBe(false)
+    expect(made.settings.buttons[0]).toEqual({ text: 'に', run: true })
+  })
+
+  it('keeps the cursor of the input and the drawn one together, both ways', () => {
+    const made = writing()
+    type(made, 'git status')
+    written(made).setSelectionRange(3, 3)
+    document.dispatchEvent(new Event('selectionchange'))
+    type(made, ' -P')
+    expect([written(made).value, written(made).selectionStart]).toEqual(['git -P status', 6])
+    press(made, 'Cmd+KeyA')
+    expect([written(made).selectionStart, written(made).selectionEnd]).toEqual([0, 13])
+    press(made, 'Cmd+KeyC')
+    expect(made.copied).toEqual(['git -P status'])
+  })
+
+  it('pastes one line of what is on the clipboard', async () => {
+    const made = writing()
+    made.clipboard = 'make\ntest'
+    press(made, 'Cmd+KeyV')
+    await Promise.resolve()
+    expect(written(made).value).toBe('maketest')
+    press(made, 'Cmd+KeyV', 'Escape', 'Escape')
+    await Promise.resolve()
+    expect([made.settings.buttons[0], byRole(made, 'textbox').length]).toEqual([DEFAULT_SETTINGS.buttons[0], 0])
+  })
+
+  it('PANEL-11 has the switch for Return beside the text, and both answers as buttons', () => {
+    const made = writing()
+    type(made, 'cd ')
+    press(made, 'Tab')
+    expect(focusedName()).toBe('switch Return at the end')
+    press(made, 'Space')
+    expect(byRole(made, 'switch', 'Return at the end')[0]?.getAttribute('aria-checked')).toBe('false')
+    buttons(made, 'Set it')[0]?.click()
+    expect(made.settings.buttons[0]).toEqual({ text: 'cd ', run: false })
+    press(made, 'Enter', 'Enter')
+    buttons(made, 'Back')[0]?.click()
+    expect(focusedName()).toBe('option A text')
+  })
+
+  it('KEYS-06 gives the shortcuts back to the menu while a list is open, also in find', () => {
+    const made = opened()
+    press(made, 'Slash')
+    expect(made.captured).toEqual([true])
+    press(made, 'KeyK', 'KeyE', 'KeyY', 'Space', 'Digit4', 'Enter')
+    expect([byRole(made, 'listbox').length, made.captured]).toEqual([1, [true, false]])
+    press(made, 'Escape')
+    expect(made.captured).toEqual([true, false, true])
   })
 })
 
 describe('the frames', () => {
   it('PANEL-07 has its own text size and cells, whatever the terminal has', () => {
     const made = bench({ fontSize: 50 })
-    expect([made.panel.fontSize, made.panel.metrics.cols, made.panel.metrics.rows]).toEqual([25, 104, 20])
+    expect([made.panel.fontSize, made.panel.metrics.cols, made.panel.metrics.rows]).toEqual([25, 106, 21])
     made.panel.setView(computeLayout({ width: 720, height: 520 }), 1)
-    expect([made.panel.fontSize, made.panel.metrics.cols, made.panel.metrics.rows]).toEqual([18.75, 55, 11])
+    expect([made.panel.fontSize, made.panel.metrics.cols, made.panel.metrics.rows]).toEqual([18.75, 58, 12])
   })
 
   it('gives the same frame while nothing changes, and a new one when something does', () => {
     const made = opened()
     const first = made.panel.frame(made.t)
     expect(made.panel.frame(made.t + 0.5)).toBe(first)
-    expect(first.grid.cols).toBe(104)
+    expect(first.grid.cols).toBe(106)
     expect(first.vectors?.count).toBeGreaterThan(100)
     expect(first.cursor.visible).toBe(false)
     press(made, 'ArrowDown')
@@ -453,11 +589,13 @@ describe('the frames', () => {
 
   it('highlights the twin on the chassis of the focused row', () => {
     const made = opened()
-    expect(made.panel.frame(made.t).highlighted).toBe('button-amber')
+    expect(made.panel.frame(made.t).highlighted).toBe('knob-phosphor')
     press(made, 'ArrowDown')
     expect(made.panel.frame(made.t).highlighted).toBe('knob-brightness')
     press(made, 'End', 'ArrowUp', 'ArrowUp', 'ArrowUp')
     expect(made.panel.frame(made.t).highlighted).toBeNull()
+    press(made, pageKey('buttons'), 'ArrowDown', 'ArrowDown')
+    expect(made.panel.frame(made.t).highlighted).toBe('key-2')
   })
 
   it('asks for a frame when a message ends, each second for the load and each minute for the uptime, else never', () => {
@@ -468,7 +606,7 @@ describe('the frames', () => {
     made.t += 10
     press(made, 'Digit2', 'ArrowDown')
     expect(made.panel.nextChange(made.t + 0.4)).toBe(Math.floor(made.t + 0.4) + 1)
-    press(made, 'Digit7')
+    press(made, pageKey('service'))
     expect(made.panel.nextChange(125)).toBe(180)
     made.panel.close(made.t)
     expect(made.panel.nextChange(made.t)).toBe(Infinity)
@@ -477,7 +615,7 @@ describe('the frames', () => {
   it('draws nothing by itself for the load where no field shows it', () => {
     const made = opened()
     made.panel.setView(computeLayout({ width: 720, height: 520 }), 1)
-    expect(made.panel.metrics.cols).toBe(55)
+    expect(made.panel.metrics.cols).toBe(58)
     press(made, 'Digit2', 'ArrowDown')
     const first = made.panel.frame(made.t)
     expect(made.panel.nextChange(made.t)).toBe(Infinity)
@@ -512,8 +650,9 @@ describe('the frames', () => {
     at('pointerdown', 30)
     const taken = made.settings.glow
     expect(taken).not.toBe(DEFAULT_SETTINGS.glow)
-    made.panel.setView(computeLayout({ width: 1284, height: 861 }), 2)
-    expect([made.panel.metrics.cols, made.panel.metrics.rows]).toEqual([104, 20])
+    const cells = [made.panel.metrics.cols, made.panel.metrics.rows]
+    made.panel.setView(computeLayout({ width: 1283, height: 862 }), 2)
+    expect([made.panel.metrics.cols, made.panel.metrics.rows]).toEqual(cells)
     at('pointermove', 40)
     expect(made.settings.glow).toBe(taken)
   })

@@ -1,4 +1,4 @@
-import type { DropDownState } from '@shared/ipc'
+import type { DropDownState, ShellList } from '@shared/ipc'
 import type { ChassisLayout } from '../chassis/layout'
 import type { CursorState } from '../contracts/cell-grid'
 import type { GridMetrics } from '../contracts/render'
@@ -8,7 +8,7 @@ import { factLines, type Machine } from './catalog/values'
 import { watchMouse } from './dom/mouse'
 import './dom/panel.css'
 import { WidgetTree } from './dom/render'
-import { describe, type Box } from './dom/widgets'
+import { describe, WRITING_KEY, type Box } from './dom/widgets'
 import { draw, motionAge, shownRow, type Picture } from './draw/draw'
 import type { PanelView } from './draw/view'
 import { isLive } from './figures/choose'
@@ -16,7 +16,7 @@ import type { Happening, KeyInput, PanelEvent } from './model/events'
 import { panelLayout } from './layout'
 import { NO_LOAD, noteLoad } from './load-history'
 import { reduce } from './model/reduce'
-import { initialState, type PanelState } from './model/state'
+import { initialState, takesShortcuts, type PanelState } from './model/state'
 import { statusOf } from './model/status'
 import { panelFontSize } from './panel-font-size'
 import { twinOf } from './twin'
@@ -72,7 +72,7 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
 
   /** Releases or takes the shortcuts of the menu and the global one, as the recorder and the find line need. */
   const syncCapture = (): void => {
-    const wanted = state.open && windowFocused && (state.recorder !== null || state.find !== null)
+    const wanted = state.open && windowFocused && takesShortcuts(state)
     if (wanted === capturing) return
     capturing = wanted
     options.captureShortcut(wanted)
@@ -104,7 +104,7 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
     drawnState = state
     drawn = print
     picture = draw(view, metrics)
-    frame = { grid: picture.grid, vectors: picture.vectors, cursor: NO_CURSOR, highlighted: twinOf(shownRow(view), state.settings) }
+    frame = { grid: picture.grid, vectors: picture.vectors, cursor: NO_CURSOR, highlighted: twinOf(shownRow(view)) }
     const rendered = tree.render(describe(view, picture), place)
     if (dialog !== rendered.root) {
       dialog?.remove()
@@ -127,6 +127,8 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
         case 'set': options.settings.set(effect.patch); break
         case 'run': options.run(effect.action); break
         case 'copy': options.copy(factLines(machineAt(event.t))); break
+        case 'copy-text': options.copy(effect.text); break
+        case 'paste': paste(); break
         case 'close': options.onClose(); break
       }
     }
@@ -140,9 +142,27 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
   const send = (event: Happening): void => {
     if (state.open) dispatch({ ...event, t: now() })
   }
+  function paste(): void {
+    void options.paste?.().then((text) => {
+      if (!disposed) send({ type: 'paste', text })
+    }, () => undefined)
+  }
+
+  /** The input in which the text of a key is written; it holds what somebody types before the state does. */
+  const writingInput = (): HTMLInputElement | null => {
+    const element = state.picker?.writing == null ? undefined : tree.element(WRITING_KEY)
+    return element instanceof HTMLInputElement ? element : null
+  }
+  /** Tells the screen what the input holds and what is marked in it, whoever has changed it. */
+  const readInput = (): void => {
+    const input = writingInput()
+    if (input !== null) send({ type: 'write', text: input.value, from: input.selectionStart ?? input.value.length, to: input.selectionEnd ?? input.value.length })
+  }
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (!state.open) return
+    // An input method and dead keys mean the letters they make, not the screen: Return only confirms them.
+    if (writingInput() === event.target && (event.isComposing || event.key === 'Dead' || event.key === 'Process')) return
     // Not stopped: the app hears the key for its click. The terminal cannot, its input is not in here.
     if (dispatch({ type: 'key', key: keyOf(event), t: now() })) event.preventDefault()
   }
@@ -171,6 +191,7 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
     element.addEventListener('keydown', onKeyDown)
     element.addEventListener('keyup', onKeyUp)
     element.addEventListener('click', onClick)
+    element.addEventListener('input', readInput)
     element.addEventListener('focusout', onFocusOut)
   }
 
@@ -187,6 +208,10 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
       refresh(now())
     }
   }
+  const onSelection = (): void => {
+    if (writingInput() === document.activeElement) readInput()
+  }
+  document.addEventListener('selectionchange', onSelection)
   window?.addEventListener('blur', onBlur)
   window?.addEventListener('focus', onFocus)
 
@@ -247,6 +272,9 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
     setDropDownState(next: DropDownState) {
       dispatch({ type: 'drop-down', state: next, t: now() })
     },
+    setShells(shells: ShellList) {
+      dispatch({ type: 'shells', shells, t: now() })
+    },
     settingsChanged(t) {
       heard(t)
       dispatch({ type: 'settings', settings: options.settings.current, t })
@@ -280,6 +308,7 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
       if (capturing) options.captureShortcut(false)
       capturing = false
       stopMouse()
+      document.removeEventListener('selectionchange', onSelection)
       window?.removeEventListener('blur', onBlur)
       window?.removeEventListener('focus', onFocus)
       dialog?.remove()

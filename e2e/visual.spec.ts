@@ -1,5 +1,6 @@
 import { expect, test } from './support/fixtures'
 import { brightestColor, difference, hue, luminance, meanColor, saturation, type Region } from './support/pixels'
+import { cells, play, STILL } from './support/stage'
 import type { Terminal } from './support/terminal'
 
 /** Fills the top rows with solid text and leaves the lower half as bare raster. */
@@ -102,4 +103,24 @@ test('TEXT-04 an icon that no font has leaves its cell empty instead of drawing 
   const empty = await brightest(6)
   expect(await brightest(3)).toBeGreaterThan(5 * empty)
   expect(await brightest(1)).toBeLessThan(1.5 * empty)
+})
+
+test('TEXT-07 signs are joined on the glass only: the text and a copy stay as typed, and a selection shows the letters', async ({ launch }) => {
+  const term = await launch({ settings: { ...STILL, effects: 'off', fontSize: 50, ligatures: true } })
+  await play(term, "print -r -- 'M => M  ====  M'")
+  await term.waitForText(/^M => M {2}==== {2}M$/m)
+  /** Light where a cell meets the next one, against the light in its middle. */
+  const joint = async (col: number): Promise<number> => {
+    const [border, middle] = [await cells(term, col + 0.95, 0, 0.1, 1), await cells(term, col + 0.45, 0, 0.1, 1)]
+    const shot = await term.settledShot(await cells(term, col, 0, 2, 1))
+    return luminance(brightestColor(shot, border)) / luminance(brightestColor(shot, middle))
+  }
+  // The lines of the arrow go through the border of its two cells; those of a rule of ==== stop before it.
+  expect(await joint(2)).toBeGreaterThan(0.9)
+  expect(await joint(8)).toBeLessThan(0.6)
+
+  await term.command('select-all')
+  await expect.poll(async () => Math.abs((await joint(2)) - (await joint(8)))).toBeLessThan(0.1)
+  await term.copy()
+  await expect.poll(() => term.clipboard()).toContain('M => M  ====  M')
 })

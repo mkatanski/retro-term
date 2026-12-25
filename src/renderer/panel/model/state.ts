@@ -1,5 +1,5 @@
 import type { CommandId } from '@shared/commands'
-import type { DropDownState } from '@shared/ipc'
+import type { DropDownState, ShellList } from '@shared/ipc'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import type { Modifier } from '../catalog/caps'
 import type { PageId } from '../catalog/rows'
@@ -46,6 +46,31 @@ export interface RestoreState {
   readonly choice: 'keep' | 'restore'
 }
 
+/** The text of a key while it is written. A real input holds it (dead keys, input methods), and this says the same. */
+export interface WritingState {
+  readonly text: string
+  /** What is marked in it, as the input counts; the same twice for a cursor. */
+  readonly from: number
+  readonly to: number
+  /** Return follows the text. */
+  readonly run: boolean
+  /** Whether the text or the switch for Return has the keyboard. */
+  readonly at: 'text' | 'run'
+}
+
+/** The open list of a row. */
+export interface PickerState {
+  readonly row: string
+  /** The entry Return takes. */
+  readonly marked: number
+  /** First entry in view after the pointer or the wheel was used; null follows the mark. */
+  readonly scroll: number | null
+  /** Letters typed to find an entry. Those that follow each other closely belong together. */
+  readonly sought: { readonly text: string; readonly at: number } | null
+  /** Takes the place of the list. */
+  readonly writing: WritingState | null
+}
+
 export interface Motion {
   readonly kind: 'open' | 'page'
   readonly at: number
@@ -60,6 +85,8 @@ export interface PanelState {
   readonly size: { readonly cols: number; readonly rows: number }
   readonly settings: Settings
   readonly dropDown: DropDownState
+  /** The shells of this machine; null until main has said which. */
+  readonly shells: ShellList | null
   readonly page: PageId
   readonly focus: Focus
   /** The row last focused on each page. */
@@ -74,6 +101,7 @@ export interface PanelState {
   readonly typed: { readonly row: string; readonly text: string } | null
   readonly recorder: RecorderState | null
   readonly restore: RestoreState | null
+  readonly picker: PickerState | null
   readonly find: FindState | null
   readonly undo: readonly Step[]
   readonly redo: readonly Step[]
@@ -87,11 +115,15 @@ export const SAME_STEP_SECONDS = 2
 /** A Return or click this soon after the question appeared was not meant for it. */
 export const RESTORE_GUARD_SECONDS = 0.3
 
+/** A letter this soon after the last one goes on with the same word. */
+export const SAME_WORD_SECONDS = 1
+
 export const initialState = (settings: Settings = DEFAULT_SETTINGS): PanelState => ({
   open: false,
   size: { cols: 104, rows: 20 },
   settings,
   dropDown: 'off',
+  shells: null,
   page: 'picture',
   focus: { kind: 'row', id: 'phosphor' },
   remembered: {},
@@ -102,9 +134,16 @@ export const initialState = (settings: Settings = DEFAULT_SETTINGS): PanelState 
   typed: null,
   recorder: null,
   restore: null,
+  picker: null,
   find: null,
   undo: [],
   redo: [],
   message: null,
   motion: null,
 })
+
+/**
+ * A shortcut only is a key now, because one is being recorded or looked up: neither the menu nor macOS may act on it.
+ * An open list takes letters, not shortcuts, so with one the menu hears them again, wherever it was opened.
+ */
+export const takesShortcuts = ({ recorder, find, picker }: PanelState): boolean => recorder !== null || (find !== null && picker === null)

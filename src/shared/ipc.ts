@@ -1,4 +1,5 @@
-import type { MenuCommand } from './commands'
+import type { ApiAnswer, ApiNotice, ApiRequest } from './api'
+import type { CommandId, MenuCommand } from './commands'
 import type { Settings } from './settings'
 
 export type { MenuCommand } from './commands'
@@ -12,15 +13,20 @@ export const IPC = {
   ptyKill: 'pty:kill',
   ptyData: 'pty:data',
   ptyExit: 'pty:exit',
+  ptyJob: 'pty:job',
+  shells: 'shells:list',
+  linkOpen: 'links:open',
   settingsGet: 'settings:get',
   settingsSet: 'settings:set',
   settingsChanged: 'settings:changed',
   clipboardRead: 'clipboard:read',
   clipboardWrite: 'clipboard:write',
   menuCommand: 'menu:command',
+  menuPopUp: 'menu:pop-up',
   windowCommand: 'window:command',
   windowPlace: 'window:place',
   windowLowered: 'window:lowered',
+  windowDrawn: 'window:drawn',
   callsWaiting: 'app:calls-waiting',
   systemLoad: 'system:load',
   watchProcesses: 'system:watch-processes',
@@ -28,6 +34,10 @@ export const IPC = {
   captureShortcut: 'shortcuts:capture',
   dropDownState: 'shortcuts:drop-down-state',
   dropDownChanged: 'shortcuts:drop-down-changed',
+  apiRequest: 'api:request',
+  apiAnswer: 'api:answer',
+  apiNotice: 'api:notice',
+  apiGone: 'api:gone',
 } as const
 
 export interface AppInfo {
@@ -64,9 +74,14 @@ export interface WindowPlace {
 /** Whether the shortcut that works in every app could be registered; 'taken' when another app has it. */
 export type DropDownState = 'off' | 'ready' | 'taken'
 
-export interface PtySpawnOptions {
+export interface PtySize {
   readonly cols: number
   readonly rows: number
+}
+
+export interface PtySpawnOptions extends PtySize {
+  /** Where the shell starts. The home directory when it is left out or not there. */
+  readonly cwd?: string
 }
 
 export interface PtySession {
@@ -76,6 +91,8 @@ export interface PtySession {
   readonly shell: string
   /** True when the OSC 133 shell integration was injected. */
   readonly integrated: boolean
+  /** What this machine was called when the shell started, and so what the shell calls it (OSC 7). */
+  readonly host: string
 }
 
 export interface PtyDataEvent {
@@ -88,8 +105,35 @@ export interface PtyExitEvent {
   readonly exitCode: number
 }
 
-export const WINDOW_COMMANDS = ['close', 'minimize', 'toggle-fullscreen'] as const
+/** Every command of the table that main carries out. */
+export const WINDOW_COMMANDS = ['close', 'minimize', 'full-screen', 'window-zoom', 'drop-down'] as const satisfies readonly Exclude<CommandId, MenuCommand>[]
 export type WindowCommand = (typeof WINDOW_COMMANDS)[number]
+
+/** A shell that is installed on this machine. */
+export interface ShellInfo {
+  readonly path: string
+  /** Base name, e.g. "fish"; with its origin when there is another of that name, e.g. "bash (Homebrew)". */
+  readonly name: string
+  /** It gets the integration: marks for commands, their exit codes and the working directory. */
+  readonly integrated: boolean
+}
+
+export interface ShellList {
+  /** What an empty `shell` in the settings stands for. */
+  readonly system: string
+  /** Those that can be started now. The one in the settings is among them unless it is gone. */
+  readonly shells: readonly ShellInfo[]
+}
+
+/** `shown`: opening it would have run something, so the Finder shows where it is. */
+export type LinkOutcome = 'opened' | 'shown' | 'refused'
+
+/** What the menu under the pointer is about. */
+export interface PopUpContext {
+  readonly hasSelection: boolean
+  /** The target of the link under the pointer, or null. */
+  readonly link: string | null
+}
 
 export type Unsubscribe = () => void
 
@@ -108,8 +152,21 @@ export interface RetroTermBridge {
     ack(id: string, chars: number): void
     /** Hangs up. No exit event follows. */
     kill(id: string): void
+    /** Name of the program that has the terminal, or null while it is the shell itself. */
+    job(id: string): Promise<string | null>
     onData(listener: (event: PtyDataEvent) => void): Unsubscribe
     onExit(listener: (event: PtyExitEvent) => void): Unsubscribe
+  }
+  readonly shells: {
+    list(): Promise<ShellList>
+  }
+  readonly links: {
+    /** Only web, mail and file addresses are opened. */
+    open(target: string): Promise<LinkOutcome>
+  }
+  readonly files: {
+    /** Where a file that was dropped on the page lies; '' for one that is not on the disk. */
+    pathOf(file: File): string
   }
   readonly settings: {
     get(): Promise<Settings>
@@ -122,6 +179,8 @@ export interface RetroTermBridge {
   }
   readonly menu: {
     onCommand(listener: (command: MenuCommand) => void): Unsubscribe
+    /** Opens the context menu at the pointer. What is chosen comes back as a command. */
+    popUp(context: PopUpContext): void
   }
   readonly window: {
     command(command: WindowCommand): void
@@ -129,6 +188,8 @@ export interface RetroTermBridge {
     onPlace(listener: (place: WindowPlace) => void): Unsubscribe
     /** The user has called the monitor down from the top edge, and is there. */
     onLowered(listener: () => void): Unsubscribe
+    /** The monitor has been drawn in another size: its shadow has to be made anew. */
+    drawn(): void
   }
   readonly system: {
     /** Load of all cores together, 0..1, about every two seconds and only when it has changed noticeably. */
@@ -142,6 +203,14 @@ export interface RetroTermBridge {
     capture(on: boolean): void
     dropDownState(): Promise<DropDownState>
     onDropDownState(listener: (state: DropDownState) => void): Unsubscribe
+  }
+  /** Programs that work the monitor (docs/api.md). Main has checked who they are and what they say. */
+  readonly api: {
+    onRequest(listener: (request: ApiRequest) => void): Unsubscribe
+    answer(answer: ApiAnswer): void
+    notify(notice: ApiNotice): void
+    /** A client has left: everything it held is to go. */
+    onGone(listener: (client: number) => void): Unsubscribe
   }
 }
 

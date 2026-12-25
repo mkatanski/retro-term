@@ -1,6 +1,8 @@
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { describe, expect, it, vi } from 'vitest'
 import type { Channel } from '../channels'
+import type { ScenePlace } from '@shared/api'
+import { createFakeStage, scene as sceneOf, type FakeStage } from '../api/testing'
 import { computeLayout } from '../chassis/layout'
 import { createTestSession } from '../terminal/testing'
 import { createScreenPictures } from './screen-pictures'
@@ -12,7 +14,16 @@ const NEVER = Number.POSITIVE_INFINITY
 function setup(patch: Partial<Settings> = {}, reducedMotion = false) {
   const shell = createTestSession(20, 5)
   const boot = createTestSession(20, 5)
-  const scene = { isBooting: false, presentAt: 0 }
+  const scene = { isBooting: false, presentAt: 0, isSearching: false }
+  const stages: Partial<Record<ScenePlace, FakeStage>> = {}
+  const show = (place: ScenePlace, next?: number): FakeStage => {
+    const stage = createFakeStage(next === undefined ? {} : { next })
+    stage.show('1:a', sceneOf('a', { place }), 0)
+    stages[place] = stage
+    return stage
+  }
+  const covered = { col: -1 }
+  const linked: unknown[] = []
   const images = { visible: vi.fn(() => []), isAnimating: () => true }
   const frame = { grid: boot.session.grid, vectors: null }
   const radarFrame = vi.fn(() => ({ ...frame, vectors: { strokes: new Float32Array(), count: 0, revision: 0 } }))
@@ -25,12 +36,15 @@ function setup(patch: Partial<Settings> = {}, reducedMotion = false) {
       fontSize: 18.75, metrics: PANEL, isAnimating: () => false, nextChange: (t) => t + 1,
     },
     radar: { frame: radarFrame, nextChange: (t) => t + 1 / 30 },
+    programs: { stage: (place) => stages[place] ?? null, get covered() { return [{ left: covered.col, top: 0, right: covered.col + 1, bottom: 5 }] } },
+    links: { draw: (grid, session) => { linked.push(session); return grid } },
+    isSearching: () => scene.isSearching,
     view: () => ({ layout: computeLayout({ width: 1283, height: 861 }), dpr: 2, fontSize: 25, metrics: TERMINAL }),
     settings: () => ({ ...DEFAULT_SETTINGS, ...patch }),
     reducedMotion: () => reducedMotion,
     presentAt: () => scene.presentAt,
   })
-  return { pictureOf, shell, boot, scene, images, radarFrame }
+  return { pictureOf, shell, boot, scene, images, radarFrame, show, covered, linked }
 }
 
 describe('createScreenPictures', () => {
@@ -87,5 +101,78 @@ describe('createScreenPictures', () => {
     expect(still({}, false)).toMatchObject([0, { still: false }])
     expect(still({ effects: 'off' }, false)).toMatchObject([0, { still: true }])
     expect(still({}, true)).toMatchObject([0, { still: true }])
+  })
+
+  it('SCENE-02 lays scenes over the terminal, which stays as it is', async () => {
+    const { pictureOf, shell, show } = setup({ phosphor: 'green' })
+    await shell.feed('hello')
+    const stage = show('terminal', 7)
+    const picture = pictureOf('terminal', 0)
+    expect(picture).toMatchObject({ vectors: { count: 1 }, next: 7, metrics: TERMINAL })
+    expect(picture.grid).not.toBe(shell.session.grid)
+    expect(stage.views[0]).toMatchObject({ metrics: TERMINAL, still: false, tube: { phosphor: 'green' } })
+  })
+
+  it('SCENE-02 a cursor under an opaque scene is not seen, and comes back', () => {
+    const { pictureOf, shell, show, covered } = setup()
+    show('terminal')
+    expect(pictureOf('terminal', 0).cursor).toBe(shell.session.cursor)
+    covered.col = shell.session.cursor.col
+    const { cursor } = pictureOf('terminal', 0)
+    expect(cursor).toEqual({ ...shell.session.cursor, visible: false })
+    expect(pictureOf('terminal', 1).cursor, 'the same one, or every frame would count as a change').toBe(cursor)
+    covered.col = -1
+    expect(pictureOf('terminal', 2).cursor.visible).toBe(shell.session.cursor.visible)
+  })
+
+  it('SCENE-05 a scene keeps to the idle rate while the terminal rests, and never holds up what is typed', async () => {
+    const { pictureOf, shell, scene, show } = setup()
+    expect(pictureOf('terminal', 10).calm).toBe(false)
+    show('terminal')
+    expect(pictureOf('terminal', 10).calm).toBe(false)
+    expect(pictureOf('terminal', 12).calm).toBe(true)
+    await shell.feed('x')
+    expect(pictureOf('terminal', 12.1).calm).toBe(false)
+    expect(pictureOf('terminal', 14).calm).toBe(true)
+    scene.presentAt = 14.5
+    expect(pictureOf('terminal', 15).calm).toBe(false)
+  })
+
+  it('SCENE-02 a scene for the idle screen takes the place of the process radar, in the cells of the terminal', () => {
+    const { pictureOf, show, radarFrame } = setup()
+    const stage = show('idle', 9)
+    const picture = pictureOf('radar', 5)
+    expect(picture).toMatchObject({ vectors: { count: 1 }, metrics: TERMINAL, fontSize: 25, next: 9, calm: true, cursor: { visible: false } })
+    expect(picture.grid.chars.every((char) => char === '')).toBe(true)
+    expect(stage.views).toHaveLength(1)
+    expect(radarFrame).not.toHaveBeenCalled()
+    expect(pictureOf('terminal', 5).vectors).toBeNull()
+  })
+
+  it('SCENE-02 hides the pictures of the terminal behind an opaque scene', () => {
+    const { pictureOf, show, covered } = setup()
+    covered.col = 2
+    expect(pictureOf('terminal', 0).plates).toEqual([])
+    show('terminal')
+    const { originX, originY, cellWidth, cellHeight } = TERMINAL
+    expect(pictureOf('terminal', 0).plates).toEqual([{ x: originX + 2 * cellWidth, y: originY, width: cellWidth, height: 5 * cellHeight }])
+  })
+
+  it('LINK-02 only the terminal has links', () => {
+    const { pictureOf, shell, linked } = setup()
+    pictureOf('terminal', 0)
+    pictureOf('radar', 1)
+    pictureOf('settings', 2)
+    expect(linked).toEqual([shell.session, null, null])
+  })
+
+  it('SCENE-02 FIND-01 nothing stands in front of the text while the user searches it', () => {
+    const { pictureOf, shell, show, scene } = setup()
+    const stage = show('terminal', 7)
+    scene.isSearching = true
+    expect(pictureOf('terminal', 0)).toMatchObject({ grid: shell.session.grid, vectors: null, plates: [], next: NEVER })
+    expect(stage.views).toEqual([])
+    scene.isSearching = false
+    expect(pictureOf('terminal', 1)).toMatchObject({ vectors: { count: 1 }, next: 7 })
   })
 })

@@ -1,8 +1,18 @@
 import type { Terminal } from '@xterm/headless'
 
 /** What is used here of the inside of @xterm/headless 6.0.0. */
+interface Lines {
+  readonly length: number
+  readonly maxLength: number
+  readonly onInsertEmitter: { fire(event: { readonly amount: number }): void }
+  readonly onTrimEmitter: { fire(amount: number): void }
+  push(line: object): void
+  set(index: number, line: object): void
+}
+
 interface ScreenBuffer {
-  readonly lines: { readonly length: number, push(line: object): void }
+  readonly lines: Lines
+  _reflowSmaller(cols: number, rows: number): void
   ybase: number
   ydisp: number
   getNullCell(): object
@@ -27,9 +37,10 @@ const ALL = 2
  * - https://github.com/xtermjs/xterm.js/issues/6063 (rows without a line after a resize).
  * Any other exception while parsing costs the rest of that piece of output, not the terminal.
  *
- * Returns what has to run after every resize. Drop this once a release has the repairs.
+ * Returns what has to be called to resize it, which works around one more: see `reflowRight`. Drop this once a release
+ * has the repairs.
  */
-export function repairXterm(terminal: Terminal): () => void {
+export function repairXterm(terminal: Terminal): (cols: number, rows: number) => void {
   const { _bufferService: { buffers }, _inputHandler: handler } = internals(terminal)
   const fillRows = (): void => {
     fill(buffers.normal, terminal.rows)
@@ -55,7 +66,50 @@ export function repairXterm(terminal: Terminal): () => void {
       return undefined
     }
   }
-  return fillRows
+  return (cols, rows) => {
+    // Another object after every reset of the terminal.
+    const restore = reflowRight(buffers.normal)
+    try {
+      terminal.resize(cols, rows)
+    } finally {
+      restore()
+    }
+    fillRows()
+  }
+}
+
+/**
+ * When long lines need more rows than a full scrollback has room for, xterm drops the oldest, but
+ * - writes rows of a line that is dropped in part before the first place of its ring, which is the last one: the row
+ *   with the prompt shows old text,
+ * - moves markers up by the rows that it had to add in the dropped part, too, although it never moved them down for
+ *   those: they point to other lines, or are gone.
+ */
+function reflowRight(buffer: ScreenBuffer): () => void {
+  const { lines } = buffer
+  const { onInsertEmitter, onTrimEmitter } = lines
+  const reflow = buffer._reflowSmaller.bind(buffer)
+  const own = { set: lines.set.bind(lines), inserted: onInsertEmitter.fire.bind(onInsertEmitter), trimmed: onTrimEmitter.fire.bind(onTrimEmitter) }
+
+  buffer._reflowSmaller = (cols, rows) => {
+    // Markers have been moved down by the rows that count here, and so they go up by what is too much of these.
+    let count = lines.length
+    lines.set = (index, line) => { if (index >= 0) own.set(index, line) }
+    onInsertEmitter.fire = (event) => {
+      count += event.amount
+      own.inserted(event)
+    }
+    onTrimEmitter.fire = () => { own.trimmed(Math.max(0, count - lines.maxLength)) }
+    try {
+      reflow(cols, rows)
+    } finally {
+      // The methods of their classes show again.
+      Reflect.deleteProperty(lines, 'set')
+      Reflect.deleteProperty(onInsertEmitter, 'fire')
+      Reflect.deleteProperty(onTrimEmitter, 'fire')
+    }
+  }
+  return () => { Reflect.deleteProperty(buffer, '_reflowSmaller') }
 }
 
 /** Adds the missing lines below the screen, which stays as it is. A full buffer gives up its oldest line for each. */

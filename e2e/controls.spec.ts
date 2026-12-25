@@ -67,23 +67,124 @@ test('CTRL-01 the drawn pointer turns with the knob', async ({ term }) => {
   await expect.poll(async () => difference(low, await term.shot(), region).changed).toBeGreaterThan(0.015)
 })
 
-test('CTRL-02 exactly one button is lit, amber at first, in the colour of its preset', async ({ term }) => {
-  await expect(term.phosphor('amber')).toHaveAttribute('aria-checked', 'true')
-  const { buttons } = (await term.stats()).layout
-  const colorOf = async (index: 0 | 1 | 2 | 3) => meanColor(await term.settledShot(buttons[index]), buttons[index])
+test('CTRL-08 the colour of the tube is a switch like the one for the channels, with a lamp for every preset', async ({ term }) => {
+  await term.expectPhosphor('amber')
+  await expect(term.page.getByRole('radio')).toHaveCount(0)
+  for (const id of ['p7', 'color', 'ice', 'green', 'amber'] as const) {
+    // Forward with a click on the knob, around the end.
+    await term.phosphorSwitch.click()
+    await term.expectPhosphor(id)
+    await expect(term.root).toHaveAttribute('data-phosphor', id)
+    await expect(term.page.locator('[data-testid^="phosphor-"][data-state="shown"]')).toHaveCount(1)
+  }
+  await term.pickPhosphor('ice')
+  await term.expectPhosphor('ice')
+  await expect(term.input).toBeFocused()
+  await expect.poll(async () => (await term.settings()).phosphor).toBe('ice')
+})
 
-  const lit = await colorOf(3)
+test('CTRL-08 the switch points at another lamp after a turn', async ({ term }) => {
+  const { knob } = (await term.stats()).layout.phosphorSwitch
+  const region = around(knob)
+  await expect(term.osd).toHaveText('')
+  const before = await term.settledShot(region)
+  await term.pickPhosphor('ice')
+  await expect(term.osd).toHaveText('')
+  await expect.poll(async () => difference(before, await term.shot(), region).changed).toBeGreaterThan(0.015)
+})
+
+test('CTRL-09 a lit key glows in the colour of the phosphor, the others stay grey', async ({ launch }) => {
+  const term = await launch({ settings: { buttons: [{ command: 'phosphor-green' }, { command: 'toggle-sound' }, { command: 'phosphor-amber' }, null, null] } })
+  const { keys } = (await term.stats()).layout
+  const colorOf = async (index: number) => {
+    const key = keys[index]
+    if (key === undefined) throw new Error(`There is no key ${index + 1}`)
+    return meanColor(await term.settledShot(key), key)
+  }
+  await expect(term.key(3)).toHaveAttribute('aria-pressed', 'true')
+  const lit = await colorOf(2)
   expect(hue(lit)).toBeLessThan(45)
   expect(saturation(lit)).toBeGreaterThan(saturation(await colorOf(0)))
 
-  for (const id of ['color', 'ice', 'green', 'amber'] as const) {
-    await term.pickPhosphor(id)
-    await expect(term.page.getByRole('radio', { checked: true })).toHaveCount(1)
-  }
-  await term.pickPhosphor('green')
-  const green = await colorOf(2)
+  await term.key(1).click()
+  await term.expectPhosphor('green')
+  await expect(term.key(1)).toHaveAttribute('aria-pressed', 'true')
+  await expect(term.key(3)).toHaveAttribute('aria-pressed', 'false')
+  const green = await colorOf(0)
   expect(hue(green)).toBeGreaterThan(80)
   expect(hue(green)).toBeLessThan(180)
+})
+
+test('CTRL-09 a key does its job for the shell in front, and leaves the keyboard with it', async ({ launch }) => {
+  const term = await launch({
+    settings: { buttons: [{ command: 'channel-new' }, { text: 'print key-$((40 + 2))', run: true }, { text: 'print half', run: false }, { command: 'radar' }, { command: 'settings' }] },
+  })
+  await term.key(2).click()
+  await term.waitForText(/^key-42$/m)
+  await term.key(3).click()
+  await expect(term.input).toBeFocused()
+  await term.run('-typed')
+  await term.waitForText(/^half-typed$/m)
+  await term.key(1).click()
+  await term.expectChannel(2)
+  await term.waitForPrompt()
+  await term.key(2).click()
+  await term.waitForText(/^key-42$/m)
+
+  // A switch lights its key, and the key takes back what it did.
+  for (const [number, screen] of [[4, 'radar'], [5, 'settings']] as const) {
+    await term.key(number).click()
+    await term.expectScreen(screen)
+    await expect(term.key(number)).toHaveAttribute('aria-pressed', 'true')
+    await term.key(number).click()
+    await term.expectScreen('terminal')
+    await expect(term.key(number)).toHaveAttribute('aria-pressed', 'false')
+  }
+})
+
+test('CTRL-09 a key let go beside itself does nothing', async ({ term }) => {
+  const box = await term.key(1).boundingBox()
+  if (box === null) throw new Error('The key has no box')
+  await term.page.mouse.move(box.x + 5, box.y + 5)
+  await term.page.mouse.down()
+  await term.page.mouse.move(box.x + 5, box.y - 200, { steps: 4 })
+  await term.page.mouse.up()
+  await term.run('print still-$((1 + 1))')
+  await term.waitForText(/^still-2$/m)
+  await term.expectChannel(1)
+})
+
+test('CTRL-09 a key for the controls gives them the keyboard with the mouse, too', async ({ launch }) => {
+  const term = await launch({ settings: { buttons: [{ command: 'focus-controls' }, { text: 'x', run: false }, null, null, null] } })
+  await term.key(1).click()
+  await expect(term.knob('Brightness')).toBeFocused()
+  // Return held on a key types its text once.
+  await term.key(2).focus()
+  for (let count = 0; count < 5; count += 1) await term.page.keyboard.down('Enter')
+  await term.page.keyboard.up('Enter')
+  await term.press('Escape')
+  await expect(term.input).toBeFocused()
+  await term.typeText('y')
+  await expect.poll(() => term.lines()).toEqual([`${PROMPT} xy`])
+})
+
+test('CTRL-09 RADAR-03 at the radar a key does what it says, by mouse and by shortcut', async ({ term }) => {
+  const search = term.page.getByRole('searchbox', { name: 'Find' })
+  await term.shortcut('Cmd+Shift+R')
+  await term.expectScreen('radar')
+  await term.shortcut('Ctrl+Alt+2')
+  await expect(search).toBeFocused()
+  await term.press('Escape')
+  await term.shortcut('Cmd+Shift+R')
+  await term.expectScreen('radar')
+  await term.key(2).click()
+  await expect(search).toBeFocused()
+})
+
+test('CTRL-09 every key has a shortcut', async ({ launch }) => {
+  const term = await launch({ settings: { buttons: [null, null, null, null, { text: 'print five', run: true }] } })
+  await term.shortcut('Ctrl+Alt+5')
+  await term.waitForText(/^five$/m)
 })
 
 test('CTRL-04 the activity lamp follows the output of the PTY', async ({ term }) => {

@@ -45,7 +45,12 @@ test('APP-07 with no adapter a readable message offers Retry and Quit and the sh
   await expect(message.getByRole('button', { name: 'Retry' })).toBeVisible()
   const box = await message.boundingBox()
   if (box === null) throw new Error('The message has no box')
-  expect(pixelAt(await term.shot(), box.x + box.width / 2, box.y + box.height / 2).a).toBe(255)
+  const shot = await term.shot()
+  expect(pixelAt(shot, box.x + box.width / 2, box.y + box.height / 2).a).toBe(255)
+  // APP-13: it fills the window, like the monitor that it stands for.
+  expect(pixelAt(shot, 0, box.height / 2).a).toBe(255)
+  expect(pixelAt(shot, box.width / 2, 0).a).toBe(255)
+  expect(pixelAt(shot, 0, 0).a).toBe(0)
   await expect.poll(() => term.shellPids().length).toBe(1)
   const closed = term.app.waitForEvent('close')
   await message.getByRole('button', { name: 'Quit' }).click()

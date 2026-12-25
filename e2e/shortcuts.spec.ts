@@ -65,10 +65,10 @@ test('KEYS-01 PANEL-02 every command stands once in the menu and once in the set
 })
 
 /** A shortcut of its own for every command, none of which is in use before. */
-const OWN = Object.fromEntries(COMMAND_IDS.map((command, index) => {
-  const key = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[index] ?? ''
-  return [command, `Cmd+Ctrl+${key}`]
-})) as Record<CommandId, string>
+const FREE_KEYS = ['Cmd+Ctrl+', 'Cmd+Ctrl+Shift+']
+  .flatMap((modifiers) => [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'].map((key) => modifiers + key))
+  .filter((accelerator) => COMMAND_IDS.every((command) => COMMANDS[command].shortcut !== accelerator))
+const OWN = Object.fromEntries(COMMAND_IDS.map((command, index) => [command, FREE_KEYS[index] ?? ''])) as Record<CommandId, string>
 
 test('KEYS-08 PANEL-02 each command takes a new shortcut, which does what the old one did, and the old one does nothing', async ({ term }) => {
   test.slow()
@@ -89,7 +89,7 @@ test('KEYS-08 PANEL-02 each command takes a new shortcut, which does what the ol
   for (const command of COMMAND_IDS) {
     const { shortcut } = COMMANDS[command]
     // Ctrl and Option without a command belong to the shell again.
-    if (shortcut !== null && command !== 'drop-down') expect(await strike(term, shortcut), command).toBe('nobody')
+    if (shortcut !== null && !shortcut.startsWith('Ctrl+Alt+')) expect(await strike(term, shortcut), command).toBe('nobody')
   }
   expect(await term.app.evaluate((_electron, old) => globalThis.retroTermMain?.shortcuts.press(old), COMMANDS['drop-down'].shortcut)).toBe(false)
   expect(await term.settings()).toEqual(before)
@@ -117,7 +117,26 @@ test('KEYS-08 PANEL-02 each command takes a new shortcut, which does what the ol
   await term.press('Control+c')
   await term.waitForPrompt()
 
-  for (let number = 2; number <= 8; number += 1) await works('channel-new', channel(number))
+  const search = page.getByRole('searchbox', { name: 'Find' })
+  const found = (words: string) => () => expect(page.getByTestId('find-count')).toHaveText(words)
+  await term.run('clear; echo mine; echo mine')
+  await works('find', () => expect(search).toBeFocused())
+  await term.typeText('mine')
+  await found('2 of 2')()
+  await works('find-next', found('1 of 2'))
+  await works('find-previous', found('2 of 2'))
+  await works('button-2', () => expect(search).toBeHidden())
+  await works('button-2', () => expect(search).toBeFocused())
+  await term.press('Escape')
+  await term.run('clear')
+  await term.run('seq 1 100')
+  const firstRow = async (): Promise<string> => (await term.rows())[0] ?? ''
+  const bottom = await firstRow()
+  await works('prompt-previous', () => expect.poll(firstRow).toContain('seq 1 100'))
+  await works('prompt-next', () => expect.poll(firstRow).toBe(bottom))
+
+  await works('button-1', channel(2))
+  for (let number = 3; number <= 8; number += 1) await works('channel-new', channel(number))
   for (let number = 1; number <= 8; number += 1) await works(`channel-${number}` as CommandId, channel(number))
   await works('channel-next', channel(1))
   await works('channel-previous', channel(8))
@@ -141,6 +160,8 @@ test('KEYS-08 PANEL-02 each command takes a new shortcut, which does what the ol
   await works('toggle-boot-sequence', setting('bootSequence', false))
   await works('radar', () => term.expectScreen('radar'))
   await works('radar', () => term.expectScreen('terminal'))
+  await works('button-3', () => term.expectScreen('radar'))
+  await works('button-3', () => term.expectScreen('terminal'))
   await works('focus-controls', () => expect(term.input).not.toBeFocused())
   await term.press('Escape')
   await expect(term.input).toBeFocused()
@@ -196,7 +217,7 @@ test('KEYS-04 keys of the shell and of macOS are refused with the reason, and th
   }
   expect((await term.settings()).shortcuts).toEqual({})
 
-  const accepted: readonly (readonly [CommandId, string])[] = [['degauss', 'Ctrl+Alt+G'], ['radar', 'Ctrl+Tab'], ['toggle-sound', 'F13'], ['clear', 'Cmd+Up']]
+  const accepted: readonly (readonly [CommandId, string])[] = [['degauss', 'Ctrl+Alt+G'], ['radar', 'Ctrl+Tab'], ['toggle-sound', 'F13'], ['clear', 'Cmd+PageUp']]
   await pressKeys(term.page, 'Ctrl+Alt+G')
   await expect(settings.question).toBeHidden()
   for (const [command, accelerator] of accepted.slice(1)) {
@@ -462,7 +483,7 @@ test('KEYS-08 a shortcut acts wherever the keyboard is on the monitor', async ({
   const term = await launch({ settings: { shortcuts: { 'channel-next': 'Ctrl+Tab', 'cycle-effects': 'Ctrl+Alt+Right', degauss: 'F14' } } })
   await strike(term, 'Cmd+T')
   await term.expectChannel(2)
-  for (const control of [term.knob('Glow'), term.phosphor('amber'), term.channelSwitch]) {
+  for (const control of [term.knob('Glow'), term.phosphorSwitch, term.channelSwitch]) {
     const [channel, effects] = [await term.root.getAttribute('data-channel'), await term.root.getAttribute('data-effects')]
     await control.focus()
     expect(await strike(term, 'Ctrl+Tab')).toBe('menu')

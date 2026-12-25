@@ -7,6 +7,7 @@ import { PHOSPHORS } from '../phosphor'
 import { cellBox, computeGridMetrics } from '../text'
 import copyWgsl from './copy.wgsl?raw'
 import { createImagePainter, type PaintArea } from './image-painter'
+import { createPlatePainter } from './plate-painter'
 import strokesWgsl from './strokes.wgsl?raw'
 
 const TUBE_FLOATS = 16
@@ -37,8 +38,9 @@ function paintArea({ texture: { width, height }, layout, dpr }: Target, fontSize
 export async function createPicturePass(device: GPUDevice): Promise<PicturePass> {
   const copyModule = device.createShaderModule({ label: 'picture copy', code: copyWgsl })
   const strokeModule = device.createShaderModule({ label: 'strokes', code: strokesWgsl })
-  const [painter, copy, stroke] = await Promise.all([
+  const [painter, plate, copy, stroke] = await Promise.all([
     createImagePainter(device),
+    createPlatePainter(device),
     device.createRenderPipelineAsync({
       label: 'picture copy', layout: 'auto', vertex: { module: copyModule },
       fragment: { module: copyModule, targets: [{ format: LIGHT_FORMAT, blend: BRIGHTEST }] }, primitive: { topology: 'triangle-list' },
@@ -69,7 +71,7 @@ export async function createPicturePass(device: GPUDevice): Promise<PicturePass>
     },
 
     encode({ encoder, input }, text) {
-      const { vectors, images, settings } = input
+      const { vectors, images, plates, settings } = input
       const strokes = vectors?.count ?? 0
       if (images.length === 0) painter.rest()
       if (strokes === 0 && images.length === 0) return text
@@ -92,6 +94,7 @@ export async function createPicturePass(device: GPUDevice): Promise<PicturePass>
       })
       if (images.length > 0) {
         painter.paint(pass)
+        plate.paint(pass, plates, { width: texture.width, height: texture.height, dpr })
         pass.setScissorRect(0, 0, texture.width, texture.height)
       }
       pass.setPipeline(copy)

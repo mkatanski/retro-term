@@ -1,6 +1,6 @@
-import { PAGE_IDS, PAGE_LABELS, type PageId } from '../catalog/rows'
+import { PAGE_IDS, PAGE_LABELS, PAGE_STAMPS, type PageId } from '../catalog/rows'
 import { changedOnPage, pageIsWrong } from '../model/status'
-import { placeStops, spreadStops, type Stop } from './stops'
+import { placeStops, spreadStops, stopsEnd, type Stop } from './stops'
 import type { Surface } from './surface'
 import type { PanelView } from './view'
 
@@ -13,15 +13,22 @@ export interface Dial {
   readonly stops: readonly Stop[]
 }
 
-/** Where the names of the pages stand: numbered where every name has room for its number. */
+/**
+ * Where the names of the pages stand: numbered where every name has room for its number, in full where they fit, and
+ * else as short as on a front panel. All pages are in sight at every size, and none moves when another one opens.
+ */
 export function dialStops(cols: number): Dial {
   const plain = PAGE_IDS.map((page) => PAGE_LABELS[page])
   const numbered = plain.map((name, index) => `${index + 1} ${name}`)
-  const room = cols - 2
-  const stops = spreadStops(numbered, 1, room)
-  if (stops !== null) return { names: numbered, stops }
-  // Short of two columns, the first name starts in the first one: its frame stands in the margin then.
-  return { names: plain, stops: spreadStops(plain, 1, room) ?? placeStops(plain, 0) }
+  const stamps = PAGE_IDS.map((page) => PAGE_STAMPS[page])
+  for (const names of [numbered, plain, stamps]) {
+    const stops = spreadStops(names, 1, cols - 2)
+    if (stops !== null) return { names, stops }
+    // Short of two columns, the first name starts in the first one: its frame stands in the margin then.
+    const tight = placeStops(names, 0)
+    if (stopsEnd(tight) <= cols) return { names, stops: tight }
+  }
+  return { names: stamps, stops: placeStops(stamps, 0) }
 }
 
 const middle = (stop: Stop): number => stop.col + stop.cols / 2

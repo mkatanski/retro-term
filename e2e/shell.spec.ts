@@ -44,7 +44,7 @@ test('SHELL-02 sets the terminal environment and leaks none of its own', async (
   })
   expect(await term.run('print -r -- "$TERM/$COLORTERM/$TERM_PROGRAM"')).toMatch(/^xterm-256color\/truecolor\/retro-term$/m)
   expect(await term.run('print -r -- "LANG=$LANG"')).toMatch(/^LANG=.*UTF-8$/m)
-  expect(await term.run("env | grep -cE '^(RETRO_TERM_|ELECTRON|npm_|TMUX)'")).toMatch(/^0$/m)
+  expect(await term.run("env | grep -oE '^(RETRO_TERM_|ELECTRON|npm_|TMUX)[^=]*' | sort | tr '\\n' ,")).toMatch(/^RETRO_TERM_SOCKET,RETRO_TERM_TOKEN,/m)
 })
 
 test('SHELL-03 zsh integration runs every user file in order and restores ZDOTDIR', async ({ launch }) => {

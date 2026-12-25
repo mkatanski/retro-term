@@ -1,3 +1,4 @@
+import { hostname } from 'node:os'
 import type { PtyDataEvent, PtyExitEvent } from '@shared/ipc'
 import type { ShellLaunch } from '../shell/shell-launch'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,6 +16,8 @@ describe('PtyManager', () => {
   let data: PtyDataEvent[]
   let exits: PtyExitEvent[]
   let alive: boolean
+  let gone: string[]
+  let requests: unknown[]
   let manager: PtyManager
 
   beforeEach(() => {
@@ -24,8 +27,13 @@ describe('PtyManager', () => {
     data = []
     exits = []
     alive = true
+    gone = []
+    requests = []
     manager = new PtyManager({
-      launch: () => LAUNCH,
+      launch: (request) => {
+        requests.push(request)
+        return LAUNCH
+      },
       spawn: (launch, size) => {
         spawned.push([launch, size])
         const pty = new FakePty(100 + ptys.length)
@@ -35,6 +43,8 @@ describe('PtyManager', () => {
       isAlive: () => alive,
       onData: (event) => data.push(event),
       onExit: (event) => exits.push(event),
+      onGone: (id) => gone.push(id),
+      findJob: (pid) => Promise.resolve(pid === 101 ? 'sleep' : null),
     })
   })
   afterEach(() => {
@@ -51,25 +61,55 @@ describe('PtyManager', () => {
   it('SHELL-01 starts the shell in the requested size and describes the session', () => {
     const session = manager.spawn({ cols: 100, rows: 30 })
     expect(spawned).toEqual([[LAUNCH, { cols: 100, rows: 30 }]])
-    expect(session).toEqual({ id: session.id, pid: 100, shell: 'zsh', integrated: true })
+    expect(session).toEqual({ id: session.id, pid: 100, shell: 'zsh', integrated: true, host: hostname() })
     expect(session.id).not.toBe('')
+  })
+
+  it('SHELL-09 tells the launcher the id of the session and where it is to start', () => {
+    const { id } = manager.spawn({ cols: 80, rows: 24, cwd: '/tmp' })
+    const other = start()
+    expect(requests).toEqual([{ id, cwd: '/tmp' }, { id: other.id, cwd: null }])
+  })
+
+  it('API-02 tells once when nothing belongs to a session any more', () => {
+    const [ended, killed] = [start(), start()]
+    ended.pty.exit({ exitCode: 0 })
+    expect(gone).toEqual([ended.id])
+    manager.kill(killed.id)
+    killed.pty.exit({ exitCode: 0 })
+    expect(gone).toEqual([ended.id, killed.id])
+  })
+
+  it('APP-11 knows the job of a shell, and those of all', async () => {
+    const [idle, busy] = [start(), start()]
+    expect(await manager.job(idle.id)).toBeNull()
+    expect(await manager.job(busy.id)).toBe('sleep')
+    expect(await manager.job('nobody')).toBeNull()
+    expect(await manager.jobs()).toEqual(['sleep'])
   })
 
   it('gives every session its own id', () => {
     expect(start().id).not.toBe(start().id)
   })
 
-  it('passes a failure to start on to the caller', () => {
+  it('passes a failure to start on to the caller, and nothing belongs to that session', () => {
+    const ids: string[] = []
     const broken = new PtyManager({
-      launch: () => LAUNCH,
+      launch: ({ id }) => {
+        ids.push(id)
+        return LAUNCH
+      },
       spawn: () => {
         throw new Error('posix_spawnp failed.')
       },
       isAlive: () => true,
       onData: () => undefined,
       onExit: () => undefined,
+      onGone: (id) => gone.push(id),
+      findJob: () => Promise.resolve(null),
     })
     expect(() => broken.spawn({ cols: 80, rows: 24 })).toThrow('Could not start /bin/zsh: posix_spawnp failed.')
+    expect(gone).toEqual(ids)
   })
 
   it('sends output and input to the right session', () => {

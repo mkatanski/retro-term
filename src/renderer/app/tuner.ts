@@ -5,7 +5,7 @@ import { createRepeatLimit } from './repeat-limit'
 import type { Screens } from './screens'
 
 export interface TunerOptions {
-  readonly bank: Pick<ChannelBank, 'shown' | 'open' | 'openNew' | 'show' | 'step' | 'showCalling' | 'close'>
+  readonly bank: Pick<ChannelBank, 'open' | 'openNew' | 'show' | 'step' | 'showCalling'>
   readonly screens: Pick<Screens, 'uncover'>
   readonly skipBoot: () => void
   readonly now: () => number
@@ -13,6 +13,8 @@ export interface TunerOptions {
   readonly isRepeating: () => boolean
   /** Every number has a channel. */
   readonly onFull: () => void
+  /** Closes the channel that is shown, or asks first. */
+  readonly closeShown: () => void
 }
 
 /** Turns the tube to another channel, for the menu and the switch on the chassis alike. Whoever does so wants to see it. */
@@ -22,11 +24,11 @@ export interface Tuner {
   readonly step: (direction: StepDirection, kind?: StepKind) => void
   /** To the channel that has been calling longest, if any. */
   readonly answer: () => void
-  /** Closes the channel that is shown. */
+  /** Closes the channel that is shown, or asks first when something runs in it. */
   readonly close: () => void
 }
 
-export function createTuner({ bank, screens, skipBoot, now, isRepeating, onFull }: TunerOptions): Tuner {
+export function createTuner({ bank, screens, skipBoot, now, isRepeating, onFull, closeShown }: TunerOptions): Tuner {
   const mayStep = createRepeatLimit()
   const clearTheTube = (): void => {
     skipBoot()
@@ -53,7 +55,7 @@ export function createTuner({ bank, screens, skipBoot, now, isRepeating, onFull 
     },
     close() {
       clearTheTube()
-      bank.close(bank.shown.number)
+      closeShown()
     },
   }
 }

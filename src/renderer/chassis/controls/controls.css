@@ -9,8 +9,7 @@
 
 .rt-drag,
 .rt-control,
-.rt-lamp,
-.rt-group {
+.rt-lamp {
   position: absolute;
   margin: 0;
   padding: 0;
@@ -51,7 +50,7 @@
   cursor: pointer;
 }
 
-.rt-control.rt-channel-lamp {
+.rt-control.rt-switch-lamp {
   border-radius: 50%;
 }
 

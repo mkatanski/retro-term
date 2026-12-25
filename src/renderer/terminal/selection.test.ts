@@ -11,6 +11,33 @@ const highlight = (session: TerminalSession): string[] => {
     [...flags.slice(row * cols, (row + 1) * cols)].map((value) => ((value & CellFlag.Selected) === 0 ? '.' : '#')).join(''))
 }
 
+/** All rows belong to one line, and the ring of rows is full. */
+const ENDLESS = [['scrollback', ''], ['alternate screen', '\x1b[?1049h']] as const
+
+describe('NFR-09 a line that fills the whole buffer', () => {
+  it.each(ENDLESS)('INPUT-05 a double and a triple click come to an end: %s', async (_, enter) => {
+    const { session, feed } = createTestSession(8, 3, 10)
+    await feed(`${enter}${'x'.repeat(8 * 40)}`)
+    const { active } = session.engine.buffer
+    const rows = active.length
+    expect(Array.from({ length: rows }, (_line, line) => active.getLine(line)?.isWrapped)).not.toContain(false)
+    session.selection.line({ col: 1, row: 1 })
+    expect(session.selection.text()).toBe('x'.repeat(8 * rows))
+    session.selection.word({ col: 1, row: 1 })
+    expect(session.selection.text()).toBe('x'.repeat(8 * rows))
+  })
+
+  it('APP-04 clearing comes to an end', async () => {
+    const { session, feed } = createTestSession(8, 3, 10)
+    await feed('x'.repeat(8 * 40))
+    session.clear()
+    await feed('')
+    await feed('')
+    expect(session.pending).toBe(true)
+    expect(session.engine.buffer.active.baseY).toBe(0)
+  })
+})
+
 describe('Selection INPUT-05: dragging', () => {
   it('covers both ends, in either direction, and marks the cells', async () => {
     const { session, frame } = createTestSession(8, 3)
@@ -242,5 +269,20 @@ describe('Selection INPUT-05: while the screen changes', () => {
     await frame('\x1bc')
     session.selectAll()
     expect(session.selection.isEmpty).toBe(true)
+  })
+})
+
+describe('Selection FIND-03: text found by a search', () => {
+  it('is selected by its place in the buffer, and knows where it has moved to', async () => {
+    const { session, frame } = createTestSession(8, 3, 4)
+    await frame('one\r\ntwo\r\nthree\r\nfour')
+    session.selection.range({ startLine: 1, startCol: 1, endLine: 2, endCol: 3 })
+    expect(session.selection.text()).toBe('wo\nthr')
+    expect(session.selection.span).toEqual({ startLine: 1, startCol: 1, endLine: 2, endCol: 3 })
+    await frame('\r\nfive\r\nsix\r\nseven\r\neight')
+    expect(session.selection.text(), 'one line has left the scrollback').toBe('wo\nthr')
+    expect(session.selection.span).toEqual({ startLine: 0, startCol: 1, endLine: 1, endCol: 3 })
+    session.selection.clear()
+    expect(session.selection.span).toBeNull()
   })
 })

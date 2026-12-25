@@ -20,8 +20,9 @@ body {
   cursor: text;
 }
 
-/* The cursor and the text are drawn on the CRT; the script moves this to where they are for input methods. */
-[data-testid='terminal-input'] {
+/* The cursor and the text are drawn on the CRT; the script moves these to where they are for input methods. */
+[data-testid='terminal-input'],
+[data-testid='find'] {
   position: fixed;
   top: 0;
   left: 0;
@@ -39,6 +40,8 @@ body {
 
 /* Read by assistive technology, never seen. */
 [data-testid='terminal-mirror'],
+[data-testid='announcer'],
+[data-testid='find-count'],
 [data-testid='osd'],
 [data-testid='radar'],
 [data-testid='message'][data-quiet] {
@@ -59,7 +62,7 @@ body {
 
 [data-testid='message']:not(:empty, [data-quiet]) {
   position: fixed;
-  inset: 14px;
+  inset: 0;
   z-index: 2;
   box-sizing: border-box;
   display: flex;
@@ -74,6 +77,14 @@ body {
   color: #f5c266;
   font: 15px/1.5 ui-monospace, Menlo, monospace;
   text-align: center;
+}
+
+/* The edge itself resizes the window (APP-13). */
+[data-testid='message']:not(:empty, [data-quiet])::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  z-index: -1;
   -webkit-app-region: drag;
 }
 

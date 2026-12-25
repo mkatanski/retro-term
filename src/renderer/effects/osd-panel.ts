@@ -10,18 +10,46 @@ const bar = (percent: number): string => {
   return '▮'.repeat(filled) + '▯'.repeat(BAR_CELLS - filled)
 }
 
+/** Cells that a text takes: one for each character, though some are two units of a string. */
+const cellsOf = (text: string): number => [...text].length
+
 /** What to write about a control, the best first: a bar makes sense for a number only. */
 export const controlLines = (label: string, value: number | string): readonly string[] =>
   typeof value === 'number' ? [`${label} ${bar(value)} ${value}`, `${label} ${value}`] : [`${label} ${value}`]
 
 /** The panel's lines: the first text that fits, with a border where there is room for one. */
 export function composePanel(choices: readonly string[], size: { cols: number; rows: number }): string[] {
-  const boxed = size.rows >= 3 ? choices.find((line) => line.length + FRAME_WIDTH <= size.cols) : undefined
+  const boxed = size.rows >= 3 ? choices.find((line) => cellsOf(line) + FRAME_WIDTH <= size.cols) : undefined
   if (boxed !== undefined) {
-    const edge = '─'.repeat(boxed.length + 2)
+    const edge = '─'.repeat(cellsOf(boxed) + 2)
     return [`┌${edge}┐`, `│ ${boxed} │`, `└${edge}┘`]
   }
-  return [choices.find((line) => line.length <= size.cols) ?? choices.at(-1)?.slice(0, size.cols) ?? '']
+  return [choices.find((line) => cellsOf(line) <= size.cols) ?? [...choices.at(-1) ?? ''].slice(0, size.cols).join('')]
+}
+
+/** The widest and the most rows inside of a panel that covers no more than half of the screen. */
+function noteSize({ cols, rows }: { cols: number; rows: number }): { readonly width: number; readonly lines: number; readonly hasFrame: boolean } {
+  const half = Math.max(1, Math.floor(rows / 2))
+  return half >= 3 && cols > FRAME_WIDTH
+    ? { width: cols - FRAME_WIDTH, lines: half - 2, hasFrame: true }
+    : { width: Math.max(1, cols), lines: half, hasFrame: false }
+}
+
+/** The lines of a text of any length. Where it does not fit, most of its beginning and some of its end are left. */
+export function composeNote(text: string, size: { cols: number; rows: number }): string[] {
+  const { width, lines, hasFrame } = noteSize(size)
+  const room = width * lines
+  const tail = Math.floor(room / 4)
+  const chars = [...text]
+  const fitting = chars.length <= room ? chars : [...chars.slice(0, room - 1 - tail), '…', ...chars.slice(chars.length - tail)]
+  const inner = Math.min(width, fitting.length)
+  const rows = Array.from({ length: Math.ceil(fitting.length / width) }, (_, row) => {
+    const line = fitting.slice(row * width, (row + 1) * width)
+    return line.join('') + ' '.repeat(inner - line.length)
+  })
+  if (!hasFrame) return rows
+  const edge = '─'.repeat(inner + 2)
+  return [`┌${edge}┐`, ...rows.map((row) => `│ ${row} │`), `└${edge}┘`]
 }
 
 type Place = Pick<CursorState, 'col' | 'row' | 'visible'>
@@ -31,7 +59,7 @@ type Place = Pick<CursorState, 'col' | 'row' | 'visible'>
  * at the bottom when the cursor is up there (FX-06).
  */
 export function panelRow({ cols, rows }: Pick<CellGrid, 'cols' | 'rows'>, lines: readonly string[], { col, row, visible }: Place): number {
-  const isInTheWay = visible && row < lines.length && col >= cols - (lines[0]?.length ?? 0)
+  const isInTheWay = visible && row < lines.length && col >= cols - cellsOf(lines[0] ?? '')
   return isInTheWay ? Math.max(0, rows - lines.length) : 0
 }
 

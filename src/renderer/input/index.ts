@@ -2,4 +2,8 @@ export { attachInput, type AttachedInput, type AttachInputOptions } from './atta
 export { encodeKey, type KeyLike } from './encode-key'
 export { encodeMouse, type MouseAction, type MouseLike } from './encode-mouse'
 export { encodePaste } from './encode-paste'
+export { listenForFiles, type FileDropOptions } from './file-drop'
+export { createLiveLayout, type KeyboardLayout, type LiveLayout } from './keyboard-layout'
 export { cellToPoint, gridPosition, pictureToPoint, pointToCell, pointToPicture, type ScreenGeometry } from './point-to-cell'
+export type { PointerLinks } from './pointer-input'
+export { quotePath } from './quote-path'

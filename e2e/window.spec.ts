@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test'
 import { pixelAt } from './support/pixels'
 import { expect, test } from './support/fixtures'
 
@@ -17,6 +18,45 @@ test('APP-01 the window is transparent at its corners and opaque on the monitor'
     return image?.toBitmap()[3]
   })
   expect(corner).toBe(0)
+})
+
+test('APP-13 the monitor reaches the border of the window, where macOS lets the mouse resize it', async ({ term }) => {
+  const shot = await term.settledShot()
+  const { layout } = await term.stats()
+  expect(layout.body).toMatchObject({ x: 0, y: 0, width: layout.window.width, height: layout.window.height })
+  const middle = { x: Math.floor(shot.width / 2), y: Math.floor(shot.height / 2) }
+  for (const [x, y] of [[0, middle.y], [shot.width - 1, middle.y], [middle.x, 0], [middle.x, shot.height - 1]] as const) {
+    expect(pixelAt(shot, x, y).a).toBeGreaterThan(200)
+  }
+  // Nothing of the page takes the border for itself: neither a region that drags the window nor a control.
+  const regions = await term.page.evaluate(([width, height]) =>
+    [[1, height / 2], [width - 2, height / 2], [width / 2, 1], [width / 2, height - 2]].map(([x = 0, y = 0]) => {
+      const element = document.elementFromPoint(x, y)
+      return element === null ? 'none' : getComputedStyle(element).getPropertyValue('app-region')
+    }), [layout.window.width, layout.window.height] as const)
+  expect(regions).toEqual(['none', 'none', 'none', 'none'])
+  const window = await term.app.evaluate(({ BrowserWindow }) => {
+    const [first] = BrowserWindow.getAllWindows()
+    return { shadow: first?.hasShadow(), resizable: first?.isResizable() }
+  })
+  expect(window).toEqual({ shadow: true, resizable: true })
+})
+
+test('CHASSIS-07 the switches and the keys stay beside the speaker when the window changes its size', async ({ term }) => {
+  const place = async (width: number, height: number) => {
+    await term.resizeWindow(width, height)
+    await expect.poll(async () => (await term.stats()).layout.window.width).toBe(width)
+    const { layout } = await term.stats()
+    const box = async (locator: Locator) => (await locator.boundingBox()) ?? { x: Number.NaN, width: Number.NaN }
+    const [channel, phosphor, key] = [await box(term.channelSwitch), await box(term.phosphorSwitch), await box(term.key(5))]
+    return [channel, phosphor, key].map(({ x, width: size }) => (layout.speaker.x - x - size) / layout.scale)
+  }
+  const small = await place(900, 700)
+  const wide = await place(1500, 700)
+  small.forEach((distance, index) => {
+    expect(distance).toBeGreaterThan(0)
+    expect(wide[index]).toBeCloseTo(distance, 0)
+  })
 })
 
 test('APP-02 opens at its default size, holds its minimum, and offers a usable grid', async ({ term }) => {
@@ -43,11 +83,11 @@ test('APP-03 bare metal drags the window, the glass and the controls do not', as
       return 'none'
     }, [x, y] as const)
 
-  const { body, screen, knobs, buttons, speaker } = layout
+  const { body, screen, knobs, keys, speaker, phosphorSwitch, channelSwitch } = layout
   expect(await regionAt(body.x + body.width / 2, body.y + 30 * layout.scale)).toBe('drag')
   expect(await regionAt(screen.x + screen.width / 2, screen.y + screen.height / 2)).toBe('no-drag')
-  for (const knob of knobs) expect(await regionAt(knob.cx, knob.cy)).toBe('no-drag')
-  for (const rect of [...buttons, speaker]) expect(await regionAt(rect.x + rect.width / 2, rect.y + rect.height / 2)).toBe('no-drag')
+  for (const knob of [...knobs, phosphorSwitch.knob, channelSwitch.knob]) expect(await regionAt(knob.cx, knob.cy)).toBe('no-drag')
+  for (const rect of [...keys, speaker]) expect(await regionAt(rect.x + rect.width / 2, rect.y + rect.height / 2)).toBe('no-drag')
 })
 
 test('APP-04 the menu holds every command with its shortcut', async ({ term }) => {
@@ -64,7 +104,7 @@ test('APP-04 the menu holds every command with its shortcut', async ({ term }) =
 test('APP-04 the preset, sound and select-all commands act like the controls', async ({ term }) => {
   for (const [shortcut, id] of [['Cmd+1', 'color'], ['Cmd+2', 'ice'], ['Cmd+3', 'green'], ['Cmd+4', 'amber']] as const) {
     await term.shortcut(shortcut)
-    await expect(term.phosphor(id)).toHaveAttribute('aria-checked', 'true')
+    await term.expectPhosphor(id)
   }
   await term.shortcut('Cmd+Shift+S')
   await expect(term.sound).toHaveAttribute('aria-checked', 'true')

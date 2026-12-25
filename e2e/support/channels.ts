@@ -31,6 +31,13 @@ export async function showChannel(term: Terminal, number: number): Promise<void>
   await term.expectChannel(number)
 }
 
+/** Close Channel for one in which a program runs: once to be asked about it, and once more (APP-11). */
+export async function closeBusyChannel(term: Terminal, program: string): Promise<void> {
+  await term.shortcut('Cmd+W')
+  await expect(term.osd).toHaveText(`${program.toUpperCase()} IS RUNNING - AGAIN TO CLOSE`)
+  await term.shortcut('Cmd+W')
+}
+
 /** Prints what the test wants, when the test wants it, whichever channel is on the screen. */
 export interface Wire {
   send(output: string): Promise<void>

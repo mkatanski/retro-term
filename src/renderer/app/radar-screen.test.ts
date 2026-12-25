@@ -29,10 +29,10 @@ describe('createRadarScreen', () => {
     const { radar, log, tell } = setup()
     tell([NODE])
     expect(log).toEqual([])
-    radar.show()
+    radar.tend('radar')
     expect(log).toContain('watch')
-    radar.hide()
-    expect(log.at(-1)).toBe('rest')
+    radar.tend(null)
+    expect(log).toContain('rest')
     log.length = 0
     tell([NODE])
     expect(log).toEqual([])
@@ -40,11 +40,24 @@ describe('createRadarScreen', () => {
 
   it('RADAR-06 says what it shows, and nothing when it is hidden', () => {
     const { radar, log, tell } = setup()
-    radar.show()
+    radar.tend('radar')
     tell([NODE])
     expect(log.at(-2)).toContain('node')
-    radar.hide()
+    radar.tend(null)
     expect(log).toContain('says ""')
+  })
+
+  it('SCENE-02 rests while a program has the idle screen, and takes over when it goes', () => {
+    const { radar, log } = setup()
+    radar.tend('program')
+    expect(log).toEqual(['says "A program has the idle screen"'])
+    log.length = 0
+    radar.tend('radar')
+    radar.tend('radar')
+    expect(log.filter((entry) => entry === 'watch')).toHaveLength(1)
+    radar.tend('program')
+    radar.tend(null)
+    expect(log.slice(-3)).toEqual(['rest', 'says "A program has the idle screen"', 'says ""'])
   })
 
   it('RADAR-01 is due after the minutes of the setting', () => {

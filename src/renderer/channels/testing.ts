@@ -10,6 +10,8 @@ export interface FakeMain {
   readonly listeners: { readonly data: number; readonly exit: number }
   /** Shells that were asked for and have no answer yet. */
   readonly pending: number
+  /** Where each shell was to start; null for wherever main likes. */
+  readonly folders: readonly (string | null)[]
   /** Answers one of the pending requests, the oldest unless `index` says otherwise. */
   answer(id: string, index?: number): Promise<void>
   refuse(reason: string): Promise<void>
@@ -27,10 +29,14 @@ interface Request {
 /** Lets everything that waits for a settled promise run. */
 export const settled = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 0) })
 
+/** What the machine is called on which the shells of a FakeMain run. */
+const HOST = 'mac.local'
+
 export function createFakeMain(): FakeMain {
   const calls: unknown[][] = []
   const acknowledged = new Map<string, number>()
   const requests: Request[] = []
+  const folders: (string | null)[] = []
   const onData = new Set<(event: PtyDataEvent) => void>()
   const onExit = new Set<(event: PtyExitEvent) => void>()
 
@@ -42,14 +48,16 @@ export function createFakeMain(): FakeMain {
 
   return {
     pty: {
-      spawn: ({ cols, rows }) => {
+      spawn: ({ cols, rows, cwd }) => {
         calls.push(['spawn', cols, rows])
+        folders.push(cwd ?? null)
         return new Promise((resolve, reject) => { requests.push({ resolve, reject }) })
       },
       write: (...args) => { calls.push(['write', ...args]) },
       resize: (...args) => { calls.push(['resize', ...args]) },
       ack: (id, chars) => { acknowledged.set(id, (acknowledged.get(id) ?? 0) + chars) },
       kill: (id) => { calls.push(['kill', id]) },
+      job: (id) => Promise.resolve(id === 'busy' ? 'sleep' : null),
       onData: (listener) => {
         onData.add(listener)
         return () => { onData.delete(listener) }
@@ -60,6 +68,7 @@ export function createFakeMain(): FakeMain {
       },
     },
     calls,
+    folders,
     acknowledged,
     get listeners() {
       return { data: onData.size, exit: onExit.size }
@@ -68,7 +77,7 @@ export function createFakeMain(): FakeMain {
       return requests.length
     },
     async answer(id, index = 0) {
-      take(index).resolve({ id, pid: 1, shell: 'zsh', integrated: true })
+      take(index).resolve({ id, pid: 1, shell: 'zsh', integrated: true, host: HOST })
       await settled()
     },
     async refuse(reason) {

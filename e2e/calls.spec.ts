@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expectLamps, openChannel, showChannel, skipTime, startJob, startWire } from './support/channels'
+import { closeBusyChannel, expectLamps, openChannel, showChannel, skipTime, startJob, startWire } from './support/channels'
 import { expect, test } from './support/fixtures'
 import type { Terminal } from './support/terminal'
 
@@ -300,7 +300,7 @@ test('CALL-04 closing the channel ends its call', async ({ term }) => {
   await expectCallLamp(term, true)
   await term.shortcut('Cmd+J')
   await term.expectChannel(1)
-  await term.shortcut('Cmd+W')
+  await closeBusyChannel(term, 'tail')
   await term.expectChannel(2)
   await expectCallLamp(term, false)
   await expectLamps(term, 'free', 'shown')
@@ -336,7 +336,7 @@ test('CALL-05 behind another app the Dock bounces once a call and counts the cha
   await expect.poll(async () => (await dock(term)).slice(5)).toEqual(['badge 1'])
   // Its shell ends, and with it the call.
   await showChannel(term, 2)
-  await term.shortcut('Cmd+W')
+  await closeBusyChannel(term, 'tail')
   await expect.poll(async () => (await dock(term)).slice(6)).toEqual(['badge'])
 })
 

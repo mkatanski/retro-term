@@ -17,12 +17,16 @@ export interface ImageLayer {
 export interface Channel {
   /** 1..MAX_CHANNELS; never changes. */
   readonly number: number
+  /** PtySession.id of its shell; null until there is one. */
+  readonly id: string | null
   readonly session: TerminalSession
   readonly images: ImageLayer
   /** Set by the shell or a program in it, else the name of the shell. */
   readonly title: string
   /** Name of the shell, e.g. "zsh". */
   readonly shell: string
+  /** Where its shell is, if it has said so and means this machine. */
+  readonly folder: string | null
   /** `failed`: it shows why there is no shell, and a key closes it. */
   readonly state: 'starting' | 'running' | 'failed'
   /** Why it failed, as written on its screen; '' otherwise. */
@@ -50,6 +54,8 @@ export interface ChannelBankOptions {
   readonly onParsed: (channel: Channel) => void
   readonly onTitle: (channel: Channel) => void
   readonly onBell: (channel: Channel) => void
+  /** A program wants this on the clipboard, encoded as for decodeClipboard(). */
+  readonly onCopy: (channel: Channel, encoded: string) => void
   /** Null: a command has started. */
   readonly onCommand: (channel: Channel, exitCode: number | null) => void
   /** Once per call, not again while the channel is still calling. */

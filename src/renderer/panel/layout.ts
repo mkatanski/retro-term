@@ -1,4 +1,5 @@
 import { COMMAND_GROUPS, COMMAND_IDS, COMMANDS, type CommandGroup } from '@shared/commands'
+import { entriesOf } from './catalog/lists'
 import { searchRows, ownerRow } from './catalog/search'
 import { keyRowId, PAGE_LABELS, rowOf, ROWS, rowsOfPage, type PageId, type Row } from './catalog/rows'
 import { changesOf } from './catalog/values'
@@ -55,9 +56,13 @@ const FIELD_BELOW_ROWS = 9
 export const BOARD_ROWS = 6
 export const RECORDER_LINES = 3
 export const RESTORE_LINES = 2
+/** The text, the switch for Return, and the keys that work. */
+export const WRITING_LINES = 3
+/** Entries of a list that are worth hiding the other rows for. */
+const LEAST_ENTRIES = 8
 
-/** The groups of the overview's three columns. */
-export const OVERVIEW_COLUMNS: readonly (readonly CommandGroup[])[] = [['EDIT', 'VIEW', 'WINDOW'], ['CHANNELS'], ['MONITOR']]
+/** The groups of the overview's three columns, as equal in length as they get: together they have more lines than a small tube. */
+export const OVERVIEW_COLUMNS: readonly (readonly CommandGroup[])[] = [['EDIT', 'WINDOW'], ['CHANNELS', 'VIEW'], ['MONITOR']]
 
 const commandsOf = (group: CommandGroup): string[] => COMMAND_IDS.filter((id) => COMMANDS[id].group === group).map(keyRowId)
 
@@ -66,7 +71,19 @@ export const showsOverview = ({ page, find, recorder, size }: PanelState): boole
   page === 'keys' && find === null && recorder === null && size.cols >= WIDE_COLS && size.rows >= WIDE_ROWS
 
 /** The rows of the overview, column by column. */
-export const overviewColumns = (): string[][] => OVERVIEW_COLUMNS.map((groups) => groups.flatMap(commandsOf))
+const overviewRows = (): string[] => OVERVIEW_COLUMNS.flatMap((groups) => groups.flatMap(commandsOf))
+
+/** The lines of the overview's columns: each group under its name, with a blank line between two where its column has room. */
+export function overviewLines(room: number): Line[][] {
+  return OVERVIEW_COLUMNS.map((groups) => {
+    const parts = groups.map((group): Line[] => [heading(group), ...commandsOf(group).map((id): Line => ({ kind: 'row', id }))])
+    const tight = parts.flat()
+    return tight.length + parts.length - 1 <= room ? parts.flatMap((part, index): Line[] => (index === 0 ? part : [{ kind: 'blank' }, ...part])) : tight
+  })
+}
+
+/** The line of a row in its column, or -1. */
+export const lineOf = (lines: readonly Line[], id: string | null): number => lines.findIndex((line) => line.kind === 'row' && line.id === id)
 
 /**
  * Rows that find lists right now. The focused one stays even when it no longer fits, because its value is the
@@ -83,7 +100,7 @@ export function findResults({ find, settings }: PanelState): Row[] {
 export function reachableRows(state: PanelState): string[] {
   if (state.find !== null) return findResults(state).map((row) => row.id)
   if (state.page !== 'keys') return rowsOfPage(state.page).map((row) => row.id)
-  return showsOverview(state) ? overviewColumns().flat() : COMMAND_GROUPS.flatMap(commandsOf)
+  return showsOverview(state) ? overviewRows() : COMMAND_GROUPS.flatMap(commandsOf)
 }
 
 /** The row that has the focus, wherever it is listed. */
@@ -92,10 +109,27 @@ export function focusedRow({ find, focus }: PanelState): Row | null {
   return focus.kind === 'row' ? rowOf(focus.id) ?? null : null
 }
 
+/** Rows between the dial and the rule. */
+const contentRows = (rows: number): number => Math.max(1, rows - 3 - topRow(rows))
+
+/** Which entries of the open list are in view. It leaves room for the other rows of the page where it has enough itself. */
+export function listInView(state: PanelState): { readonly first: number; readonly shown: number; readonly most: number } {
+  const { picker, settings, shells, page, find, size: { cols, rows } } = state
+  const row = picker === null ? undefined : rowOf(picker.row)
+  if (picker === null || row?.kind !== 'list') return { first: 0, shown: 0, most: 0 }
+  const count = entriesOf(row, settings, shells).length
+  const room = Math.max(2, contentRows(rows) - (cols >= WIDE_COLS ? 1 : 0))
+  const others = find === null ? rowsOfPage(page).length : room
+  const shown = Math.min(count, Math.max(room - others, Math.min(LEAST_ENTRIES, room - 1)))
+  const most = count - shown
+  return { first: Math.min(most, Math.max(0, picker.scroll ?? picker.marked - Math.floor(shown / 2))), shown, most }
+}
+
 /** The row whose drawer is open, and how many lines it has. */
 function drawerOf(state: PanelState): { readonly row: string; readonly lines: number } | null {
   if (state.recorder !== null) return { row: state.recorder.row, lines: RECORDER_LINES }
   if (state.restore !== null) return { row: 'restore', lines: RESTORE_LINES }
+  if (state.picker !== null) return { row: state.picker.row, lines: state.picker.writing === null ? listInView(state).shown : WRITING_LINES }
   return null
 }
 
@@ -137,6 +171,14 @@ export function spread(rows: readonly Row[], room: number, extra = 0): Line[] {
   })
 }
 
+/** First line in view of all three columns, which scroll as one. The first line names a group, so the focus is never on it. */
+function overviewOffset(columns: readonly (readonly Line[])[], { focus, scroll }: PanelState, room: number): number {
+  const most = Math.max(0, ...columns.map((lines) => lines.length - room))
+  if (scroll !== null) return Math.min(most, Math.max(0, scroll))
+  const at = focus.kind === 'row' ? Math.max(...columns.map((lines) => lineOf(lines, focus.id))) : 0
+  return Math.max(0, Math.min(most, at - Math.floor(room / 2), at - 1))
+}
+
 /** First line in view: the focused part stays near the middle, and no blank lines show at either end. */
 function offsetFor(first: number, last: number, lines: readonly Line[], room: number, sticky: boolean): number {
   const most = Math.max(0, lines.length - room)
@@ -170,14 +212,17 @@ export function panelLayout(state: PanelState): PanelLayout {
   const top = topRow(rows)
   const rule = rows - 3
   const frame = { cols, rows, rule, help: rule + 1, hints: rule + 2 }
-  const content = Math.max(1, rule - top)
+  const content = contentRows(rows)
   const wide = cols >= WIDE_COLS
   const p = wide ? Math.min(MAX_CONTROLS, Math.max(MIN_CONTROLS, Math.floor(cols / 2))) : Math.min(cols, cols >= MAX_CONTROLS ? MIN_CONTROLS : cols)
   const noField = { field: null, fieldForm: 'full' as const, beside: false }
 
   if (showsOverview(state)) {
     const area = { col: 0, row: 2, cols, rows: rule - 2 }
-    return { ...frame, overview: area, controls: area, ...noField, lines: [], offset: 0, room: area.rows }
+    const columns = overviewLines(area.rows)
+    // The longest column stands for all of them: it says how far they scroll.
+    const lines = columns.reduce((longest, column) => (column.length > longest.length ? column : longest))
+    return { ...frame, overview: area, controls: area, ...noField, lines, offset: overviewOffset(columns, state, area.rows), room: area.rows }
   }
 
   const drawer = drawerOf(state)
@@ -218,7 +263,7 @@ export function panelLayout(state: PanelState): PanelLayout {
       ? { field: { col: 0, row: top + lines.length + gap, cols, rows: below }, fieldForm: 'board', beside: false }
       : noField)
   }
-  if (list) return place(allRows, state.find !== null ? findLines(findResults(state)) : keyLines(), noField)
+  if (list) return place(allRows, withDrawer(state.find !== null ? findLines(findResults(state)) : keyLines(), drawer), noField)
 
   // The list of what a restore changes stands in the field; without one it takes the place of the facts.
   if (state.restore !== null) {
@@ -229,11 +274,11 @@ export function panelLayout(state: PanelState): PanelLayout {
 
   const natural = pageRows.length + new Set(pageRows.map((row) => row.group)).size - 1
   const below = content - natural - 1
-  if (cols >= MAX_CONTROLS && below >= FIELD_BELOW_ROWS) {
+  if (drawer === null && cols >= MAX_CONTROLS && below >= FIELD_BELOW_ROWS) {
     const lines = spread(pageRows, natural)
     return place({ ...allRows, rows: natural }, lines, { field: { col: 0, row: top + natural + 1, cols, rows: below }, fieldForm: 'full', beside: false })
   }
-  const lines = spread(pageRows, content)
+  const lines = withDrawer(spread(pageRows, content, drawer?.lines), drawer)
   return place(allRows, lines, cols >= MAX_CONTROLS
     ? { field: { col: NARROW_FIELD_COL, row: top, cols: cols - NARROW_FIELD_COL, rows: content }, fieldForm: 'compact', beside: true }
     : noField)
@@ -243,7 +288,7 @@ export function panelLayout(state: PanelState): PanelLayout {
  * The lines in view. In a list with headings the first one always names the group of the next, and the last one is
  * never a heading: it would name nothing.
  */
-export function linesInView({ lines, offset, room }: PanelLayout): Line[] {
+export function linesInView({ lines, offset, room }: Pick<PanelLayout, 'lines' | 'offset' | 'room'>): Line[] {
   const cut = lines.slice(offset, offset + room)
   const shown = cut.length > 1 && cut.at(-1)?.kind === 'heading' ? [...cut.slice(0, -1), { kind: 'blank' } as const] : cut
   const first = shown[0]

@@ -100,6 +100,66 @@ describe('attachInput: keyboard', () => {
   })
 })
 
+describe('attachInput: the kitty keyboard protocol', () => {
+  const release = (init: KeyboardEventInit): boolean =>
+    textarea.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true, ...init }))
+
+  it('KBD-01 reports a key and its end to a program that asks for both', async () => {
+    await test.feed('\x1b[>3u')
+    key({ key: 'ArrowUp', code: 'ArrowUp' })
+    key({ key: 'ArrowUp', code: 'ArrowUp', repeat: true })
+    release({ key: 'ArrowUp', code: 'ArrowUp' })
+    expect(test.sent).toEqual(['\x1b[A', '\x1b[1;1:2A', '\x1b[1;1:3A'])
+    expect(activity, 'letting go is no typing').toEqual(['key', 'key'])
+  })
+
+  it('KBD-01 a modifier neither types nor moves the view', async () => {
+    await test.frame(Array.from({ length: 20 }, (_, index) => index).join('\r\n'))
+    await test.feed('\x1b[>10u')
+    test.session.scrollLines(-5)
+    key({ key: 'Shift', code: 'ShiftLeft', shiftKey: true })
+    release({ key: 'Shift', code: 'ShiftLeft' })
+    test.session.sync()
+    expect(test.sent).toEqual(['\x1b[57441;2u', '\x1b[57441;1:3u'])
+    expect(activity).toEqual([])
+    expect(rowText(test.session, ROWS - 1)).toBe('14')
+  })
+
+  it('KBD-01 lets go of every key when the keyboard goes to somebody else', async () => {
+    await test.feed('\x1b[>3u')
+    textarea.focus()
+    key({ key: 'ArrowUp', code: 'ArrowUp' })
+    textarea.blur()
+    key({ key: 'ArrowDown', code: 'ArrowDown' })
+    input.dispose()
+    expect(test.sent).toEqual(['\x1b[A', '\x1b[1;1:3A', '\x1b[B', '\x1b[1;1:3B'])
+  })
+
+  it('KBD-02 a composed letter arrives as text, or as text without a key when a program wants every key', async () => {
+    const compose = (data: string): void => {
+      textarea.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }))
+      textarea.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data }))
+    }
+    await test.feed('\x1b[>7u')
+    compose('é')
+    await test.feed('\x1b[>31u')
+    compose('é')
+    expect(test.sent).toEqual(['é', '\x1b[0;;233u'])
+  })
+
+  it('KBD-02 leaves the keys of the menu alone', async () => {
+    input.dispose()
+    input = attachInput({
+      textarea, surface, session: test.session, geometry: () => ({ layout, metrics, curvature: CURVATURE_FULL, sag: 0 }), onActivity: () => undefined,
+      isShortcut: (event) => event.metaKey && event.key === 'f',
+    })
+    await test.feed('\x1b[>31u')
+    expect(key({ key: 'f', code: 'KeyF', metaKey: true })).toBe(true)
+    expect(key({ key: 's', code: 'KeyS', metaKey: true })).toBe(false)
+    expect(test.sent).toEqual(['\x1b[115;9u'])
+  })
+})
+
 describe('attachInput: INPUT-03 composition', () => {
   const composition = (type: string, data: string): void => {
     textarea.dispatchEvent(new CompositionEvent(type, { bubbles: true, data }))

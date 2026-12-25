@@ -1,3 +1,4 @@
+import type { ButtonFace } from '../../contracts/buttons'
 import type { ChassisPass, PassContext } from '../../contracts/render'
 import { LIGHT_FORMAT } from '../../gpu/gpu-device'
 import type { ChassisLayout } from '../layout'
@@ -32,6 +33,7 @@ interface Targets {
   readonly height: GPUTextureView
   readonly relief: GPUTextureView
   readonly output: GPUTextureView
+  readonly atlas: GPUTextureView
   readonly materialBindings: GPUBindGroup
   readonly reliefBindings: GPUBindGroup
 }
@@ -41,7 +43,7 @@ const shader = (device: GPUDevice, label: string, ...parts: readonly string[]): 
 
 /**
  * The monitor's body. The material and its relief are baked into textures when the window size changes;
- * every frame only lights them and draws the moving parts on top.
+ * every frame only lights them and draws the moving parts and the words above the keys on top.
  */
 export async function createChassisPass(device: GPUDevice, options: ChassisPassOptions = {}): Promise<ChassisPass> {
   const materialModule = shader(device, 'chassis material', chassisWgsl, noiseWgsl, shapesWgsl, materialWgsl)
@@ -79,6 +81,9 @@ export async function createChassisPass(device: GPUDevice, options: ChassisPassO
 
   const state = createBakeState()
   let targets: Targets | null = null
+  /** Writes the words into the atlas: all of them, since they are few and change seldom. */
+  let printLabels: (keys: readonly string[]) => void = () => undefined
+  let printed: readonly string[] = []
   // One bind group per screen-glow view; the bloom pass may hand over a different view on alternate frames.
   let lightBindings = new WeakMap<GPUTextureView, GPUBindGroup>()
 
@@ -102,12 +107,17 @@ export async function createChassisPass(device: GPUDevice, options: ChassisPassO
     const relief = texture('chassis relief', RELIEF_FORMAT, size.width, size.height, surface)
     const output = texture('chassis output', LIGHT_FORMAT, size.width, size.height, surface)
     const atlas = texture('chassis labels', ATLAS_FORMAT, atlasLayout.width, atlasLayout.height, GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST)
-    device.queue.writeTexture(
-      { texture: atlas },
-      rasteriseLabels(atlasLayout),
-      { bytesPerRow: atlasLayout.width, rowsPerImage: atlasLayout.height },
-      { width: atlasLayout.width, height: atlasLayout.height },
-    )
+    printLabels = (keys) => {
+      printed = keys
+      device.queue.writeTexture(
+        { texture: atlas },
+        rasteriseLabels(packLabelAtlas(computeLabels(layout, keys), dpr)),
+        { bytesPerRow: atlasLayout.width, rowsPerImage: atlasLayout.height },
+        { width: atlasLayout.width, height: atlasLayout.height },
+      )
+    }
+    printLabels(printed)
+    const atlasView = atlas.createView()
 
     const heightView = height.createView()
     return {
@@ -116,12 +126,13 @@ export async function createChassisPass(device: GPUDevice, options: ChassisPassO
       height: heightView,
       relief: relief.createView(),
       output: output.createView(),
+      atlas: atlasView,
       materialBindings: device.createBindGroup({
         label: 'chassis material',
         layout: materialPipeline.getBindGroupLayout(0),
         entries: [
           { binding: 0, resource: { buffer: chassisBuffer } },
-          { binding: 1, resource: atlas.createView() },
+          { binding: 1, resource: atlasView },
         ],
       }),
       reliefBindings: device.createBindGroup({
@@ -169,10 +180,16 @@ export async function createChassisPass(device: GPUDevice, options: ChassisPassO
         { binding: 4, resource: glow },
         { binding: 5, resource: linear },
         { binding: 6, resource: current.height },
+        { binding: 7, resource: current.atlas },
       ],
     })
     lightBindings.set(glow, group)
     return group
+  }
+
+  const updateLegends = (keys: readonly ButtonFace[]): void => {
+    const legends = keys.map(({ legend }) => legend)
+    if (legends.length !== printed.length || legends.some((legend, index) => legend !== printed[index])) printLabels(legends)
   }
 
   return {
@@ -188,6 +205,7 @@ export async function createChassisPass(device: GPUDevice, options: ChassisPassO
         draw(context.encoder, 'material', materialPipeline, targets.materialBindings, [targets.albedo, targets.height])
         draw(context.encoder, 'relief', reliefPipeline, targets.reliefBindings, [targets.relief])
       }
+      updateLegends(context.input.keys)
       packDynamics(dynamicsData, context.input)
       device.queue.writeBuffer(dynamicsBuffer, 0, dynamicsData)
       draw(context.encoder, 'light', lightPipeline, lightGroup(targets, screenGlow), [targets.output])

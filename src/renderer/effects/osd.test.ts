@@ -43,6 +43,16 @@ describe('OSD (FX-06)', () => {
     expect((osd.apply(filled(40, 10), BELOW, 11.5).flags[40 + 37] ?? 0) & CellFlag.Dim).toBeFalsy()
   })
 
+  it('APP-11 keeps a question for as long as it stands', () => {
+    const osd = createOsd()
+    osd.notice('SLEEP IS RUNNING - AGAIN TO CLOSE', 10, 4)
+    expect(osd.text(13.99)).toBe('SLEEP IS RUNNING - AGAIN TO CLOSE')
+    expect(osd.text(14)).toBe('')
+    osd.notice('CHANNEL 2', 20)
+    expect(osd.text(21.7)).toBe('CHANNEL 2')
+    expect(osd.text(21.9)).toBe('')
+  })
+
   it('draws a bar panel in three rows of the upper right without touching the source', () => {
     const osd = createOsd()
     const grid = filled(40, 10)
@@ -69,6 +79,15 @@ describe('OSD (FX-06)', () => {
     expect(rowOf({ col: 29, row: 2, visible: true })).toBe(8)
     expect(rowOf({ col: 29, row: 3, visible: true })).toBe(1)
     expect(rowOf({ col: 29, row: 2, visible: false })).toBe(1)
+  })
+
+  it('has a frame as wide as its text, also with letters that take two units of a string', () => {
+    const osd = createOsd()
+    osd.show('\u{1D400}\u{1D401}\u{1D402}', 'ON', 0)
+    const panel = ['┌────────┐', '│ \u{1D400}\u{1D401}\u{1D402} ON │', '└────────┘']
+    expect(screen(osd.apply(createCellGrid(30, 5), BELOW, 0)).slice(0, 3)).toEqual(panel.map((line) => ' '.repeat(20) + line))
+    expect(screen(osd.apply(createCellGrid(10, 5), BELOW, 0)).slice(0, 3)).toEqual(panel)
+    expect(screen(osd.apply(createCellGrid(2, 5), BELOW, 0))[0]).toBe('\u{1D400}\u{1D401}')
   })
 
   it('shows a word value without a bar', () => {
@@ -151,5 +170,25 @@ describe('OSD (FX-06)', () => {
     })
     expect(osd.apply(grid, BELOW, 3.6)).toBe(grid)
     expect(grid.revision).toBe(seen.at(-1))
+  })
+})
+
+describe('what a program writes on it (API-04)', () => {
+  it('is shown like the value of a control, and without a value like a message', () => {
+    const osd = createOsd()
+    expect(osd.offer('SHIELD', 40, 0)).toBe(true)
+    expect(osd.text(0)).toBe('SHIELD 40')
+    expect(osd.offer('LEVEL 2', '', 1)).toBe(true)
+    expect(osd.text(1)).toBe('LEVEL 2')
+  })
+
+  it('never takes the place of what the monitor says itself', () => {
+    const osd = createOsd()
+    osd.notice('SLEEP IS RUNNING - AGAIN TO CLOSE', 0)
+    expect(osd.offer('SHIELD', 40, 1)).toBe(false)
+    expect(osd.text(1)).toBe('SLEEP IS RUNNING - AGAIN TO CLOSE')
+    expect(osd.offer('SHIELD', 40, 2)).toBe(true)
+    osd.show('GLOW', 50, 2.1)
+    expect(osd.text(2.1)).toBe('GLOW 50')
   })
 })

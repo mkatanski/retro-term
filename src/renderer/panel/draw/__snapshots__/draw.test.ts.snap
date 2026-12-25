@@ -2,7 +2,7 @@
 
 exports[`PANEL-01 the picture at 60 x 16 cells > shows PICTURE with a changed, focused slider 1`] = `
 "
-  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+  PICT  BEHAV  SOUND  CALL  WINDOW  PROG  BTN  KEYS  SERV
 
   PHOSPHOR              COLOR  ICE  GREEN  AMBER  P7
   BRIGHTNESS                                              72
@@ -11,7 +11,7 @@ exports[`PANEL-01 the picture at 60 x 16 cells > shows PICTURE with a changed, f
   INTERFERENCE                                            25
   EFFECTS               OFF  SUBTLE  FULL
   TEXT SIZE, PERCENT    50  75  100  125  150  175  200
-
+  LIGATURES             OFF  ON
   BURN-IN                                                 35
   GLASS                                                   15
 
@@ -24,7 +24,7 @@ exports[`PANEL-01 the picture at 60 x 16 cells > shows PICTURE with a changed, f
 
 exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 1`] = `
 "
-  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+  PICT  BEHAV  SOUND  CALL  WINDOW  PROG  BTN  KEYS  SERV
 
   BOOT SEQUENCE         OFF ▐ON▌
  ^^^^^^^^^^^^^^^^^^^^^^      ^^
@@ -46,7 +46,7 @@ exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 1`] = `
 
 exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 2`] = `
 "
-  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+  PICT  BEHAV  SOUND  CALL  WINDOW  PROG  BTN  KEYS  SERV
 
   SOUND                ▐OFF▌ ON
  ^^^^^^^^^^^^^^^^^^^^^^ ^^^
@@ -68,7 +68,7 @@ exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 2`] = `
 
 exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 3`] = `
 "
-  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+  PICT  BEHAV  SOUND  CALL  WINDOW  PROG  BTN  KEYS  SERV
 
   CALL AFTER            NEVER  5S ▐10S▌ 30S  1M  5M
  ^^^^^^^^^^^^^^^^^^^^^^            ^^^
@@ -90,7 +90,7 @@ exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 3`] = `
 
 exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 4`] = `
 "
-  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+  PICT  BEHAV  SOUND  CALL  WINDOW  PROG  BTN  KEYS  SERV
 
   DROP-DOWN KEY         CTRL  OPT  T
  ^^^^^^^^^^^^^^^^^^^^^^
@@ -112,7 +112,51 @@ exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 4`] = `
 
 exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 5`] = `
 "
-  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+  PICT  BEHAV  SOUND  CALL  WINDOW  PROG  BTN  KEYS  SERV
+
+  SHELL                 SYSTEM
+ ^^^^^^^^^^^^^^^^^^^^^^
+
+
+  ASK BEFORE CLOSING    OFF  ON
+
+
+  PROGRAMS MAY COPY     OFF  ON
+
+  PROGRAM INTERFACE     OFF  ON
+
+
+
+  Channels opened from now on start it.
+  RETURN choose   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 6`] = `
+"
+  PICT  BEHAV  SOUND  CALL  WINDOW  PROG  BTN  KEYS  SERV
+
+  KEY 1          NEW    NEW CHANNEL
+ ^^^^^^^^^^^^^
+
+  KEY 2          FIND   FIND
+
+  KEY 3         RADAR   PROCESS RADAR
+
+  KEY 4          COIL   DEGAUSS
+
+  KEY 5          FULL   FULL SCREEN
+
+
+
+  What this key of the chassis does when it is pressed.
+  RETURN choose   DELETE nothing   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 7`] = `
+"
+  PICT  BEHAV  SOUND  CALL  WINDOW  PROG  BTN  KEYS  SERV
 
   EDIT
   COPY                     CMD  C
@@ -120,21 +164,21 @@ exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 5`] = `
   PASTE                    CMD  V
   SELECT ALL               CMD  A
   CLEAR                    CMD  K
-  CHANNELS
-  NEW CHANNEL              CMD  T
-  CLOSE CHANNEL            CMD  W
-  NEXT CHANNEL             CMD  SHIFT  ]
-  PREVIOUS CHANNEL         CMD  SHIFT  [
-  ANSWER CALL              CMD  J
+  FIND                     CMD  F
+  FIND NEXT                CMD  G
+  FIND PREVIOUS            CMD  SHIFT  G
+  PREVIOUS PROMPT          CMD  UP
+  NEXT PROMPT              CMD  DOWN
+
 
   RETURN records a new shortcut for it.
       group   RETURN record   / find   ESC close
 "
 `;
 
-exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 6`] = `
+exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 8`] = `
 "
-  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+  PICT  BEHAV  SOUND  CALL  WINDOW  PROG  BTN  KEYS  SERV
 
   VERSION               RETRO-TERM 0.2.0
  ^^^^^^^^^^^^^^^^^^^^^^
@@ -156,7 +200,7 @@ exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 6`] = `
 
 exports[`PANEL-01 the picture at 60 x 16 cells > shows the recorder asking, the restore question, find and a typed value 1`] = `
 "
-  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+  PICT  BEHAV  SOUND  CALL  WINDOW  PROG  BTN  KEYS  SERV
 
   DEGAUSS                  CMD  SHIFT  E
   DEGAUSS  CMD SHIFT D > CMD SHIFT E
@@ -181,7 +225,7 @@ exports[`PANEL-01 the picture at 60 x 16 cells > shows the recorder asking, the 
 
 exports[`PANEL-01 the picture at 60 x 16 cells > shows the recorder asking, the restore question, find and a typed value 2`] = `
 "
-  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+  PICT  BEHAV  SOUND  CALL  WINDOW  PROG  BTN  KEYS  SERV
 
   DROP-DOWN KEY         CTRL  C
   That key belongs to the shell.
@@ -204,7 +248,7 @@ exports[`PANEL-01 the picture at 60 x 16 cells > shows the recorder asking, the 
 
 exports[`PANEL-01 the picture at 60 x 16 cells > shows the recorder asking, the restore question, find and a typed value 3`] = `
 "
-  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+  PICT  BEHAV  SOUND  CALL  WINDOW  PROG  BTN  KEYS  SERV
 
   BRIGHTNESS            72 > 65
   TEXT SIZE, PERCENT    125 > 100
@@ -248,7 +292,7 @@ exports[`PANEL-01 the picture at 60 x 16 cells > shows the recorder asking, the 
 
 exports[`PANEL-01 the picture at 60 x 16 cells > shows the recorder asking, the restore question, find and a typed value 5`] = `
 "
-  PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  KEYS  SERVICE
+  PICT  BEHAV  SOUND  CALL  WINDOW  PROG  BTN  KEYS  SERV
 
   PHOSPHOR              COLOR  ICE  GREEN  AMBER  P7
   BRIGHTNESS                                           ▐  4_
@@ -257,7 +301,7 @@ exports[`PANEL-01 the picture at 60 x 16 cells > shows the recorder asking, the 
   INTERFERENCE                                            25
   EFFECTS               OFF  SUBTLE  FULL
   TEXT SIZE, PERCENT    50  75  100  125  150  175  200
-
+  LIGATURES             OFF  ON
   BURN-IN                                                 35
   GLASS                                                   40
 
@@ -270,7 +314,7 @@ exports[`PANEL-01 the picture at 60 x 16 cells > shows the recorder asking, the 
 
 exports[`PANEL-01 the picture at 80 x 18 cells > shows PICTURE with a changed, focused slider 1`] = `
 "
-  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+   PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  PROGRAMS  BUTTONS  KEYS  SERVICE
 
 
   PHOSPHOR              COLOR  ICE  GREEN  AMBER  P7
@@ -278,9 +322,9 @@ exports[`PANEL-01 the picture at 80 x 18 cells > shows PICTURE with a changed, f
  ^^^^^^^^^^^^^^^^^^^^^^
   GLOW                                               50
   INTERFERENCE                                       25
-
   EFFECTS               OFF  SUBTLE  FULL
   TEXT SIZE, PERCENT    50  75  100  125  150  175  200
+  LIGATURES             OFF  ON
                                                                  ████████
   BURN-IN                                            35
   GLASS                                              15
@@ -294,7 +338,7 @@ exports[`PANEL-01 the picture at 80 x 18 cells > shows PICTURE with a changed, f
 
 exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 1`] = `
 "
-  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+   PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  PROGRAMS  BUTTONS  KEYS  SERVICE
 
 
   BOOT SEQUENCE         OFF ▐ON▌
@@ -318,7 +362,7 @@ exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 1`] = `
 
 exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 2`] = `
 "
-  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+   PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  PROGRAMS  BUTTONS  KEYS  SERVICE
 
 
   SOUND                ▐OFF▌ ON
@@ -342,7 +386,7 @@ exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 2`] = `
 
 exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 3`] = `
 "
-  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+   PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  PROGRAMS  BUTTONS  KEYS  SERVICE
 
 
   CALL AFTER            NEVER  5S ▐10S▌ 30S  1M  5M
@@ -366,7 +410,7 @@ exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 3`] = `
 
 exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 4`] = `
 "
-  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+   PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  PROGRAMS  BUTTONS  KEYS  SERVICE
 
 
   DROP-DOWN KEY         CTRL  OPT  T
@@ -390,7 +434,56 @@ exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 4`] = `
 
 exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 5`] = `
 "
-  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+   PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  PROGRAMS  BUTTONS  KEYS  SERVICE
+
+
+  SHELL                 SYSTEM
+ ^^^^^^^^^^^^^^^^^^^^^^
+
+
+  ASK BEFORE CLOSING    OFF  ON
+
+
+  PROGRAMS MAY COPY     OFF  ON                                     $
+                                                                      ^
+
+  PROGRAM INTERFACE     OFF  ON
+
+
+
+
+  Channels opened from now on start it.
+  RETURN choose   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 6`] = `
+"
+   PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  PROGRAMS  BUTTONS  KEYS  SERVICE
+
+
+  KEY 1          NEW    NEW CHANNEL
+ ^^^^^^^^^^^^^
+
+  KEY 2          FIND   FIND
+
+  KEY 3         RADAR   PROCESS RADAR                               NEW
+
+  KEY 4          COIL   DEGAUSS
+
+  KEY 5          FULL   FULL SCREEN
+
+
+
+
+  What this key of the chassis does when it is pressed.
+  RETURN choose   DELETE nothing   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 7`] = `
+"
+   PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  PROGRAMS  BUTTONS  KEYS  SERVICE
 
 
   EDIT
@@ -399,22 +492,22 @@ exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 5`] = `
   PASTE                    CMD  V
   SELECT ALL               CMD  A
   CLEAR                    CMD  K
+  FIND                     CMD  F
+  FIND NEXT                CMD  G
+  FIND PREVIOUS            CMD  SHIFT  G
+  PREVIOUS PROMPT          CMD  UP
+  NEXT PROMPT              CMD  DOWN
   CHANNELS
   NEW CHANNEL              CMD  T
-  CLOSE CHANNEL            CMD  W
-  NEXT CHANNEL             CMD  SHIFT  ]
-  PREVIOUS CHANNEL         CMD  SHIFT  [
-  ANSWER CALL              CMD  J
-  CHANNEL 1                OPT  CMD  1
 
   RETURN records a new shortcut for it.
       group   RETURN record   DELETE no shortcut   / find   ESC close
 "
 `;
 
-exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 6`] = `
+exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 8`] = `
 "
-  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+   PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  PROGRAMS  BUTTONS  KEYS  SERVICE
 
 
   VERSION               RETRO-TERM 0.2.0
@@ -438,7 +531,7 @@ exports[`PANEL-01 the picture at 80 x 18 cells > shows every other page 6`] = `
 
 exports[`PANEL-01 the picture at 80 x 18 cells > shows the recorder asking, the restore question, find and a typed value 1`] = `
 "
-  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+   PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  PROGRAMS  BUTTONS  KEYS  SERVICE
 
 
   DEGAUSS                  CMD  SHIFT  E
@@ -465,7 +558,7 @@ exports[`PANEL-01 the picture at 80 x 18 cells > shows the recorder asking, the 
 
 exports[`PANEL-01 the picture at 80 x 18 cells > shows the recorder asking, the restore question, find and a typed value 2`] = `
 "
-  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+   PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  PROGRAMS  BUTTONS  KEYS  SERVICE
 
 
   DROP-DOWN KEY         CTRL  C
@@ -490,7 +583,7 @@ exports[`PANEL-01 the picture at 80 x 18 cells > shows the recorder asking, the 
 
 exports[`PANEL-01 the picture at 80 x 18 cells > shows the recorder asking, the restore question, find and a typed value 3`] = `
 "
-  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+   PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  PROGRAMS  BUTTONS  KEYS  SERVICE
 
 
   BRIGHTNESS            72 > 65
@@ -538,7 +631,7 @@ exports[`PANEL-01 the picture at 80 x 18 cells > shows the recorder asking, the 
 
 exports[`PANEL-01 the picture at 80 x 18 cells > shows the recorder asking, the restore question, find and a typed value 5`] = `
 "
-  1 PICTURE   2 BEHAVIOUR   3 SOUND   4 CALLS   5 WINDOW   6 KEYS   7 SERVICE
+   PICTURE  BEHAVIOUR  SOUND  CALLS  WINDOW  PROGRAMS  BUTTONS  KEYS  SERVICE
 
 
   PHOSPHOR              COLOR  ICE  GREEN  AMBER  P7
@@ -546,9 +639,9 @@ exports[`PANEL-01 the picture at 80 x 18 cells > shows the recorder asking, the 
  ^^^^^^^^^^^^^^^^^^^^^^                            ^^^^
   GLOW                                               50
   INTERFERENCE                                       25
-
   EFFECTS               OFF  SUBTLE  FULL
   TEXT SIZE, PERCENT    50  75  100  125  150  175  200
+  LIGATURES             OFF  ON
                                                                  ████████
   BURN-IN                                            35
   GLASS                                              40
@@ -562,7 +655,7 @@ exports[`PANEL-01 the picture at 80 x 18 cells > shows the recorder asking, the 
 
 exports[`PANEL-01 the picture at 110 x 20 cells > shows PICTURE with a changed, focused slider 1`] = `
 "
-  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+ 1 PICTURE    2 BEHAVIOUR    3 SOUND    4 CALLS    5 WINDOW    6 PROGRAMS    7 BUTTONS    8 KEYS    9 SERVICE
 
 
                                                           TEST CARD                    ALL 8 STEPS SHOULD SHOW
@@ -574,12 +667,12 @@ exports[`PANEL-01 the picture at 110 x 20 cells > shows PICTURE with a changed, 
 
   EFFECTS               OFF  SUBTLE  FULL
   TEXT SIZE, PERCENT    50  75  100  125  150  175  200
-
-  BURN-IN                                            35                     ████████████████
+  LIGATURES             OFF  ON
+                                                                            ████████████████
+  BURN-IN                                            35
   GLASS                                              15
 
   DEGAUSS                  NOW
-
 
   Strength of the beam. Also the knob marked BRT.                                     3 CHANNELS KEEP RUNNING
       turn   RETURN type   R back to 65   / find   ESC close
@@ -588,7 +681,7 @@ exports[`PANEL-01 the picture at 110 x 20 cells > shows PICTURE with a changed, 
 
 exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 1`] = `
 "
-  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+ 1 PICTURE    2 BEHAVIOUR    3 SOUND    4 CALLS    5 WINDOW    6 PROGRAMS    7 BUTTONS    8 KEYS    9 SERVICE
 
 
                                                           SWITCH-ON                       SHOWN AT EVERY START
@@ -614,7 +707,7 @@ exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 1`] = `
 
 exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 2`] = `
 "
-  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+ 1 PICTURE    2 BEHAVIOUR    3 SOUND    4 CALLS    5 WINDOW    6 PROGRAMS    7 BUTTONS    8 KEYS    9 SERVICE
 
 
                                                           LOUDSPEAKER                                   SILENT
@@ -640,7 +733,7 @@ exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 2`] = `
 
 exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 3`] = `
 "
-  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+ 1 PICTURE    2 BEHAVIOUR    3 SOUND    4 CALLS    5 WINDOW    6 PROGRAMS    7 BUTTONS    8 KEYS    9 SERVICE
 
 
                                                           WHO CALLS                           CALLS AFTER 10 S
@@ -666,7 +759,7 @@ exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 3`] = `
 
 exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 4`] = `
 "
-  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+ 1 PICTURE    2 BEHAVIOUR    3 SOUND    4 CALLS    5 WINDOW    6 PROGRAMS    7 BUTTONS    8 KEYS    9 SERVICE
 
 
                                                           ANY DISPLAY                            NO KEY IS SET
@@ -692,7 +785,60 @@ exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 4`] = `
 
 exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 5`] = `
 "
-  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+ 1 PICTURE    2 BEHAVIOUR    3 SOUND    4 CALLS    5 WINDOW    6 PROGRAMS    7 BUTTONS    8 KEYS    9 SERVICE
+
+
+                                                          NEW CHANNEL                      SHELL OF THE SYSTEM
+  SHELL                 SYSTEM
+ ^^^^^^^^^^^^^^^^^^^^^^
+
+
+  ASK BEFORE CLOSING    OFF  ON
+                                                                       $
+                                                                         ^
+
+  PROGRAMS MAY COPY     OFF  ON
+
+  PROGRAM INTERFACE     OFF  ON
+
+
+
+
+
+  Channels opened from now on start it.                                               3 CHANNELS KEEP RUNNING
+  RETURN choose   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 6`] = `
+"
+ 1 PICTURE    2 BEHAVIOUR    3 SOUND    4 CALLS    5 WINDOW    6 PROGRAMS    7 BUTTONS    8 KEYS    9 SERVICE
+
+
+                                                          FRONT PANEL                                A COMMAND
+  KEY 1          NEW    NEW CHANNEL
+ ^^^^^^^^^^^^^
+
+  KEY 2          FIND   FIND
+
+  KEY 3         RADAR   PROCESS RADAR                                NEW   FIND   RADAR  COIL   FULL
+
+  KEY 4          COIL   DEGAUSS
+
+  KEY 5          FULL   FULL SCREEN
+                                                                              NEW CHANNEL
+
+
+
+
+  What this key of the chassis does when it is pressed.                               3 CHANNELS KEEP RUNNING
+  RETURN choose   DELETE nothing   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 7`] = `
+"
+ 1 PICTURE    2 BEHAVIOUR    3 SOUND    4 CALLS    5 WINDOW    6 PROGRAMS    7 BUTTONS    8 KEYS    9 SERVICE
 
   EDIT                                     CHANNELS                           MONITOR
   COPY                            CMD+C    NEW CHANNEL               CMD+T    SETTINGS                   CMD+,
@@ -700,25 +846,25 @@ exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 5`] = `
   PASTE                           CMD+V    CLOSE CHANNEL             CMD+W    COLOR                      CMD+1
   SELECT ALL                      CMD+A    NEXT CHANNEL        CMD+SHIFT+]    ICE                        CMD+2
   CLEAR                           CMD+K    PREVIOUS CHANNEL    CMD+SHIFT+[    GREEN                      CMD+3
-                                           ANSWER CALL               CMD+J    AMBER                      CMD+4
-  VIEW                                     CHANNEL 1             OPT+CMD+1    P7                         CMD+5
-  ZOOM IN                         CMD+=    CHANNEL 2             OPT+CMD+2    NEXT EFFECT LEVEL    CMD+SHIFT+E
-  ZOOM OUT                        CMD+-    CHANNEL 3             OPT+CMD+3    DEGAUSS              CMD+SHIFT+Y
-  ACTUAL SIZE                     CMD+0    CHANNEL 4             OPT+CMD+4    SOUND                CMD+SHIFT+S
-                                           CHANNEL 5             OPT+CMD+5    BOOT SEQUENCE               NONE
-  WINDOW                                   CHANNEL 6             OPT+CMD+6    PROCESS RADAR        CMD+SHIFT+R
-  DROP DOWN FROM ANYWHERE    CTRL+OPT+T    CHANNEL 7             OPT+CMD+7    FOCUS CONTROLS       CMD+SHIFT+K
-  MINIMIZE                        CMD+M    CHANNEL 8             OPT+CMD+8
-  CLOSE WINDOW              CMD+SHIFT+W
+  FIND                            CMD+F    ANSWER CALL               CMD+J    AMBER                      CMD+4
+  FIND NEXT                       CMD+G    CHANNEL 1             OPT+CMD+1    P7                         CMD+5
+  FIND PREVIOUS             CMD+SHIFT+G    CHANNEL 2             OPT+CMD+2    NEXT EFFECT LEVEL    CMD+SHIFT+E
+  PREVIOUS PROMPT                CMD+UP    CHANNEL 3             OPT+CMD+3    DEGAUSS              CMD+SHIFT+Y
+  NEXT PROMPT                  CMD+DOWN    CHANNEL 4             OPT+CMD+4    SOUND                CMD+SHIFT+S
+  WINDOW                                   CHANNEL 5             OPT+CMD+5    BOOT SEQUENCE               NONE
+  DROP DOWN FROM ANYWHERE    CTRL+OPT+T    CHANNEL 6             OPT+CMD+6    PROCESS RADAR        CMD+SHIFT+R
+  FULL SCREEN                CTRL+CMD+F    CHANNEL 7             OPT+CMD+7    FOCUS CONTROLS       CMD+SHIFT+K
+  ZOOM WINDOW                      NONE    CHANNEL 8             OPT+CMD+8    PRESS KEY 1           CTRL+OPT+1
+  MINIMIZE                        CMD+M                                       PRESS KEY 2           CTRL+OPT+2
 
   RETURN records a new shortcut for it.                                               3 CHANNELS KEEP RUNNING
       column   RETURN record   DELETE no shortcut   / find   ESC close
 "
 `;
 
-exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 6`] = `
+exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 8`] = `
 "
-  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+ 1 PICTURE    2 BEHAVIOUR    3 SOUND    4 CALLS    5 WINDOW    6 PROGRAMS    7 BUTTONS    8 KEYS    9 SERVICE
 
 
                                                           TUBE                                  PHOSPHOR AMBER
@@ -744,7 +890,7 @@ exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 6`] = `
 
 exports[`PANEL-01 the picture at 110 x 20 cells > shows the recorder asking, the restore question, find and a typed value 1`] = `
 "
-  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+ 1 PICTURE    2 BEHAVIOUR    3 SOUND    4 CALLS    5 WINDOW    6 PROGRAMS    7 BUTTONS    8 KEYS    9 SERVICE
 
 
                                                           KEYBOARD                              WITH CMD SHIFT
@@ -772,7 +918,7 @@ exports[`PANEL-01 the picture at 110 x 20 cells > shows the recorder asking, the
 
 exports[`PANEL-01 the picture at 110 x 20 cells > shows the recorder asking, the restore question, find and a typed value 2`] = `
 "
-  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+ 1 PICTURE    2 BEHAVIOUR    3 SOUND    4 CALLS    5 WINDOW    6 PROGRAMS    7 BUTTONS    8 KEYS    9 SERVICE
 
 
                                                           CTRL ALONE BELONGS TO THE SHELL
@@ -799,7 +945,7 @@ exports[`PANEL-01 the picture at 110 x 20 cells > shows the recorder asking, the
 
 exports[`PANEL-01 the picture at 110 x 20 cells > shows the recorder asking, the restore question, find and a typed value 3`] = `
 "
-  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+ 1 PICTURE    2 BEHAVIOUR    3 SOUND    4 CALLS    5 WINDOW    6 PROGRAMS    7 BUTTONS    8 KEYS    9 SERVICE
 
 
                                                           BACK TO THE FACTORY                        4 CHANGES
@@ -851,7 +997,7 @@ exports[`PANEL-01 the picture at 110 x 20 cells > shows the recorder asking, the
 
 exports[`PANEL-01 the picture at 110 x 20 cells > shows the recorder asking, the restore question, find and a typed value 5`] = `
 "
-  1 PICTURE        2 BEHAVIOUR        3 SOUND        4 CALLS        5 WINDOW        6 KEYS        7 SERVICE
+ 1 PICTURE    2 BEHAVIOUR    3 SOUND    4 CALLS    5 WINDOW    6 PROGRAMS    7 BUTTONS    8 KEYS    9 SERVICE
 
 
                                                           TEST CARD                    ALL 8 STEPS SHOULD SHOW
@@ -863,12 +1009,12 @@ exports[`PANEL-01 the picture at 110 x 20 cells > shows the recorder asking, the
 
   EFFECTS               OFF  SUBTLE  FULL
   TEXT SIZE, PERCENT    50  75  100  125  150  175  200
-
-  BURN-IN                                            35                     ████████████████
+  LIGATURES             OFF  ON
+                                                                            ████████████████
+  BURN-IN                                            35
   GLASS                                              40
 
   DEGAUSS                  NOW
-
 
   Strength of the beam. Also the knob marked BRT.                                     3 CHANNELS KEEP RUNNING
   0-9 type   RETURN set   ESC cancel
@@ -877,7 +1023,7 @@ exports[`PANEL-01 the picture at 110 x 20 cells > shows the recorder asking, the
 
 exports[`PANEL-01 the picture at 180 x 24 cells > shows PICTURE with a changed, focused slider 1`] = `
 "
- 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+    1 PICTURE            2 BEHAVIOUR            3 SOUND            4 CALLS            5 WINDOW            6 PROGRAMS            7 BUTTONS            8 KEYS            9 SERVICE
 
 
                                                                              TEST CARD                                                                       ALL 8 STEPS SHOULD SHOW
@@ -889,12 +1035,12 @@ exports[`PANEL-01 the picture at 180 x 24 cells > shows PICTURE with a changed, 
 
   EFFECTS               OFF  SUBTLE  FULL
   TEXT SIZE, PERCENT    50  75  100  125  150  175  200
+  LIGATURES             OFF  ON
 
   BURN-IN                                                               35
-  GLASS                                                                 15
-                                                                                                                         ████████████████
-  DEGAUSS                  NOW
+  GLASS                                                                 15                                               ████████████████
 
+  DEGAUSS                  NOW
 
 
 
@@ -907,7 +1053,7 @@ exports[`PANEL-01 the picture at 180 x 24 cells > shows PICTURE with a changed, 
 
 exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 1`] = `
 "
- 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+    1 PICTURE            2 BEHAVIOUR            3 SOUND            4 CALLS            5 WINDOW            6 PROGRAMS            7 BUTTONS            8 KEYS            9 SERVICE
 
 
                                                                              SWITCH-ON                                                                          SHOWN AT EVERY START
@@ -937,7 +1083,7 @@ exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 1`] = `
 
 exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 2`] = `
 "
- 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+    1 PICTURE            2 BEHAVIOUR            3 SOUND            4 CALLS            5 WINDOW            6 PROGRAMS            7 BUTTONS            8 KEYS            9 SERVICE
 
 
                                                                              LOUDSPEAKER                                                                                      SILENT
@@ -967,7 +1113,7 @@ exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 2`] = `
 
 exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 3`] = `
 "
- 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+    1 PICTURE            2 BEHAVIOUR            3 SOUND            4 CALLS            5 WINDOW            6 PROGRAMS            7 BUTTONS            8 KEYS            9 SERVICE
 
 
                                                                              WHO CALLS                                                                              CALLS AFTER 10 S
@@ -997,7 +1143,7 @@ exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 3`] = `
 
 exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 4`] = `
 "
- 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+    1 PICTURE            2 BEHAVIOUR            3 SOUND            4 CALLS            5 WINDOW            6 PROGRAMS            7 BUTTONS            8 KEYS            9 SERVICE
 
 
                                                                              ANY DISPLAY                                                                               NO KEY IS SET
@@ -1027,7 +1173,68 @@ exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 4`] = `
 
 exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 5`] = `
 "
- 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+    1 PICTURE            2 BEHAVIOUR            3 SOUND            4 CALLS            5 WINDOW            6 PROGRAMS            7 BUTTONS            8 KEYS            9 SERVICE
+
+
+                                                                             NEW CHANNEL                                                                         SHELL OF THE SYSTEM
+  SHELL                 SYSTEM
+ ^^^^^^^^^^^^^^^^^^^^^^
+
+
+  ASK BEFORE CLOSING    OFF  ON
+
+
+  PROGRAMS MAY COPY     OFF  ON                                                                                     $
+                                                                                                                      ^
+
+  PROGRAM INTERFACE     OFF  ON
+
+
+
+
+
+
+
+
+
+  Channels opened from now on start it.                                                                                                                     3 CHANNELS KEEP RUNNING
+  RETURN choose   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 6`] = `
+"
+    1 PICTURE            2 BEHAVIOUR            3 SOUND            4 CALLS            5 WINDOW            6 PROGRAMS            7 BUTTONS            8 KEYS            9 SERVICE
+
+
+                                                                             FRONT PANEL                                                                                   A COMMAND
+  KEY 1          NEW    NEW CHANNEL
+ ^^^^^^^^^^^^^
+
+  KEY 2          FIND   FIND
+
+  KEY 3         RADAR   PROCESS RADAR
+
+  KEY 4          COIL   DEGAUSS                                                                                  NEW    FIND  RADAR   COIL   FULL
+
+  KEY 5          FULL   FULL SCREEN
+
+
+                                                                                                                           NEW CHANNEL
+
+
+
+
+
+
+  What this key of the chassis does when it is pressed.                                                                                                     3 CHANNELS KEEP RUNNING
+  RETURN choose   DELETE nothing   / find   ESC close
+"
+`;
+
+exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 7`] = `
+"
+    1 PICTURE            2 BEHAVIOUR            3 SOUND            4 CALLS            5 WINDOW            6 PROGRAMS            7 BUTTONS            8 KEYS            9 SERVICE
 
   EDIT                                                            CHANNELS                                                  MONITOR
   COPY                                                   CMD+C    NEW CHANNEL                                      CMD+T    SETTINGS                                           CMD+,
@@ -1035,29 +1242,29 @@ exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 5`] = `
   PASTE                                                  CMD+V    CLOSE CHANNEL                                    CMD+W    COLOR                                              CMD+1
   SELECT ALL                                             CMD+A    NEXT CHANNEL                               CMD+SHIFT+]    ICE                                                CMD+2
   CLEAR                                                  CMD+K    PREVIOUS CHANNEL                           CMD+SHIFT+[    GREEN                                              CMD+3
-                                                                  ANSWER CALL                                      CMD+J    AMBER                                              CMD+4
-  VIEW                                                            CHANNEL 1                                    OPT+CMD+1    P7                                                 CMD+5
-  ZOOM IN                                                CMD+=    CHANNEL 2                                    OPT+CMD+2    NEXT EFFECT LEVEL                            CMD+SHIFT+E
-  ZOOM OUT                                               CMD+-    CHANNEL 3                                    OPT+CMD+3    DEGAUSS                                      CMD+SHIFT+Y
-  ACTUAL SIZE                                            CMD+0    CHANNEL 4                                    OPT+CMD+4    SOUND                                        CMD+SHIFT+S
+  FIND                                                   CMD+F    ANSWER CALL                                      CMD+J    AMBER                                              CMD+4
+  FIND NEXT                                              CMD+G    CHANNEL 1                                    OPT+CMD+1    P7                                                 CMD+5
+  FIND PREVIOUS                                    CMD+SHIFT+G    CHANNEL 2                                    OPT+CMD+2    NEXT EFFECT LEVEL                            CMD+SHIFT+E
+  PREVIOUS PROMPT                                       CMD+UP    CHANNEL 3                                    OPT+CMD+3    DEGAUSS                                      CMD+SHIFT+Y
+  NEXT PROMPT                                         CMD+DOWN    CHANNEL 4                                    OPT+CMD+4    SOUND                                        CMD+SHIFT+S
                                                                   CHANNEL 5                                    OPT+CMD+5    BOOT SEQUENCE                                       NONE
   WINDOW                                                          CHANNEL 6                                    OPT+CMD+6    PROCESS RADAR                                CMD+SHIFT+R
   DROP DOWN FROM ANYWHERE                           CTRL+OPT+T    CHANNEL 7                                    OPT+CMD+7    FOCUS CONTROLS                               CMD+SHIFT+K
-  MINIMIZE                                               CMD+M    CHANNEL 8                                    OPT+CMD+8
-  CLOSE WINDOW                                     CMD+SHIFT+W
-
-
-
-
+  FULL SCREEN                                       CTRL+CMD+F    CHANNEL 8                                    OPT+CMD+8    PRESS KEY 1                                   CTRL+OPT+1
+  ZOOM WINDOW                                             NONE                                                              PRESS KEY 2                                   CTRL+OPT+2
+  MINIMIZE                                               CMD+M    VIEW                                                      PRESS KEY 3                                   CTRL+OPT+3
+  CLOSE WINDOW                                     CMD+SHIFT+W    ZOOM IN                                          CMD+=    PRESS KEY 4                                   CTRL+OPT+4
+                                                                  ZOOM OUT                                         CMD+-    PRESS KEY 5                                   CTRL+OPT+5
+                                                                  ACTUAL SIZE                                      CMD+0
 
   RETURN records a new shortcut for it.                                                                                                                     3 CHANNELS KEEP RUNNING
       column   RETURN record   DELETE no shortcut   / find   ESC close
 "
 `;
 
-exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 6`] = `
+exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 8`] = `
 "
- 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+    1 PICTURE            2 BEHAVIOUR            3 SOUND            4 CALLS            5 WINDOW            6 PROGRAMS            7 BUTTONS            8 KEYS            9 SERVICE
 
 
                                                                              TUBE                                                                                     PHOSPHOR AMBER
@@ -1087,7 +1294,7 @@ exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 6`] = `
 
 exports[`PANEL-01 the picture at 180 x 24 cells > shows the recorder asking, the restore question, find and a typed value 1`] = `
 "
- 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+    1 PICTURE            2 BEHAVIOUR            3 SOUND            4 CALLS            5 WINDOW            6 PROGRAMS            7 BUTTONS            8 KEYS            9 SERVICE
 
 
                                                                              KEYBOARD                                                                                 WITH CMD SHIFT
@@ -1109,8 +1316,8 @@ exports[`PANEL-01 the picture at 180 x 24 cells > shows the recorder asking, the
   BOOT SEQUENCE            NONE                                                                                FREE     TAKEN     NOT YOURS     HELD
   PROCESS RADAR            CMD  SHIFT  R
   FOCUS CONTROLS           CMD  SHIFT  K
-  VIEW
-  ZOOM IN                  CMD  =
+  PRESS KEY 1              CTRL  OPT  1
+  PRESS KEY 2              CTRL  OPT  2
 
   NEXT EFFECT LEVEL has this shortcut. Move it?                                                                                                             3 CHANNELS KEEP RUNNING
       choose   RETURN do it   ANY SHORTCUT try another   ESC leave it
@@ -1119,7 +1326,7 @@ exports[`PANEL-01 the picture at 180 x 24 cells > shows the recorder asking, the
 
 exports[`PANEL-01 the picture at 180 x 24 cells > shows the recorder asking, the restore question, find and a typed value 2`] = `
 "
- 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+    1 PICTURE            2 BEHAVIOUR            3 SOUND            4 CALLS            5 WINDOW            6 PROGRAMS            7 BUTTONS            8 KEYS            9 SERVICE
 
 
                                                                              CTRL ALONE BELONGS TO THE SHELL
@@ -1150,7 +1357,7 @@ exports[`PANEL-01 the picture at 180 x 24 cells > shows the recorder asking, the
 
 exports[`PANEL-01 the picture at 180 x 24 cells > shows the recorder asking, the restore question, find and a typed value 3`] = `
 "
- 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+    1 PICTURE            2 BEHAVIOUR            3 SOUND            4 CALLS            5 WINDOW            6 PROGRAMS            7 BUTTONS            8 KEYS            9 SERVICE
 
 
                                                                              BACK TO THE FACTORY                                                                           4 CHANGES
@@ -1210,7 +1417,7 @@ exports[`PANEL-01 the picture at 180 x 24 cells > shows the recorder asking, the
 
 exports[`PANEL-01 the picture at 180 x 24 cells > shows the recorder asking, the restore question, find and a typed value 5`] = `
 "
- 1 PICTURE                    2 BEHAVIOUR                    3 SOUND                    4 CALLS                    5 WINDOW                    6 KEYS                    7 SERVICE
+    1 PICTURE            2 BEHAVIOUR            3 SOUND            4 CALLS            5 WINDOW            6 PROGRAMS            7 BUTTONS            8 KEYS            9 SERVICE
 
 
                                                                              TEST CARD                                                                       ALL 8 STEPS SHOULD SHOW
@@ -1222,12 +1429,12 @@ exports[`PANEL-01 the picture at 180 x 24 cells > shows the recorder asking, the
 
   EFFECTS               OFF  SUBTLE  FULL
   TEXT SIZE, PERCENT    50  75  100  125  150  175  200
+  LIGATURES             OFF  ON
 
   BURN-IN                                                               35
-  GLASS                                                                 40
-                                                                                                                         ████████████████
-  DEGAUSS                  NOW
+  GLASS                                                                 40                                               ████████████████
 
+  DEGAUSS                  NOW
 
 
 

@@ -1,8 +1,8 @@
-import { changesOf, factoryText, isChanged, shortcutOf } from '../catalog/values'
+import { actionOf, changesOf, factoryText, isChanged, shortcutOf } from '../catalog/values'
 import type { Row } from '../catalog/rows'
 import { focusedRow, showsOverview } from '../layout'
 import type { HintId } from './events'
-import type { PanelState } from './state'
+import type { PanelState, PickerState, WritingState } from './state'
 
 export interface Hint {
   /** What a click does; null for a hint that only tells. */
@@ -15,7 +15,7 @@ export interface Hint {
 export const ARROWS = '< >'
 
 const RETURN_DOES: Readonly<Record<Row['kind'], string>> = {
-  slider: 'type', choice: 'next', switch: 'switch', action: 'do it', shortcut: 'record', info: 'copy',
+  slider: 'type', choice: 'next', switch: 'switch', action: 'do it', shortcut: 'record', info: 'copy', list: 'choose',
 }
 
 const hint = (id: HintId | null, key: string, does: string): Hint => ({ id, key, does })
@@ -33,6 +33,20 @@ function returnOn(row: Row, state: PanelState): string | null {
   return RETURN_DOES[row.kind]
 }
 
+const listHints = ({ row }: PickerState): Hint[] => [
+  ...(row === 'shell' ? [] : [hint('left', ARROWS, 'group')]), hint('return', 'RETURN', 'take it'), hint(null, 'A-Z', 'go to'), hint('esc', 'ESC', 'leave it'),
+]
+
+/** Return and Esc stand in the drawer, beside what they are about. */
+const writingHints = ({ at }: WritingState): Hint[] =>
+  (at === 'text' ? [hint('tab', 'TAB', 'to the switch')] : [hint('left', ARROWS, 'turn'), hint('tab', 'TAB', 'to the text')])
+
+/** Whether Delete takes something away from the row. */
+function clears(row: Row, { settings }: PanelState): string | null {
+  if (row.kind === 'shortcut' && shortcutOf(row.command, settings) !== null) return 'no shortcut'
+  return row.kind === 'list' && row.key === 'buttons' && actionOf(row, settings) !== null ? 'nothing' : null
+}
+
 /** The keys that work now, from left to right. The last one always stays; the others go from the right when short of room. */
 export function hintsOf(state: PanelState): Hint[] {
   if (state.recorder?.mode === 'taken') {
@@ -40,6 +54,7 @@ export function hintsOf(state: PanelState): Hint[] {
   }
   if (state.recorder !== null) return [hint(null, 'ANY SHORTCUT', state.recorder.mode === 'refused' ? 'try another' : 'record it')]
   if (state.restore !== null) return [hint('left', ARROWS, 'choose'), hint('return', 'RETURN', 'do it'), hint('esc', 'ESC', 'keep mine')]
+  if (state.picker !== null) return state.picker.writing === null ? listHints(state.picker) : writingHints(state.picker.writing)
   if (state.typed !== null) return [hint(null, '0-9', 'type'), hint('return', 'RETURN', 'set'), hint('esc', 'ESC', 'cancel')]
   const row = focusedRow(state)
   const hints: Hint[] = []
@@ -49,7 +64,8 @@ export function hintsOf(state: PanelState): Hint[] {
     const does = returnOn(row, state)
     if (arrows !== null) hints.push(hint('left', ARROWS, arrows))
     if (does !== null) hints.push(hint('return', 'RETURN', does))
-    if (row.kind === 'shortcut' && shortcutOf(row.command, state.settings) !== null && state.find === null) hints.push(hint('delete', 'DELETE', 'no shortcut'))
+    const cleared = state.find === null ? clears(row, state) : null
+    if (cleared !== null) hints.push(hint('delete', 'DELETE', cleared))
     if (isChanged(row, state.settings) && state.find === null) hints.push(hint('reset', 'R', `back to ${factoryText(row)}`))
   }
   // Every letter goes to the find line, so no key that is a letter is offered there.

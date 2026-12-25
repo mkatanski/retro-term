@@ -9,7 +9,7 @@ import { luminance, meanColor, type Image, type Region } from './pixels'
 import type { Terminal } from './terminal'
 
 /** The stations of the dial, left to right; their digits open them. */
-export const PAGES = ['Picture', 'Behaviour', 'Sound', 'Calls', 'Window', 'Keys', 'Service'] as const
+export const PAGES = ['Picture', 'Behaviour', 'Sound', 'Calls', 'Window', 'Programs', 'Buttons', 'Keys', 'Service'] as const
 export type PageName = (typeof PAGES)[number]
 
 /** Where things stand in a row, in cells (docs/design/settings-screen.md, section 2). */
@@ -50,6 +50,25 @@ export class SettingsScreen {
     return this.dialog.getByRole('alertdialog')
   }
 
+  /** The list that a row has opened. */
+  get list(): Locator {
+    return this.dialog.getByRole('listbox')
+  }
+
+  option(name: string): Locator {
+    return this.list.getByRole('option', { name, exact: true })
+  }
+
+  /** The row of a key of the chassis, or of the shell: it says what is chosen, and opens a list. */
+  box(name: string): Locator {
+    return this.dialog.getByRole('combobox', { name, exact: true })
+  }
+
+  /** The line in which the text of a key is written. */
+  get text(): Locator {
+    return this.dialog.getByRole('textbox')
+  }
+
   get find(): Locator {
     return this.dialog.getByRole('searchbox', { name: 'Find' })
   }
@@ -77,7 +96,7 @@ export class SettingsScreen {
   }
 
   /** The control of the monitor's body that sets the same thing as a row. */
-  chassis(role: 'slider' | 'radio' | 'switch', name: string): Locator {
+  chassis(role: 'slider' | 'button' | 'switch', name: string): Locator {
     return this.term.page.locator(`[role="${role}"][aria-label="${name}"]:not([role="dialog"] *)`)
   }
 
@@ -193,6 +212,13 @@ export class SettingsScreen {
     const box = await element.boundingBox()
     if (box === null) throw new Error('There is nothing to click on')
     await this.term.page.mouse.click(box.x + box.width * across, box.y + box.height / 2)
+  }
+
+  /** Rests the pointer on what is drawn there. The glass hears the mouse, not the hidden elements, so `hover` waits in vain. */
+  async restOn(element: Locator): Promise<void> {
+    const box = await element.boundingBox()
+    if (box === null) throw new Error('There is nothing to point at')
+    await this.term.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   }
 
   /** How bright the label of a row is on a picture of the window: the one with the focus is filled. */

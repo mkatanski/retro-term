@@ -13,10 +13,10 @@ test('A11Y-02 the controls are widgets with names and states', async ({ term }) 
   for (const [name, value] of [['Brightness', '65'], ['Glow', '50'], ['Interference', '25']] as const) {
     await expect(term.knob(name)).toHaveAttribute('aria-valuenow', value)
   }
-  const radios = term.page.getByRole('radiogroup', { name: 'Phosphor' }).getByRole('radio')
-  await expect(radios).toHaveCount(5)
-  for (const [id, checked] of [['color', 'false'], ['ice', 'false'], ['green', 'false'], ['amber', 'true'], ['p7', 'false']] as const) {
-    await expect(term.phosphor(id)).toHaveAttribute('aria-checked', checked)
+  await term.expectPhosphor('amber')
+  await expect(term.phosphorSwitch).toHaveAttribute('aria-valuemax', '5')
+  for (const [number, name] of [[1, 'New Channel'], [2, 'Find'], [3, 'Process Radar'], [4, 'Degauss'], [5, 'Full Screen']] as const) {
+    await expect(term.key(number)).toHaveAccessibleName(`Key ${number}: ${name}`)
   }
   await expect(term.sound).toHaveAttribute('aria-checked', 'false')
   await expect(term.page.getByRole('textbox', { name: 'Terminal input' })).toBeFocused()
@@ -32,15 +32,20 @@ test('A11Y-03 every control can be worked from the keyboard', async ({ term }) =
     await term.press('Tab')
   }
 
-  const focusedRole = (): Promise<string | null> => term.page.evaluate(() => document.activeElement?.getAttribute('role') ?? null)
-  await expect.poll(focusedRole).toBe('radio')
-  await term.press('Space')
-  // With one tab stop the focus is on the checked radio, so an arrow has to move the choice.
-  if ((await term.phosphor('amber').getAttribute('aria-checked')) === 'true') await term.press('ArrowLeft')
-  await expect(term.root).not.toHaveAttribute('data-phosphor', 'amber')
-
-  // A group may be one tab stop or four.
-  for (let step = 0; step < 4 && (await focusedRole()) !== 'switch'; step += 1) await term.press('Tab')
+  for (const number of [1, 2, 3, 4, 5]) {
+    await expect(term.key(number)).toBeFocused()
+    if (number === 4) {
+      await term.press('Space')
+      await expect.poll(async () => (await term.stats()).degausses).toBe(1)
+    }
+    await term.press('Tab')
+  }
+  await expect(term.phosphorSwitch).toBeFocused()
+  await term.press('ArrowLeft')
+  await expect(term.root).toHaveAttribute('data-phosphor', 'green')
+  await term.press('Tab')
+  await expect(term.channelSwitch).toBeFocused()
+  await term.press('Tab')
   await expect(term.sound).toBeFocused()
   await term.press('Space')
   await expect(term.sound).toHaveAttribute('aria-checked', 'true')
@@ -56,7 +61,7 @@ test('A11Y-03 the focus is plain to see at every stop', async ({ launch }) => {
   await expect(term.osd).toHaveText('')
   const { window } = (await term.stats()).layout
   const unfocused = await term.settledShot()
-  const stops = [term.knob('Brightness'), term.knob('Glow'), term.knob('Interference'), term.phosphor('amber'), term.channelSwitch, term.sound, term.settingsButton]
+  const stops = [term.knob('Brightness'), term.knob('Glow'), term.knob('Interference'), term.key(1), term.key(2), term.key(3), term.key(4), term.key(5), term.phosphorSwitch, term.channelSwitch, term.sound, term.settingsButton]
   await term.shortcut('Cmd+Shift+K')
   for (const stop of stops) {
     await expect(stop).toBeFocused()

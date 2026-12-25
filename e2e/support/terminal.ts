@@ -93,8 +93,24 @@ export class Terminal {
     return this.page.getByRole('slider', { name })
   }
 
+  /** The switch for the colour of the tube; its value in words is the name of the preset. */
+  get phosphorSwitch(): Locator {
+    return this.page.getByRole('slider', { name: 'Phosphor' })
+  }
+
+  /** The lamp of a preset beside the phosphor switch. A click chooses it. */
   phosphor(id: PhosphorId): Locator {
-    return this.page.getByRole('radiogroup', { name: 'Phosphor' }).getByRole('radio', { name: PHOSPHOR_NAMES[id] })
+    return this.page.getByTestId(`phosphor-${id}`)
+  }
+
+  async expectPhosphor(id: PhosphorId): Promise<void> {
+    await expect(this.phosphorSwitch).toHaveAttribute('aria-valuetext', PHOSPHOR_NAMES[id])
+    await expect(this.phosphor(id)).toHaveAttribute('data-state', 'shown')
+  }
+
+  /** A programmable key of the chassis, 1..5. */
+  key(number: number): Locator {
+    return this.page.getByTestId(`key-${number}`)
   }
 
   led(name: LedName): Locator {

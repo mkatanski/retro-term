@@ -6,11 +6,14 @@ const PASTE = '\x1b[200~'
 /** Knows where the text begins that the user is editing, so that clearing the screen can keep all of it. */
 export class PromptStart {
   private readonly terminal: Terminal
+  private readonly onAnswered: (line: number) => void
   /** Where the shell said that its prompt begins; null when it said nothing or a command is running. */
   private mark: { readonly line: IMarker; readonly besideOutput: boolean } | null = null
 
-  constructor(terminal: Terminal) {
+  /** `onAnswered` gets the line of each marked prompt once there is nothing more to edit. */
+  constructor(terminal: Terminal, onAnswered: (line: number) => void) {
     this.terminal = terminal
+    this.onAnswered = onAnswered
   }
 
   /** The shell is about to print its prompt. */
@@ -22,6 +25,13 @@ export class PromptStart {
 
   /** A command is running. */
   end(): void {
+    if (this.mark === null) return
+    this.onAnswered(this.line)
+    this.forget()
+  }
+
+  /** What was marked is gone. */
+  forget(): void {
     this.mark?.line.dispose()
     this.mark = null
   }
@@ -42,6 +52,11 @@ export class PromptStart {
     // After output without a line end zsh goes to the next row, while bash prints its prompt right there.
     const movedDown = mark.besideOutput && line < cursorLine && buffer.getLine(line + 1)?.isWrapped === false
     return movedDown ? line + 1 : line
+  }
+
+  /** Null when the shell has not said where its prompt is, or there is none. */
+  get markedLine(): number | null {
+    return this.mark === null ? null : this.line
   }
 
   private get buffer(): IBuffer {

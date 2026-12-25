@@ -3,6 +3,8 @@
 # and .zlogin by itself, exactly as without us.
 #
 #   A  prompt starts    B  prompt ends    C  command starts    D;n  command ended with exit code n
+#
+# With each prompt it also tells the working directory (OSC 7).
 
 if (( ${+RETRO_TERM_ZDOTDIR} )); then
   export ZDOTDIR=$RETRO_TERM_ZDOTDIR
@@ -13,17 +15,29 @@ fi
 
 # The hooks are defined before any file of the user is read, so no alias of theirs can change them.
 if [[ -o interactive ]]; then
-  typeset -g _retro_term_running= _retro_term_first_prompt=1
+  typeset -g _retro_term_running= _retro_term_first_prompt=1 _retro_term_folder= _retro_term_address=file:///
 
-  _retro_term_mark() {
-    { builtin print -rn -- $'\e]133;'$1$'\a' >$TTY } 2>/dev/null
+  # Each argument is one OSC.
+  _retro_term_send() {
+    { builtin printf '\e]%s\a' "$@" >$TTY } 2>/dev/null
+  }
+
+  # The working directory as an address. It names no host, because this file only ever runs on the machine of the
+  # terminal. Nothing is started for it, and it is made anew only when the directory has changed.
+  _retro_term_update_address() {
+    [[ $PWD != "$_retro_term_folder" ]] || return 0
+    # Byte by byte, not letter by letter.
+    builtin emulate -L zsh -o extended_glob -o no_multibyte
+    local MATCH MBEGIN MEND
+    _retro_term_folder=$PWD
+    _retro_term_address=file://${PWD//(#m)[^A-Za-z0-9\/._~-]/%${(l:2::0:)$(( [##16] #MATCH & 255 ))}}
   }
 
   # Each hook puts the other one back: a .zshrc may have replaced either list as a whole.
   _retro_term_preexec() {
     builtin emulate -L zsh
     _retro_term_running=1
-    _retro_term_mark C
+    _retro_term_send '133;C'
     (( $precmd_functions[(I)_retro_term_precmd] )) || precmd_functions=(_retro_term_precmd $precmd_functions)
   }
 
@@ -32,25 +46,36 @@ if [[ -o interactive ]]; then
     builtin emulate -L zsh
     if [[ -n $_retro_term_running ]]; then
       _retro_term_running=
-      _retro_term_mark "D;$code"
+      _retro_term_send "133;D;$code"
     fi
-    _retro_term_mark A
+    _retro_term_update_address
+    _retro_term_send "7;$_retro_term_address" '133;A'
     (( $preexec_functions[(I)_retro_term_preexec] )) || preexec_functions+=(_retro_term_preexec)
     if [[ -n $_retro_term_first_prompt ]]; then
       _retro_term_first_prompt=
       # Only now: the user's own zle-line-init exists and is kept.
       builtin autoload -Uz +X add-zle-hook-widget 2>/dev/null && add-zle-hook-widget line-init _retro_term_line_init
-      # And their own imgcat, whatever it is, wins.
-      if builtin whence imgcat >/dev/null; then
-        builtin unfunction _retro_term_imgcat _retro_term_imgcat_usage
-      else
-        function imgcat { _retro_term_imgcat "$@" }
-      fi
+      _retro_term_name_commands
     fi
   }
 
+  # The commands that Retro-Term brings get their short names, unless the user has something of that name.
+  _retro_term_name_commands() {
+    builtin emulate -L zsh -o no_aliases
+    local name
+    for name in $_retro_term_commands; do
+      if builtin whence $name >/dev/null; then
+        builtin unfunction _retro_term_$name _retro_term_${name}_usage 2>/dev/null
+      else
+        builtin eval "function $name { _retro_term_$name \"\$@\" }"
+      fi
+    done
+    builtin unset _retro_term_commands
+    builtin unfunction _retro_term_name_commands
+  }
+
   _retro_term_line_init() {
-    [[ $CONTEXT == start ]] && _retro_term_mark B
+    [[ $CONTEXT == start ]] && _retro_term_send '133;B'
     return 0
   }
 

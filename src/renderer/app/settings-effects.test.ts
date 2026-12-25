@@ -1,7 +1,6 @@
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { describe, expect, it } from 'vitest'
 import { createSettingsEffects } from './settings-effects'
-import type { ChangedBy } from './settings-store'
 
 function setup() {
   const log: string[] = []
@@ -26,7 +25,7 @@ function setup() {
     panel: { settingsChanged: note('panel') },
     fitView: note('fit'),
   })
-  const change = (patch: Partial<Settings>, by: ChangedBy = 'monitor'): string[] => {
+  const change = (patch: Partial<Settings>, by: 'monitor' | 'panel' | 'program' = 'monitor'): string[] => {
     log.length = 0
     effects.changed({ ...DEFAULT_SETTINGS, ...patch }, DEFAULT_SETTINGS, by)
     return [...log]
@@ -66,5 +65,23 @@ describe('createSettingsEffects', () => {
     expect(change({ loadReaction: false })).toEqual(expect.arrayContaining(['picture load ', 'hum load ']))
     expect(change({})).toEqual(expect.arrayContaining(['picture load 0.6', 'hum load 0.6']))
     expect(effects.load).toBe(0.6)
+  })
+
+  it('API-04 what a program changes shows at once, but no knob clicks and nothing is announced', () => {
+    const log = setup().change({ phosphor: 'green', brightness: 1 }, 'program')
+    expect(log).toEqual(expect.arrayContaining(['one phosphor green', 'page green full', 'fit']))
+    expect(log.filter((entry) => /^(?:osd|relay|wobble|panel)/.test(entry))).toEqual([])
+  })
+
+  it('API-04 a held load drives what that of the machine drives, which goes on being measured', () => {
+    const { effects, log } = setup()
+    effects.pretendLoad(1, DEFAULT_SETTINGS)
+    effects.loaded(0.2, DEFAULT_SETTINGS)
+    expect(log).toEqual(['picture load 1', 'hum load 1', 'picture load 1', 'hum load 1'])
+    expect(effects.load).toBe(0.2)
+    log.length = 0
+    effects.pretendLoad(null, DEFAULT_SETTINGS)
+    effects.pretendLoad(1, { ...DEFAULT_SETTINGS, loadReaction: false })
+    expect(log).toEqual(['picture load 0.2', 'hum load 0.2', 'picture load ', 'hum load '])
   })
 })

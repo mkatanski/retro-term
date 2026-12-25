@@ -1,7 +1,10 @@
+import { legendOf } from '@shared/button-legend'
+import { LEGEND_LENGTH, type ButtonAction } from '@shared/buttons'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { capsOf } from '../catalog/caps'
-import type { ActionRow, ChoiceRow, Row, SliderRow, SwitchRow } from '../catalog/rows'
-import { changesOf, choiceIndex, factText, idleReason, isChanged, shortcutOf, sliderValue } from '../catalog/values'
+import { isShellGone, shellText } from '../catalog/lists'
+import type { ActionRow, ButtonRow, ChoiceRow, Row, SliderRow, SwitchRow } from '../catalog/rows'
+import { actionOf, actionText, changesOf, choiceIndex, factText, idleReason, isChanged, shortcutOf, sliderValue } from '../catalog/values'
 import { drawCaps } from './caps'
 import { placeStops, stopsEnd } from './stops'
 import { shorten, type Surface } from './surface'
@@ -96,7 +99,7 @@ function drawSlider(s: Surface, line: number, { control, end }: Columns, row: Sl
 const BASE_LINE = 0.87
 
 /** Names on a scale: the chosen one in a frame, or filled under the focus; a dot marks the factory's. */
-function drawStops(s: Surface, line: number, col: number, names: readonly string[], chosen: number, factory: number, look: RowLook, idle: boolean): number {
+export function drawStops(s: Surface, line: number, col: number, names: readonly string[], chosen: number, factory: number, look: RowLook, idle: boolean): number {
   const stops = placeStops(names, col)
   const end = stopsEnd(stops)
   const base = s.y(line + BASE_LINE)
@@ -169,6 +172,48 @@ function drawAction(s: Surface, line: number, { control }: Columns, row: ActionR
   return end
 }
 
+/** A key as it stands on the chassis, with its legend; as wide as the longest one. Returns the column where its name starts. */
+export function drawKey(s: Surface, line: number, col: number, action: ButtonAction, light: number): number {
+  const legend = legendOf(action)
+  const left = Math.floor((LEGEND_LENGTH - legend.length) / 2)
+  // One column on, clear of the plate that lights the label.
+  drawCaps(s, col + 1, line, [`${' '.repeat(left)}${legend}`.padEnd(LEGEND_LENGTH)], light)
+  return col + LEGEND_LENGTH + 3
+}
+
+/** The sign of a list: it opens downwards. */
+function drawOpener(s: Surface, line: number, col: number, look: RowLook): number {
+  s.arrow(Math.ceil(col) + 1, line, 'down', look.focused ? 2 : 1)
+  return Math.ceil(col) + 2
+}
+const OPENER_COLS = 3
+/** Blanks and cap of the RETURN behind a text. */
+const RETURN_COLS = 8
+
+function drawChassisKey(s: Surface, line: number, { control, end }: Columns, row: ButtonRow, settings: Settings, look: RowLook): number {
+  const action = actionOf(row, settings)
+  const col = drawKey(s, line, control, action, look.focused ? 1.6 : 0.75)
+  const room = end - col - OPENER_COLS
+  if (action === null || 'command' in action) {
+    const name = shorten(actionText(action), room)
+    s.text(col, line, name, { hot: look.focused, dim: action === null && !look.focused })
+    return drawOpener(s, line, col + name.length, look)
+  }
+  const { text, run } = action
+  const quoted = actionText({ text, run: false }, room - 2 - (run ? RETURN_COLS : 0))
+  s.text(col, line, quoted, { hot: look.focused })
+  const after = col + quoted.length
+  return drawOpener(s, line, run ? drawCaps(s, after + 2, line, ['RETURN'], look.focused ? 1.6 : 0.75) : after, look)
+}
+
+function drawShell(s: Surface, line: number, { control, end }: Columns, { state }: PanelView, look: RowLook): number {
+  const gone = isShellGone(state.settings, state.shells)
+  const name = shorten(shellText(state.settings, state.shells), end - control - OPENER_COLS - (gone ? 6 : 0))
+  s.text(control, line, name, { hot: look.focused, dim: gone })
+  if (gone) s.text(control + name.length + 2, line, 'GONE', { hot: true })
+  return drawOpener(s, line, control + name.length + (gone ? 6 : 0), look)
+}
+
 /** One row: lamp, label, control. Returns the column where the last thing drawn ends. */
 export function drawRow(s: Surface, line: number, columns: Columns, row: Row, view: PanelView, look: RowLook): number {
   const { settings } = view.state
@@ -181,6 +226,11 @@ export function drawRow(s: Surface, line: number, columns: Columns, row: Row, vi
     case 'choice': return drawChoice(s, line, columns, row, settings, look)
     case 'switch': return drawSwitch(s, line, columns, row, settings, look)
     case 'action': return drawAction(s, line, columns, row, settings, look)
+    case 'list': {
+      const end = row.key === 'shell' ? drawShell(s, line, columns, view, look) : drawChassisKey(s, line, columns, row, settings, look)
+      s.area(columns.control - 1, line, end - columns.control + 1, 1, { kind: 'row', row: row.id, part: 'list' })
+      return end
+    }
     case 'info': {
       const value = shorten(factText(row, view.machine), columns.end - columns.control)
       s.text(columns.control, line, value, { hot: look.focused })

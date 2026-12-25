@@ -6,6 +6,7 @@
 @group(0) @binding(4) var glow_map: texture_2d<f32>;
 @group(0) @binding(5) var glow_sampler: sampler;
 @group(0) @binding(6) var height_map: texture_2d<f32>;
+@group(0) @binding(7) var label_atlas: texture_2d<f32>;
 
 struct LightVarying {
   @builtin(position) position: vec4f,
@@ -30,8 +31,9 @@ const FILL_LIGHT = vec3f(0.99, 1.72, 2.07);
 const SKY_LIGHT = vec3f(0.022, 0.025, 0.027);
 const KEY_PLASTIC = vec3f(0.70, 0.67, 0.58);
 const POINTER = vec3f(0.66, 0.62, 0.52);
+const LEGEND = vec3f(0.90, 0.85, 0.74);
 const GRIP = vec3f(0.200, 0.190, 0.162);
-// The grip of the channel switch: a drop between a round back and a narrow nose. Centres and radii of the two ends as
+// The grip of a rotary switch: a drop between a round back and a narrow nose. Centres and radii of the two ends as
 // shares of the switch's radius; height above the panel in reference px.
 const GRIP_BACK = vec2f(-0.18, 0.31);
 const GRIP_NOSE = vec2f(0.70, 0.055);
@@ -67,16 +69,6 @@ fn vs_light(@builtin(vertex_index) index: u32) -> LightVarying {
   return out;
 }
 
-// Soft shadow of the whole monitor inside the transparent rim of the window.
-fn drop_shadow(p: vec2f) -> f32 {
-  let rim = 14.0 * C.window.z;
-  let inset = 0.28 * rim;
-  let body = vec4f(C.body.x + inset, C.body.y + 2.0 * inset, C.body.z - 2.0 * inset, C.body.w - 2.0 * inset);
-  let d = sd_round_rect(p, body, C.radii.x);
-  let fade = 1.0 - smoothstep(0.0, rim, d);
-  return 0.5 * fade * fade;
-}
-
 // What the room leaves on the glass: a soft window high on the right, where the cold light comes from and where
 // lines of text seldom reach; a sheen along the top; a thin rim.
 fn glass_reflection(p: vec2f, d_screen: f32) -> vec3f {
@@ -107,13 +99,32 @@ fn swept_distance(p: vec2f, rect: vec4f, radius: f32, run: f32) -> f32 {
   return sd_round_rect(p - SHADOW_DIR * (low + high) * 0.5, rect, radius);
 }
 
+// The words above the keys, printed like the baked ones, and as worn.
+fn draw_key_legends(base: Shade, p: vec2f) -> Shade {
+  let ip = vec2i(floor(p));
+  for (var i = KEY_LABELS; i < LABELS; i++) {
+    let rect = vec4i(C.labels[i]);
+    let local = ip - rect.xy;
+    if (local.x < 0 || local.y < 0 || local.x >= rect.z || local.y >= rect.w) {
+      continue;
+    }
+    let ink = textureLoad(label_atlas, vec2i(C.label_cells[i].xy) + local, 0).r;
+    let kept = ink * (0.80 + 0.20 * value_noise((p - C.body.xy) / (3.0 * C.window.w), 91u));
+    var s = base;
+    s.albedo = mix(s.albedo, LEGEND, kept);
+    s.lit = max(s.lit, INK_LIFT * kept);
+    return s;
+  }
+  return base;
+}
+
 fn draw_keys(base: Shade, p: vec2f) -> Shade {
   let unit = C.window.w;
+  let colour = D.key_color.rgb;
   var s = base;
   for (var i = 0; i < 5; i++) {
-    let rect = C.buttons[i];
+    let rect = C.keys[i];
     let state = D.keys[i];
-    let colour = C.key_colors[i].rgb;
     let rise = mix(5.6, 1.8, state.y) * unit;
     let radius = 1.3 * unit;
 
@@ -248,20 +259,20 @@ fn swept_grip(rel: vec2f, dir: vec2f, radius: f32, run: f32) -> f32 {
   return grip_outline(rel - SHADOW_DIR * (low + high) * 0.5, dir, radius).x;
 }
 
-// The turning grip of the channel switch, its shadow, and the light of the jewels around it.
-fn draw_channel_switch(base: Shade, p: vec2f) -> Shade {
+// The turning grip of a rotary switch, its shadow, and the light of the jewels around it.
+fn draw_switch(base: Shade, p: vec2f, index: i32) -> Shade {
   let unit = C.window.w;
-  let knob = C.channel_knob;
+  let knob = C.switches[index];
   let rel = p - knob.xy;
   let r = length(rel);
   if (r > knob.z * 2.4) {
     return base;
   }
   var s = base;
-  let dir = D.channel.xy;
-  let highlight = D.channel.z;
+  let dir = D.switches[index].xy;
+  let highlight = D.switches[index].z;
 
-  let ground = select(0.0, CHANNEL_FOOT_HEIGHT, r < knob.z * CHANNEL_FOOT);
+  let ground = select(0.0, SWITCH_FOOT_HEIGHT, r < knob.z * SWITCH_FOOT);
   let shadow = swept_grip(rel, dir, knob.z, (GRIP_HEIGHT - ground) * 3.0 * unit);
   let ink = textureLoad(height_map, vec2i(p), 0).g;
   s.lit = max(s.lit * mix(0.06, 1.0, smoothstep(-0.5 * unit, 1.5 * unit, shadow)), INK_LIFT * ink);
@@ -287,8 +298,9 @@ fn draw_channel_switch(base: Shade, p: vec2f) -> Shade {
   let ring = exp(-abs(r - knob.z * 1.04) / (2.2 * unit));
   s.emitted += vec3f(0.060, 0.052, 0.040) * ring * highlight;
   s.albedo *= 1.0 + 0.35 * highlight * (1.0 - smoothstep(knob.z * 0.9, knob.z, r));
-  for (var i = 0; i < 8; i++) {
-    s.emitted += lamp_light(s.albedo, p, C.channel_lamps[i], C.channel_color.rgb, D.channel_lamps[i / 4][i % 4]);
+  let first = index * SWITCH_LAMPS;
+  for (var i = first; i < first + SWITCH_LAMPS; i++) {
+    s.emitted += lamp_light(s.albedo, p, C.switch_lamps[i], C.switch_colors[i].rgb, D.switch_lamps[i / 4][i % 4]);
   }
   return s;
 }
@@ -376,7 +388,7 @@ fn fs_light(in: LightVarying) -> @location(0) vec4f {
   let unit = C.window.w;
   let d_body = sd_round_rect(p, C.body, C.radii.x);
   if (d_body > 0.5) {
-    return vec4f(0.0, 0.0, 0.0, drop_shadow(p));
+    return vec4f(0.0);
   }
   let d_screen = sd_round_rect(p, C.screen, C.radii.z);
   let reflection = glass_reflection(p, d_screen);
@@ -397,10 +409,13 @@ fn fs_light(in: LightVarying) -> @location(0) vec4f {
   s.emitted = vec3f(0.0);
 
   if (p.y > C.recess.y + C.recess.w) {
+    s = draw_key_legends(s, p);
     s = draw_keys(s, p);
     s = draw_knobs(s, p);
     s = draw_lamps(s, p);
-    s = draw_channel_switch(s, p);
+    for (var i = 0; i < SWITCH_COUNT; i++) {
+      s = draw_switch(s, p, i);
+    }
     s = draw_speaker(s, p);
   } else if (p.y < C.recess.y) {
     s = draw_plate(s, p);
@@ -422,5 +437,5 @@ fn fs_light(in: LightVarying) -> @location(0) vec4f {
   let on_body = clamp(0.5 - d_body, 0.0, 1.0);
   let on_metal = clamp(0.5 + d_screen, 0.0, 1.0);
   let alpha = on_body * on_metal;
-  return vec4f(colour * alpha + reflection * (1.0 - on_metal), alpha + (1.0 - on_body) * drop_shadow(p));
+  return vec4f(colour * alpha + reflection * (1.0 - on_metal), alpha);
 }

@@ -80,16 +80,16 @@ describe('TerminalSession: modes', () => {
     const { session, feed } = createTestSession()
     await feed('\x1b[?1;1004;1049;2004h')
     expect(session.modes).toEqual({
-      mouse: 'none', sgrMouse: false, bracketedPaste: true, applicationCursor: true, alternateScreen: true, focusEvents: true,
+      mouse: 'none', sgrMouse: false, bracketedPaste: true, applicationCursor: true, alternateScreen: true, focusEvents: true, keyboardFlags: 0,
     })
     await feed('\x1b[?1;1004;1049;2004l')
-    expect(Object.values(session.modes)).toEqual(['none', false, false, false, false, false])
+    expect(Object.values(session.modes)).toEqual(['none', false, false, false, false, false, 0])
   })
 
   it('forgets all of them on a reset', async () => {
     const { session, feed } = createTestSession()
     await feed('\x1b[?1;1003;1004;1006;1049;2004h\x1bc')
-    expect(Object.values(session.modes)).toEqual(['none', false, false, false, false, false])
+    expect(Object.values(session.modes)).toEqual(['none', false, false, false, false, false, 0])
   })
 })
 

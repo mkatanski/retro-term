@@ -5,12 +5,20 @@ import { encodeMouse, type MouseLike } from './encode-mouse'
 import { gridPosition, pointToCell, type ScreenGeometry } from './point-to-cell'
 import { WheelSteps } from './wheel-steps'
 
+export interface PointerLinks {
+  /** The target of the link that this press is meant for: Cmd is held, and there is one. */
+  pressed(event: MouseEvent): string | null
+  open(target: string): void
+}
+
 export interface PointerInputOptions {
   readonly surface: HTMLElement
   readonly session: TerminalSession
   readonly geometry: () => ScreenGeometry
   readonly onActivity: (kind: 'pointer') => void
   readonly focus: () => void
+  readonly links: PointerLinks
+  readonly onMenu: (event: MouseEvent) => void
   /** Aborting it removes every listener and stops scrolling. */
   readonly signal: AbortSignal
 }
@@ -21,6 +29,8 @@ type Button = Exclude<MouseLike['button'], null>
 type Gesture =
   | { readonly kind: 'select'; readonly from: CellPosition; moved: boolean; lastEvent: MouseEvent }
   | { readonly kind: 'report'; button: Button }
+  /** Opens it, unless it turns into a drag. */
+  | { readonly kind: 'link'; readonly target: string; readonly from: CellPosition }
 
 const AUTO_SCROLL_INTERVAL = 50
 /** Rows past the edge before a drag scrolls, so that selecting the first or last row does not. */
@@ -35,8 +45,8 @@ const isSameCell = (a: CellPosition | null, b: CellPosition): boolean => a?.col 
 
 const isButton = (button: number): button is Button => button === 0 || button === 1 || button === 2
 
-/** Selecting, mouse reports and the wheel (INPUT-05, INPUT-08, INPUT-09). */
-export function attachPointer({ surface, session, geometry, onActivity, focus, signal }: PointerInputOptions): void {
+/** Selecting, mouse reports, links, the menu and the wheel (INPUT-05, INPUT-08, INPUT-09, INPUT-12, LINK-02). */
+export function attachPointer({ surface, session, geometry, onActivity, focus, links, onMenu, signal }: PointerInputOptions): void {
   const wheelSteps = new WheelSteps()
   let gesture: Gesture | null = null
   let reportedCell: CellPosition | null = null
@@ -57,6 +67,9 @@ export function attachPointer({ surface, session, geometry, onActivity, focus, s
     reportedCell = cell
     session.send(encode(event, action, button))
   }
+
+  /** A program that asked for the mouse gets it, unless Shift is held. */
+  const isForProgram = (event: MouseEvent): boolean => session.modes.mouse !== 'none' && !event.shiftKey
 
   const startSelection = (event: MouseEvent): void => {
     const cell = cellAt(event)
@@ -98,6 +111,14 @@ export function attachPointer({ surface, session, geometry, onActivity, focus, s
     else autoScrollTimer ??= setInterval(scrollSelection, AUTO_SCROLL_INTERVAL)
   }
 
+  const dragFromLink = (event: MouseEvent, from: CellPosition): void => {
+    if (isSameCell(from, cellAt(event))) return
+    session.selection.start(from)
+    const selecting = { kind: 'select' as const, from, moved: false, lastEvent: event }
+    gesture = selecting
+    dragSelection(event, selecting)
+  }
+
   const endGesture = (): void => {
     gesture = null
     stopAutoScroll()
@@ -108,12 +129,15 @@ export function attachPointer({ surface, session, geometry, onActivity, focus, s
     event.preventDefault()
     focus()
     const { button } = event
-    if (!isButton(button) || gesture?.kind === 'select') return
+    if (!isButton(button) || (gesture !== null && gesture.kind !== 'report')) return
     onActivity('pointer')
-    if (session.modes.mouse !== 'none' && !event.shiftKey) {
+    const target = button === 0 && !event.ctrlKey ? links.pressed(event) : null
+    if (target !== null) {
+      gesture = { kind: 'link', target, from: cellAt(event) }
+    } else if (isForProgram(event)) {
       gesture = { kind: 'report', button }
       report(event, 'press', button)
-    } else if (button === 0) {
+    } else if (button === 0 && !event.ctrlKey) {
       startSelection(event)
     }
   }, { signal })
@@ -126,6 +150,8 @@ export function attachPointer({ surface, session, geometry, onActivity, focus, s
       endGesture()
     } else if (gesture.kind === 'report') {
       report(event, 'move', gesture.button)
+    } else if (gesture.kind === 'link') {
+      dragFromLink(event, gesture.from)
     } else {
       dragSelection(event, gesture)
     }
@@ -135,14 +161,19 @@ export function attachPointer({ surface, session, geometry, onActivity, focus, s
     if (gesture === null || !isButton(event.button)) return
     if (gesture.kind === 'report') report(event, 'release', event.button)
     else if (event.button !== 0) return
-    if (gesture.kind === 'select' || event.buttons === 0) endGesture()
+    // The second click of a double click would only open it twice.
+    if (gesture.kind === 'link' && event.detail <= 1) links.open(gesture.target)
+    if (gesture.kind !== 'report' || event.buttons === 0) endGesture()
   }, { signal })
 
   surface.addEventListener('mousemove', (event) => {
     if (gesture === null && event.buttons === 0 && !event.shiftKey && session.modes.mouse === 'any') report(event, 'move', null)
   }, { signal })
 
-  surface.addEventListener('contextmenu', (event) => { event.preventDefault() }, { signal })
+  surface.addEventListener('contextmenu', (event) => {
+    event.preventDefault()
+    if (gesture === null && !isForProgram(event)) onMenu(event)
+  }, { signal })
 
   surface.addEventListener('wheel', (event) => {
     event.preventDefault()

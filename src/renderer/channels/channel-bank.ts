@@ -120,10 +120,11 @@ export function createChannelBank(options: ChannelBankOptions): ChannelBank {
   }
 
   const openAt = (number: number): void => {
-    const channel = connect(number, shown.shell)
+    const { shell, folder } = shown
+    const channel = connect(number, shell)
     open = [...open, channel].sort((one, other) => one.number - other.number)
     switchTo(channel)
-    void channel.start(size())
+    void channel.start({ ...size(), ...(folder === null ? {} : { cwd: folder }) })
   }
 
   function end(channel: OpenChannel, exitCode: number): void {

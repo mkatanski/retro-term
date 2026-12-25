@@ -13,6 +13,10 @@ const ALIASES: Readonly<Record<string, string>> = {
   alt: 'Alt',
   shift: 'Shift',
   plus: '=',
+  arrowup: 'Up',
+  arrowdown: 'Down',
+  up: 'Up',
+  down: 'Down',
 }
 
 /** One spelling for every way Electron lets a macOS shortcut be written. */

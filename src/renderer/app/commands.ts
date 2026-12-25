@@ -24,6 +24,11 @@ export interface CommandTargets {
   readonly dpr: () => number
   readonly degauss: () => void
   readonly focusControls: () => void
+  readonly find: { readonly open: () => void; readonly step: (direction: 1 | -1) => void }
+  /** To the prompt before or after the one in view. */
+  readonly jumpToPrompt: (direction: 1 | -1) => void
+  /** A programmable key of the chassis, 1..BUTTON_COUNT, pressed from the keyboard. */
+  readonly pressButton: (button: number) => void
   /** The key that gave the command is held down. */
   readonly isRepeating: () => boolean
 }
@@ -32,7 +37,7 @@ const nextLevel = (level: EffectLevel): EffectLevel =>
   EFFECT_LEVELS[(EFFECT_LEVELS.indexOf(level) + 1) % EFFECT_LEVELS.length] ?? DEFAULT_SETTINGS.effects
 
 /** Whoever holds these down wants more of them. Any other would flicker, or close one channel after the other. */
-const REPEATABLE: ReadonlySet<MenuCommand> = new Set(['paste', 'zoom-in', 'zoom-out', 'channel-next', 'channel-previous'])
+const REPEATABLE: ReadonlySet<MenuCommand> = new Set(['paste', 'zoom-in', 'zoom-out', 'channel-next', 'channel-previous', 'find-next', 'find-previous', 'prompt-previous', 'prompt-next'])
 
 /** Commands about the tube itself, which the radar can stay on the screen for. */
 const isForTube = (command: MenuCommand): boolean => {
@@ -43,9 +48,12 @@ const isForTube = (command: MenuCommand): boolean => {
 /** They would do something to a terminal that the user cannot see. */
 const actsBlindly = (command: MenuCommand): boolean => COMMANDS[command].group === 'EDIT' || command === 'channel-close'
 
+/** A key of the chassis says what it does, and whoever presses it wants that; a shortcut is pressed out of habit. */
+export type CommandSource = 'menu' | 'key'
+
 /** Carries out the commands of the menu and its shortcuts (APP-04), whatever is on the screen. */
-export function createCommands(targets: CommandTargets): (command: MenuCommand) => void {
-  const { settings, terminal, tuner, screens, clipboard, dpr, degauss, focusControls, isRepeating } = targets
+export function createCommands(targets: CommandTargets): (command: MenuCommand, from?: CommandSource) => void {
+  const { settings, terminal, tuner, screens, clipboard, dpr, degauss, focusControls, find, jumpToPrompt, pressButton, isRepeating } = targets
   const report = (error: unknown): void => {
     console.warn('The clipboard could not be used', error)
   }
@@ -71,6 +79,12 @@ export function createCommands(targets: CommandTargets): (command: MenuCommand) 
     paste: () => { paste().catch(report) },
     'select-all': () => { terminal().selectAll() },
     clear: () => { terminal().clear() },
+    find: find.open,
+    // Up the scrollback, to what is older: that is where the search goes on.
+    'find-next': () => { find.step(-1) },
+    'find-previous': () => { find.step(1) },
+    'prompt-previous': () => { jumpToPrompt(-1) },
+    'prompt-next': () => { jumpToPrompt(1) },
     'zoom-in': () => { zoom(1) },
     'zoom-out': () => { zoom(-1) },
     'zoom-reset': () => { settings.set({ fontSize: DEFAULT_SETTINGS.fontSize }) },
@@ -99,10 +113,15 @@ export function createCommands(targets: CommandTargets): (command: MenuCommand) 
     settings: () => { screens.toggle('settings') },
     degauss,
     radar: () => { screens.toggle('radar') },
+    'button-1': () => { pressButton(1) },
+    'button-2': () => { pressButton(2) },
+    'button-3': () => { pressButton(3) },
+    'button-4': () => { pressButton(4) },
+    'button-5': () => { pressButton(5) },
   }
 
   /** Clears the way for a command. False when it means nothing now. */
-  const makeWay = (command: MenuCommand): boolean => {
+  const makeWay = (command: MenuCommand, from: CommandSource): boolean => {
     switch (screens.shown) {
       case 'settings':
         if (!worksWithSettingsOpen(command)) return false
@@ -113,15 +132,15 @@ export function createCommands(targets: CommandTargets): (command: MenuCommand) 
         if (isForTube(command)) return true
         screens.uncover()
         // It has only woken the monitor (RADAR-03).
-        return !actsBlindly(command)
+        return from === 'key' || !actsBlindly(command)
       case 'boot':
       case 'terminal':
         return true
     }
   }
 
-  return (command) => {
+  return (command, from = 'menu') => {
     if (isRepeating() && !REPEATABLE.has(command)) return
-    if (makeWay(command)) actions[command]()
+    if (makeWay(command, from)) actions[command]()
   }
 }

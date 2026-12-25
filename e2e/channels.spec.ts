@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PROMPT } from './support/app'
 import { pageClockPasses } from './support/away'
-import { expectLamps, holdShortcut, keyRepeat, lamp, openChannel, showChannel, skipTime, startWire, watchSignal } from './support/channels'
+import { closeBusyChannel, expectLamps, holdShortcut, keyRepeat, lamp, openChannel, showChannel, skipTime, startWire, watchSignal } from './support/channels'
 import { expect, test } from './support/fixtures'
 import { commit, compose } from './support/keys'
 import { flashTimes, mostPerSecond, watchLight, type LightWatch } from './support/light'
@@ -388,7 +388,7 @@ test('CHAN-05 closing a channel ends its job, leaves the others alone and shows 
   await expect.poll(() => processesOf(term).length).toBe(others.length + 2)
   const before = processesOf(term)
 
-  await term.shortcut('Cmd+W')
+  await closeBusyChannel(term, 'sleep')
   // 2 is nearer than 6.
   await term.expectChannel(2)
   await expectLamps(term, 'open', 'shown', 'free', 'free', 'free', 'open')

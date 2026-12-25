@@ -1,8 +1,11 @@
-import { IPC, type AppInfo, type DropDownState, type WindowCommand } from '@shared/ipc'
+import type { ApiAnswer, ApiNotice } from '@shared/api'
+import { IPC, type AppInfo, type DropDownState, type LinkOutcome, type PopUpContext, type ShellList, type WindowCommand } from '@shared/ipc'
 import type { TextClipboard } from '../clipboard/clipboard'
 import type { PtyManager } from '../pty/pty-manager'
 import type { SettingsStore } from '../settings/settings-store'
-import { isCallCount, isCharCount, isId, isText, parseSpawnOptions, parseWindowCommand } from './validate'
+import {
+  isCallCount, isCharCount, isId, isLink, isText, parseApiAnswer, parseApiNotice, parsePopUp, parseSize, parseSpawnOptions, parseWindowCommand,
+} from './validate'
 
 /** The part of `ipcMain` this app uses. */
 export interface IpcEndpoint<Event> {
@@ -12,7 +15,7 @@ export interface IpcEndpoint<Event> {
 
 export interface IpcServices {
   readonly info: AppInfo
-  readonly ptys: Pick<PtyManager, 'spawn' | 'write' | 'resize' | 'ack' | 'kill'>
+  readonly ptys: Pick<PtyManager, 'spawn' | 'write' | 'resize' | 'ack' | 'kill' | 'job'>
   readonly settings: Pick<SettingsStore, 'get' | 'set'>
   readonly clipboard: TextClipboard
   readonly onWindowCommand: (command: WindowCommand) => void
@@ -22,6 +25,12 @@ export interface IpcServices {
   /** The page records a shortcut: nothing else may react to the keyboard meanwhile. */
   readonly captureShortcut: (on: boolean) => void
   readonly dropDownState: () => DropDownState
+  readonly listShells: () => ShellList
+  readonly openLink: (target: string) => Promise<LinkOutcome>
+  readonly popUpMenu: (context: PopUpContext) => void
+  /** The page has drawn the monitor in another size. */
+  readonly onWindowDrawn: () => void
+  readonly api: { readonly answer: (answer: ApiAnswer) => void; readonly notify: (notice: ApiNotice) => void }
 }
 
 /**
@@ -29,7 +38,7 @@ export interface IpcServices {
  * not trusted: every sender and every argument is checked. Bad requests fail, bad messages are dropped.
  */
 export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: Event) => boolean, services: IpcServices): void {
-  const { info, ptys, settings, clipboard, onWindowCommand, onCallsWaiting, watchProcesses, captureShortcut, dropDownState } = services
+  const { info, ptys, settings, clipboard, onWindowCommand, onCallsWaiting, watchProcesses, captureShortcut, dropDownState, api } = services
 
   const answer = (channel: string, run: (argument: unknown) => unknown): void => {
     ipc.handle(channel, (event, argument) => {
@@ -51,6 +60,9 @@ export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: E
     if (size === null) throw new TypeError(`${IPC.ptySpawn}: malformed size`)
     return ptys.spawn(size)
   })
+  answer(IPC.ptyJob, (id) => (isId(id) ? ptys.job(id) : null))
+  answer(IPC.shells, () => services.listShells())
+  answer(IPC.linkOpen, (target) => (isLink(target) ? services.openLink(target) : 'refused'))
   answer(IPC.dropDownState, () => dropDownState())
   answer(IPC.settingsGet, () => settings.get())
   answer(IPC.settingsSet, (patch) => settings.set(patch))
@@ -66,7 +78,7 @@ export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: E
     return true
   })
   receive(IPC.ptyResize, (id, cols, rows) => {
-    const size = parseSpawnOptions({ cols, rows })
+    const size = parseSize({ cols, rows })
     if (!isId(id) || size === null) return false
     ptys.resize(id, size.cols, size.rows)
     return true
@@ -93,6 +105,22 @@ export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: E
       return true
     })
   }
+  /** A message whose only argument is read by `parse`, which answers null when it is malformed. */
+  const deliver = <T>(channel: string, parse: (value: unknown) => T | null, run: (value: T) => void): void => {
+    receive(channel, (value) => {
+      const parsed = parse(value)
+      if (parsed === null) return false
+      run(parsed)
+      return true
+    })
+  }
+  deliver(IPC.menuPopUp, parsePopUp, services.popUpMenu)
+  deliver(IPC.apiAnswer, parseApiAnswer, api.answer)
+  deliver(IPC.apiNotice, parseApiNotice, api.notify)
+  receive(IPC.windowDrawn, () => {
+    services.onWindowDrawn()
+    return true
+  })
   receive(IPC.windowCommand, (value) => {
     const command = parseWindowCommand(value)
     if (command === null) return false

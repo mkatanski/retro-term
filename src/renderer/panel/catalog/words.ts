@@ -1,11 +1,12 @@
 /** Help lines by row id, at most 53 characters each (docs/design/settings-screen.md, section 9). */
 export const HELP: Readonly<Record<string, string>> = {
-  phosphor: 'Coating of the tube. Also the five square keys.',
+  phosphor: 'Coating of the tube. Also the switch marked PHOSPHOR.',
   brightness: 'Strength of the beam. Also the knob marked BRT.',
   glow: 'Light that spreads in the glass. Also the knob GLOW.',
   interference: 'Snow and shaking lines. Also the knob marked INT.',
   effects: 'OFF gives flat, steady, crisp text.',
   fontSize: 'Size of the text in the terminal, not on this screen.',
+  ligatures: 'Draws arrows like -> and signs like != as one sign.',
   burnIn: 'How strongly a still picture stays in the phosphor.',
   glass: 'Dust, fingerprints and the reflection on the glass.',
   degauss: 'Shakes the stains out of the picture. Takes a moment.',
@@ -24,6 +25,11 @@ export const HELP: Readonly<Record<string, string>> = {
   'drop-down-key': 'Drops the monitor from the top edge, in any app.',
   'key-state': 'No key is set, so nothing drops down.',
   dropDownHides: 'The dropped monitor leaves when you use another app.',
+  shell: 'Channels opened from now on start it.',
+  confirmClose: 'Asks first when a command is still running.',
+  clipboardWrite: 'Programs may fill the clipboard, but never read it.',
+  api: 'Programs may work the monitor and draw on it.',
+  button: 'What this key of the chassis does when it is pressed.',
   service: 'For a bug report. RETURN copies all the lines.',
   restore: 'Puts every setting and shortcut back. Asks first.',
   command: 'RETURN records a new shortcut for it.',
@@ -33,6 +39,20 @@ export const KEY_STATE_HELP = {
   ready: 'macOS gives this key to Retro-Term.',
   taken: 'Another app holds this key. Record a different one.',
   off: 'No key is set, so nothing drops down.',
+} as const
+
+export const SHELL_HELP = {
+  gone: "This shell is gone, so channels start the system's.",
+  /** Of a shell that gets no marks (SHELL-12). */
+  plain: 'It runs, but the monitor does not see its commands.',
+} as const
+
+/** What the list of a key's meanings says about them. */
+export const BUTTON_HELP = {
+  nothing: 'The key does nothing, and nothing stands above it.',
+  text: 'Types a text of your own into the terminal.',
+  command: 'The same as the command in the menu.',
+  writing: 'It is typed where the cursor of the terminal stands.',
 } as const
 
 export const RECORDER_HELP = 'No shortcut does anything while this one is asked for.'
@@ -49,6 +69,12 @@ export const WORDS: Readonly<Record<string, readonly string[]>> = {
   interference: ['noise', 'snow', 'glitch'],
   effects: ['crt', 'curve', 'scanlines'],
   fontSize: ['font', 'zoom'],
+  ligatures: ['font', 'arrows'],
+  api: ['socket', 'game', 'sonar', 'sdk'],
+  clipboardWrite: ['clipboard', 'osc 52'],
+  confirmClose: ['quit', 'job'],
+  shell: ['zsh', 'bash', 'login'],
+  button: ['button', 'legend', 'macro'],
   burnIn: ['ghost'],
   glass: ['dust', 'reflection'],
   degauss: ['coil'],

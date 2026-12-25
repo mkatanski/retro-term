@@ -1,5 +1,5 @@
 import { commandGroup, PAGE_IDS, rowOf, type PageId } from '../catalog/rows'
-import { focusedRow, overviewColumns, reachableRows, showsOverview } from '../layout'
+import { focusedRow, lineOf, overviewLines, panelLayout, reachableRows, showsOverview } from '../layout'
 import type { PanelState } from './state'
 
 /** Moving on ends whatever was only meant for the row one leaves. */
@@ -68,31 +68,17 @@ export function jumpRows(state: PanelState, by: number): PanelState {
 export function stepKeys(state: PanelState, direction: 1 | -1): PanelState {
   const at = focusedRow(state)
   if (at === null) return state
-  const columns = showsOverview(state) ? overviewColumns() : null
-  if (columns === null) {
+  if (!showsOverview(state)) {
     const ids = reachableRows(state)
     const groups = [...new Set(ids.map(commandGroup))]
     const wanted = groups[groups.indexOf(commandGroup(at.id)) + direction]
     const target = wanted === undefined ? undefined : ids.find((id) => commandGroup(id) === wanted)
     return target === undefined ? state : focusOn(state, target)
   }
-  const column = columns.findIndex((ids) => ids.includes(at.id))
-  const target = columns[column + direction]
-  if (target === undefined) return state
-  const line = overviewLine(columns[column] ?? [], at.id)
-  const nearest = [...target].sort((a, b) => Math.abs(overviewLine(target, a) - line) - Math.abs(overviewLine(target, b) - line))[0]
-  return nearest === undefined ? state : focusOn(state, nearest)
-}
-
-/** The line of a command in its column of the overview: each group has a heading, and a blank line parts groups. */
-export function overviewLine(column: readonly string[], id: string): number {
-  let line = -1
-  let group: string | null | undefined
-  for (const other of column) {
-    const next = commandGroup(other)
-    line += next === group ? 1 : group === undefined ? 2 : 3
-    group = next
-    if (other === id) return line
-  }
-  return line
+  const columns = overviewLines(panelLayout(state).room)
+  const column = columns.findIndex((lines) => lineOf(lines, at.id) >= 0)
+  const line = lineOf(columns[column] ?? [], at.id)
+  const targets = (columns[column + direction] ?? []).flatMap((other, index) => (other.kind === 'row' ? [{ id: other.id, away: Math.abs(index - line) }] : []))
+  const nearest = targets.sort((a, b) => a.away - b.away)[0]
+  return nearest === undefined ? state : focusOn(state, nearest.id)
 }

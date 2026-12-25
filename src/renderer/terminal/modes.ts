@@ -10,6 +10,8 @@ export interface TerminalModes {
   readonly applicationCursor: boolean
   readonly alternateScreen: boolean
   readonly focusEvents: boolean
+  /** How keys are reported: a sum of KeyboardFlag, 0 for the way it always was. */
+  readonly keyboardFlags: number
 }
 
 export const DEFAULT_MODES: TerminalModes = {
@@ -19,4 +21,5 @@ export const DEFAULT_MODES: TerminalModes = {
   applicationCursor: false,
   alternateScreen: false,
   focusEvents: false,
+  keyboardFlags: 0,
 }

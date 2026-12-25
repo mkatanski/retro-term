@@ -7,7 +7,6 @@ function setup({ free = true, open = 8, calls = true, boots = false } = {}) {
   const keys = { t: 0, isRepeating: false }
   const tuner = createTuner({
     bank: {
-      shown: { number: 3 } as Channel,
       open: Array.from({ length: open }, (_, index) => ({ number: index + 1 }) as Channel),
       openNew: () => {
         log.push('open')
@@ -19,13 +18,13 @@ function setup({ free = true, open = 8, calls = true, boots = false } = {}) {
         log.push('answer')
         return calls
       },
-      close: (number) => { log.push(`close ${number}`) },
     },
     screens: { uncover: () => { log.push('uncover') } },
     skipBoot: () => { if (boots) log.push('skip boot') },
     now: () => keys.t,
     isRepeating: () => keys.isRepeating,
     onFull: () => { log.push('full') },
+    closeShown: () => { log.push('close') },
   })
   return { tuner, log, keys }
 }
@@ -37,7 +36,7 @@ describe('createTuner', () => {
     tuner.step(-1, 'press')
     tuner.openNew()
     tuner.close()
-    expect(log).toEqual(['uncover', 'show 5', 'uncover', 'step -1', 'uncover', 'open', 'uncover', 'close 3'])
+    expect(log).toEqual(['uncover', 'show 5', 'uncover', 'step -1', 'uncover', 'open', 'uncover', 'close'])
   })
 
   it('FX-01 CHAN-03 ends the boot sequence, whether the menu or the switch on the chassis asks', () => {
@@ -47,7 +46,7 @@ describe('createTuner', () => {
     tuner.openNew()
     tuner.close()
     expect(log).toEqual([
-      'skip boot', 'uncover', 'show 2', 'skip boot', 'uncover', 'step 1', 'skip boot', 'uncover', 'open', 'skip boot', 'uncover', 'close 3',
+      'skip boot', 'uncover', 'show 2', 'skip boot', 'uncover', 'step 1', 'skip boot', 'uncover', 'open', 'skip boot', 'uncover', 'close',
     ])
   })
 

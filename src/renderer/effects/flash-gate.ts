@@ -3,12 +3,18 @@ const MIN_GAP = 0.35
 const MAX_PER_SECOND = 3
 /** A second is over when it is over: a flash exactly one second later would still belong to it. */
 const JUST_AFTER = 0.001
+/** What has asked for so many seconds goes before the next bell, or a bell that never stops would hold it up for ever. */
+const PATIENCE = 1
+/** Who has not asked for so long does not wait any more. */
+const GIVEN_UP = 0.1
 
 export interface FlashGate {
   /** For what the user must not miss: the bell, a failed command. */
   allow(t: number): boolean
   /** For what is only for show. It leaves the last place of a second to what must not be missed. */
   allowShow(t: number): boolean
+  /** What was allowed at `since` still spreads: it counts as of now instead. False when something else has begun meanwhile. */
+  goesOn(since: number, t: number): boolean
   /** For a large piece of fresh text, which can do without. */
   allowText(t: number): boolean
   /**
@@ -27,6 +33,9 @@ export function createFlashGate(): FlashGate {
   /** Text does not hold up an event, so only events count for the gap. */
   let lastEvent = Number.NEGATIVE_INFINITY
 
+  /** Since when something for show has asked in vain, and when it last did. */
+  let waiting = { from: Number.POSITIVE_INFINITY, to: Number.NEGATIVE_INFINITY }
+
   const forget = (t: number): void => { recent = recent.filter((time) => t - time <= 1) }
 
   const allowUpTo = (places: number, t: number): boolean => {
@@ -38,8 +47,20 @@ export function createFlashGate(): FlashGate {
   }
 
   return {
-    allow: (t) => allowUpTo(MAX_PER_SECOND, t),
-    allowShow: (t) => allowUpTo(MAX_PER_SECOND - 1, t),
+    // Then it takes one place a second, which leaves one for what waits.
+    allow: (t) => allowUpTo(t - waiting.to < GIVEN_UP && t - waiting.from > PATIENCE ? 1 : MAX_PER_SECOND, t),
+    allowShow(t) {
+      const may = allowUpTo(MAX_PER_SECOND - 1, t)
+      const from = may ? Number.POSITIVE_INFINITY : t - waiting.to < GIVEN_UP ? Math.min(waiting.from, t) : t
+      waiting = { from, to: t }
+      return may
+    },
+    goesOn(since, t) {
+      if (lastEvent !== since || !recent.includes(since)) return false
+      recent = recent.map((time) => (time === since ? t : time))
+      lastEvent = t
+      return true
+    },
     allowText(t) {
       forget(t)
       if (recent.length > 0) return false

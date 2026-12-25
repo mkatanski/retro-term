@@ -3,10 +3,12 @@ import { computeLayout } from '../chassis/layout'
 import type { GridMetrics } from '../contracts/render'
 import { computeGridMetrics } from '../gpu/text'
 import { panelFontSize } from '../panel/panel-font-size'
+import { bearingSlots, ringSlots } from '../scene/sonar/lettering'
+import type { Scope } from '../scene/sonar/scope'
+import type { Slot } from '../scene/slot'
 import { RING_CPU, ringDistance } from './echo-place'
-import type { Slot } from './legend'
-import { bearingSlots, ringSlots } from './lettering'
-import { scopeOf, type Scope } from './scope'
+import { RINGS } from './echoes'
+import { scopeOf } from './scope'
 
 const SIZES = [720, 900, 1100, 1283, 1600, 2000, 2600].flatMap((width) => [520, 700, 861, 1000, 1400, 1700].map((height): [number, number] => [width, height]))
 
@@ -38,7 +40,7 @@ describe('RADAR lettering', () => {
 
   it.each(SIZES)('writes the load of a ring just outside it in a %s x %s window', (width, height) => {
     const { scope, metrics } = setUp(width, height)
-    const slots = ringSlots(scope, metrics)
+    const slots = ringSlots(scope, metrics, RINGS)
     expect(slots.map((slot) => slot.text).sort()).toEqual(RING_CPU.map(String).sort())
     for (const slot of slots) {
       const radius = scope.radius * ringDistance(Number(slot.text))
@@ -53,7 +55,7 @@ describe('RADAR lettering', () => {
   it.each(SIZES)('keeps the loads of the rings apart in a %s x %s window, on every display', (width, height) => {
     for (const dpr of [1, 2]) {
       const { scope, metrics } = setUp(width, height, dpr)
-      const slots = ringSlots(scope, metrics).sort((a, b) => a.col - b.col)
+      const slots = ringSlots(scope, metrics, RINGS).sort((a, b) => a.col - b.col)
       expect(slots.map(({ text }) => text)).toEqual(expect.arrayContaining(['1', '100']))
       const gaps = slots.slice(1).map(({ col }, index) => col - (slots[index]?.col ?? 0) - (slots[index]?.text.length ?? 0))
       expect(Math.min(...gaps), `${dpr}x: ${gaps.join(', ')}`).toBeGreaterThanOrEqual(1)

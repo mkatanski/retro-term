@@ -41,7 +41,10 @@ const LINE_EDITING: Readonly<Record<string, string>> = { ArrowLeft: '\x01', Arro
 const WORD_EDITING: Readonly<Record<string, string>> = { ArrowLeft: `${ESC}b`, ArrowRight: `${ESC}f`, Backspace: `${ESC}\x7f`, Enter: `${ESC}\r` }
 
 /** Every key that produces no text has a capitalised ASCII name: Enter, F5, Dead, Unidentified. */
-const isNamedKey = (key: string): boolean => /^[A-Z][A-Za-z0-9]+$/.test(key)
+export const isNamedKey = (key: string): boolean => /^[A-Z][A-Za-z0-9]+$/.test(key)
+
+/** Dead keys and input methods get their text through the textarea (INPUT-03). */
+export const belongsToInputMethod = ({ isComposing, keyCode }: KeyLike): boolean => isComposing || keyCode === IME_KEY_CODE
 
 function encodeControl({ key, code }: KeyLike): string {
   const letter = /^[a-z]$/i.test(key) ? key : /^Key([A-Z])$/.exec(code)?.[1]
@@ -75,7 +78,7 @@ function encodeNamedKey({ key, ctrlKey, altKey, shiftKey }: KeyLike, application
  */
 export function encodeKey(event: KeyLike, modes: Pick<TerminalModes, 'applicationCursor'>): string | null {
   const { key, ctrlKey, altKey, shiftKey, metaKey } = event
-  if (event.isComposing || event.keyCode === IME_KEY_CODE) return null
+  if (belongsToInputMethod(event)) return null
   if (metaKey) return ctrlKey || altKey || shiftKey ? null : (LINE_EDITING[key] ?? null)
   if (!isNamedKey(key)) return ctrlKey ? encodeControl(event) : key
   if (altKey && !ctrlKey && !shiftKey) {

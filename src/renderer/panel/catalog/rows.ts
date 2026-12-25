@@ -1,9 +1,10 @@
+import { DEFAULT_BUTTONS } from '@shared/buttons'
 import { COMMAND_IDS, COMMANDS, type CommandGroup, type CommandId } from '@shared/commands'
 import { CALL_AFTER_SECONDS, EFFECT_LEVELS, FONT_SIZES, IDLE_MINUTES, PHOSPHOR_IDS, type Settings } from '@shared/settings'
 import type { PanelAction } from '../types'
 import { HELP, WORDS } from './words'
 
-export const PAGE_IDS = ['picture', 'behaviour', 'sound', 'calls', 'window', 'keys', 'service'] as const
+export const PAGE_IDS = ['picture', 'behaviour', 'sound', 'calls', 'window', 'programs', 'buttons', 'keys', 'service'] as const
 export type PageId = (typeof PAGE_IDS)[number]
 
 type KeysOf<Value> = { [Key in keyof Settings]: Settings[Key] extends Value ? Key : never }[keyof Settings]
@@ -70,7 +71,23 @@ export interface InfoRow extends RowBase {
   readonly fact: FactId | 'key-state'
 }
 
-export type Row = SliderRow | ChoiceRow | SwitchRow | ActionRow | ShortcutRow | InfoRow
+export interface ShellRow extends RowBase {
+  readonly kind: 'list'
+  readonly key: 'shell'
+}
+
+/** What a programmable key of the chassis does. */
+export interface ButtonRow extends RowBase {
+  readonly kind: 'list'
+  readonly key: 'buttons'
+  /** Its place in `buttons`: the key's number less one. */
+  readonly index: number
+}
+
+/** A value out of a list too long for a scale: it opens in a drawer below the row. */
+export type ListRow = ShellRow | ButtonRow
+
+export type Row = SliderRow | ChoiceRow | SwitchRow | ActionRow | ShortcutRow | InfoRow | ListRow
 export type RowKind = Row['kind']
 
 type Place = readonly [page: PageId, group: number]
@@ -88,13 +105,20 @@ const choice = (key: ChoiceKey, place: Place, names: Text, values: readonly (str
   ({ ...base(key, place, names), kind: 'choice', key, values, stops, stopNames })
 const action = (id: string, place: Place, names: Text, act: ActionRow['action'], button: string): ActionRow =>
   ({ ...base(id, place, names), kind: 'action', action: act, button })
-const fact = (id: InfoRow['fact'], place: Place, label: string): InfoRow =>
-  ({ ...base(id, place, text(label, label.charAt(0) + label.slice(1).toLowerCase())), kind: 'info', fact: id, help: HELP.service ?? '' })
+const fact = (about: InfoRow['fact'], place: Place, label: string, id: string = about): InfoRow =>
+  ({ ...base(id, place, text(label, label.charAt(0) + label.slice(1).toLowerCase())), kind: 'info', fact: about, help: HELP.service ?? '' })
 
 const percent = (size: number): number => Math.round((size / 25) * 100)
 const capital = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1)
 
 export const keyRowId = (command: CommandId): string => `key:${command}`
+
+export const buttonRowId = (index: number): string => `button-${index + 1}`
+
+const buttonRow = (index: number): ButtonRow => ({
+  id: buttonRowId(index), page: 'buttons', group: 0, label: `KEY ${index + 1}`, name: `Key ${index + 1}`, kind: 'list', key: 'buttons', index,
+  help: HELP.button ?? '', words: WORDS.button ?? [],
+})
 
 const commandRow = (command: CommandId): ShortcutRow => {
   const { label, group } = COMMANDS[command]
@@ -112,6 +136,7 @@ export const ROWS: readonly Row[] = [
   slider('interference', ['picture', 0], text('INTERFERENCE', 'Interference'), 'effects'),
   choice('effects', ['picture', 1], text('EFFECTS', 'Effects'), EFFECT_LEVELS, EFFECT_LEVELS.map((level) => level.toUpperCase()), EFFECT_LEVELS.map(capital)),
   choice('fontSize', ['picture', 1], text('TEXT SIZE, PERCENT', 'Text size'), FONT_SIZES, FONT_SIZES.map((size) => String(percent(size))), FONT_SIZES.map((size) => `${percent(size)} %`)),
+  toggle('ligatures', ['picture', 1], text('LIGATURES', 'Ligatures')),
   slider('burnIn', ['picture', 2], text('BURN-IN', 'Burn-in'), 'effects'),
   slider('glass', ['picture', 2], text('GLASS', 'Glass'), 'effects'),
   action('degauss', ['picture', 3], text('DEGAUSS', 'Degauss now'), 'degauss', 'NOW'),
@@ -135,13 +160,21 @@ export const ROWS: readonly Row[] = [
   { ...base('key-state', ['window', 0], text('STATE OF THE KEY', 'State of the key')), kind: 'info', fact: 'key-state' },
   toggle('dropDownHides', ['window', 0], text('HIDE ON APP SWITCH', 'Hide on app switch')),
 
+  { ...base('shell', ['programs', 0], text('SHELL', 'Shell')), kind: 'list', key: 'shell' },
+  toggle('confirmClose', ['programs', 1], text('ASK BEFORE CLOSING', 'Ask before closing')),
+  toggle('clipboardWrite', ['programs', 2], text('PROGRAMS MAY COPY', 'Programs may copy')),
+  toggle('api', ['programs', 2], text('PROGRAM INTERFACE', 'Program interface')),
+
+  ...DEFAULT_BUTTONS.map((_, index) => buttonRow(index)),
+
   ...COMMAND_IDS.map(commandRow),
 
   fact('version', ['service', 0], 'VERSION'),
   fact('electron', ['service', 0], 'ELECTRON'),
   fact('chrome', ['service', 0], 'CHROME'),
   fact('gpu', ['service', 0], 'GPU'),
-  fact('shell', ['service', 0], 'SHELL'),
+  // What runs in the channel shown; the row SHELL of PROGRAMS says what the next one starts.
+  fact('shell', ['service', 0], 'SHELL', 'shell-shown'),
   fact('uptime', ['service', 0], 'UPTIME'),
   fact('channels', ['service', 0], 'CHANNELS'),
   action('restore', ['service', 1], text('FACTORY SETTINGS', 'Restore factory settings'), 'restore', 'RESTORE'),
@@ -154,7 +187,11 @@ export const rowsOfPage = (page: PageId): readonly Row[] => ROWS.filter((row) =>
 
 /** Drawn names of the pages, and those that are read out. */
 export const PAGE_LABELS: Readonly<Record<PageId, string>> = {
-  picture: 'PICTURE', behaviour: 'BEHAVIOUR', sound: 'SOUND', calls: 'CALLS', window: 'WINDOW', keys: 'KEYS', service: 'SERVICE',
+  picture: 'PICTURE', behaviour: 'BEHAVIOUR', sound: 'SOUND', calls: 'CALLS', window: 'WINDOW', programs: 'PROGRAMS', buttons: 'BUTTONS', keys: 'KEYS', service: 'SERVICE',
+}
+/** For a dial without room for all of them, stamped as short as BRT and INT below the knobs: 39 letters fit into 55 columns. */
+export const PAGE_STAMPS: Readonly<Record<PageId, string>> = {
+  picture: 'PICT', behaviour: 'BEHAV', sound: 'SOUND', calls: 'CALL', window: 'WINDOW', programs: 'PROG', buttons: 'BTN', keys: 'KEYS', service: 'SERV',
 }
 export const pageName = (page: PageId): string => capital(page)
 

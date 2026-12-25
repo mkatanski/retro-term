@@ -311,9 +311,10 @@ fn knob(base: Surface, q: vec2f, at: vec4f) -> Surface {
   return over(base, part, cover(r - radius));
 }
 
-// The fixed part of the channel switch: a dark dial with a mark at each detent and the fluted foot of the knob.
+// The fixed part of a rotary switch: a dark dial with a mark at each detent and the fluted foot of the knob.
 // Its grip turns, so it is drawn every frame.
-fn channel_dial(base: Surface, q: vec2f, at: vec4f) -> Surface {
+fn switch_dial(base: Surface, q: vec2f, index: i32) -> Surface {
+  let at = ref_circle(C.switches[index]);
   let rel = q - at.xy;
   let r = length(rel);
   let radius = at.z * 0.97;
@@ -331,8 +332,12 @@ fn channel_dial(base: Surface, q: vec2f, at: vec4f) -> Surface {
   part.gloss = 0.42;
   part.height = DIAL_HEIGHT * sqrt(1.0 - edge * edge);
   part.ink = 0.0;
-  for (var i = 0; i < 8; i++) {
-    let dir = normalize(C.channel_lamps[i].xy - C.channel_knob.xy);
+  for (var i = 0; i < SWITCH_LAMPS; i++) {
+    let lamp = C.switch_lamps[index * SWITCH_LAMPS + i];
+    if (lamp.z <= 0.0) {
+      continue;
+    }
+    let dir = normalize(lamp.xy - C.switches[index].xy);
     let mark = cover(sd_segment(rel, dir * at.z * 0.79, dir * at.z * 0.88) - 0.75);
     let kept = mark * (0.75 + 0.25 * value_noise(q * 0.9, 68u));
     part.albedo = mix(part.albedo, LETTER, kept);
@@ -340,9 +345,9 @@ fn channel_dial(base: Surface, q: vec2f, at: vec4f) -> Surface {
   }
 
   let flutes = 0.45 * cos(atan2(rel.y, rel.x) * 26.0);
-  let foot_radius = at.z * CHANNEL_FOOT + flutes * smoothstep(at.z * 0.45, at.z * 0.6, r);
+  let foot_radius = at.z * SWITCH_FOOT + flutes * smoothstep(at.z * 0.45, at.z * 0.6, r);
   let foot_edge = 1.0 - clamp((foot_radius - r) / 2.6, 0.0, 1.0);
-  let foot = Surface(RUBBER * 1.6, 0.34, DIAL_HEIGHT + (CHANNEL_FOOT_HEIGHT - DIAL_HEIGHT) * sqrt(1.0 - foot_edge * foot_edge), 0.0);
+  let foot = Surface(RUBBER * 1.6, 0.34, DIAL_HEIGHT + (SWITCH_FOOT_HEIGHT - DIAL_HEIGHT) * sqrt(1.0 - foot_edge * foot_edge), 0.0);
   return over(under, over(part, foot, cover(r - foot_radius)), cover(r - radius));
 }
 
@@ -379,7 +384,7 @@ fn key_well(base: Surface, q: vec2f, key: vec4f) -> Surface {
 }
 
 fn legends(base: Surface, q: vec2f, pixel: vec2f) -> Surface {
-  let ink = label_ink(pixel, 1, 10);
+  let ink = label_ink(pixel, 1, KEY_LABELS);
   if (ink <= 0.0) {
     return base;
   }
@@ -424,12 +429,16 @@ fn fs_material(@builtin(position) position: vec4f) -> MaterialOut {
     s = screw(s, q, ref_circle(C.screws[i]));
     s = lamp(s, q, ref_circle(C.leds[i]), C.led_colors[i].rgb, 0.42);
   }
-  s = channel_dial(s, q, ref_circle(C.channel_knob));
-  for (var i = 0; i < 8; i++) {
-    s = lamp(s, q, ref_circle(C.channel_lamps[i]), C.channel_color.rgb, 0.10);
+  for (var i = 0; i < SWITCH_COUNT; i++) {
+    s = switch_dial(s, q, i);
+  }
+  for (var i = 0; i < SWITCH_COUNT * SWITCH_LAMPS; i++) {
+    if (C.switch_lamps[i].z > 0.0) {
+      s = lamp(s, q, ref_circle(C.switch_lamps[i]), C.switch_colors[i].rgb, 0.10);
+    }
   }
   for (var i = 0; i < 5; i++) {
-    s = key_well(s, q, ref_rect(C.buttons[i]));
+    s = key_well(s, q, ref_rect(C.keys[i]));
   }
   for (var i = 0; i < 3; i++) {
     s = knob(s, q, ref_circle(C.knobs[i]));

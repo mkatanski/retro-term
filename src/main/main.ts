@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs'
-import { homedir, userInfo } from 'node:os'
-import { join } from 'node:path'
+import { homedir, tmpdir, userInfo } from 'node:os'
+import { basename, join } from 'node:path'
 import { IPC } from '@shared/ipc'
 import { app, clipboard, dialog, ipcMain, protocol, session, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { version } from '../../package.json'
+import { createApiService } from './api/api-service'
 import { createMemoryClipboard } from './clipboard/clipboard'
 import { connectWindow, type WindowServices } from './connect-window'
 import { ErrorLog } from './errors/error-log'
@@ -13,6 +14,7 @@ import { registerIpc } from './ipc/register-ipc'
 import { isTrustedSender } from './ipc/trusted-sender'
 import { installMenu } from './menu/install-menu'
 import { prepareApp } from './prepare-app'
+import { createJobFinder } from './pty/find-job'
 import { isProcessAlive, spawnNodePty } from './pty/node-pty-spawn'
 import { PtyManager } from './pty/pty-manager'
 import { quitAfter } from './quit-after'
@@ -20,11 +22,14 @@ import { explainRefusedStart } from './refused-start'
 import { readRunMode } from './run-mode'
 import { SettingsStore } from './settings/settings-store'
 import { installShellIntegration } from './shell-integration/install'
+import { installCommands, pathWith } from './shell-integration/install-commands'
 import { utf8Lang } from './shell/shell-env'
 import { createShellLauncher } from './shell/shell-launcher'
+import { listShells } from './shell/shell-list'
 import { denyPermissions, lockDownPages } from './window/lock-down'
 import { createMainWindow } from './window/main-window'
 import { APP_ORIGIN, APP_SCHEME, APP_URL, createFileResponder } from './window/renderer-source'
+import { createShadowKeeper } from './window/window-shadow'
 
 const mode = readRunMode(process.env)
 
@@ -64,14 +69,28 @@ function start(): void {
   const boundsFile = new JsonFile(join(userData, 'window.json'))
   const settings = new SettingsStore(settingsFile)
 
+  const api = createApiService({
+    folders: [tmpdir(), '/tmp'],
+    onRequest: (request) => {
+      send(IPC.apiRequest, request)
+    },
+    onGone: (client) => {
+      send(IPC.apiGone, client)
+    },
+  })
+  api.turn(settings.get().api)
+  const commands = installCommands([join(userData, 'shell-integration/bin'), join(homedir(), 'Library/Caches', basename(userData), 'bin')])
+  const { username, shell: accountShell } = userInfo()
   const ptys = new PtyManager({
     launch: createShellLauncher({
       env: process.env,
       home: homedir(),
-      accountShell: userInfo().shell,
+      accountShell,
+      chosenShell: () => settings.get().shell,
       version,
       lang: utf8Lang(app.getSystemLocale(), (locale) => existsSync(`/usr/share/locale/${locale}`)),
       integration: installShellIntegration(join(userData, 'shell-integration')),
+      extraEnv: (id) => ({ ...api.variables(id), ...pathWith(commands, process.env.PATH) }),
     }),
     spawn: spawnNodePty,
     isAlive: isProcessAlive,
@@ -81,6 +100,8 @@ function start(): void {
     onExit: (event) => {
       send(IPC.ptyExit, event)
     },
+    onGone: api.endSession,
+    findJob: createJobFinder(),
   })
 
   const window = createMainWindow({
@@ -97,7 +118,8 @@ function start(): void {
   const send = (channel: string, payload: unknown): void => {
     if (!contents.isDestroyed()) contents.send(channel, payload)
   }
-  const services: WindowServices = connectWindow({ window, mode, settings, send })
+  const texts = mode.e2e ? createMemoryClipboard() : clipboard
+  const services: WindowServices = connectWindow({ window, mode, settings, send, jobs: () => ptys.jobs(), clipboard: texts })
 
   registerIpc(ipcMain, (event: IpcMainEvent | IpcMainInvokeEvent) => isTrustedSender(event, page.origin), {
     info: {
@@ -110,14 +132,28 @@ function start(): void {
     },
     ptys,
     settings,
-    clipboard: mode.e2e ? createMemoryClipboard() : clipboard,
+    clipboard: texts,
     onWindowCommand: services.onWindowCommand,
     onCallsWaiting: services.onCallsWaiting,
     watchProcesses: services.watchProcesses,
     captureShortcut: services.captureShortcut,
     dropDownState: services.dropDownState,
+    listShells: () => listShells({ env: process.env, chosen: settings.get().shell, account: accountShell }, { home: homedir(), user: username }),
+    openLink: services.openLink,
+    popUpMenu: services.popUpMenu,
+    onWindowDrawn: createShadowKeeper({
+      invalidate: () => {
+        if (!window.isDestroyed()) window.invalidateShadow()
+      },
+      after: (delay, run) => {
+        const timer = setTimeout(run, delay)
+        return () => { clearTimeout(timer) }
+      },
+    }),
+    api,
   })
   settings.onChange((changed) => {
+    api.turn(changed.api)
     send(IPC.settingsChanged, changed)
   })
   installMenu({
@@ -127,13 +163,13 @@ function start(): void {
       send(IPC.menuCommand, command)
     },
     onWindowCommand: services.onWindowCommand,
-    onDropDown: services.onDropDown,
   })
 
   app.on('window-all-closed', () => {
     app.quit()
   })
   app.on('will-quit', () => {
+    api.dispose()
     settingsFile.flush()
     boundsFile.flush()
   })

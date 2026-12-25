@@ -23,7 +23,7 @@ function setup() {
   const emit = (channel: string, payload?: unknown): void => {
     for (const listener of listeners.get(channel) ?? []) listener({ sender: 'ipcRenderer' }, payload)
   }
-  return { bridge: createBridge(ipc), calls, emit }
+  return { bridge: createBridge(ipc, { getPathForFile: (file) => `/tmp/${file.name}` }), calls, emit }
 }
 
 describe('createBridge', () => {
@@ -35,6 +35,9 @@ describe('createBridge', () => {
     await bridge.settings.set({ glow: 1 })
     await bridge.clipboard.readText()
     await bridge.clipboard.writeText('x')
+    await bridge.pty.job('one')
+    await bridge.shells.list()
+    await bridge.links.open('https://example.com')
     expect(calls).toEqual([
       ['invoke', IPC.appInfo],
       ['invoke', IPC.ptySpawn, { cols: 80, rows: 24 }],
@@ -42,6 +45,9 @@ describe('createBridge', () => {
       ['invoke', IPC.settingsSet, { glow: 1 }],
       ['invoke', IPC.clipboardRead],
       ['invoke', IPC.clipboardWrite, 'x'],
+      ['invoke', IPC.ptyJob, 'one'],
+      ['invoke', IPC.shells],
+      ['invoke', IPC.linkOpen, 'https://example.com'],
     ])
   })
 
@@ -51,12 +57,24 @@ describe('createBridge', () => {
     bridge.pty.resize('one', 80, 24)
     bridge.pty.ack('one', 3)
     bridge.window.command('close')
+    bridge.window.drawn()
+    bridge.menu.popUp({ hasSelection: true, link: null })
+    bridge.api.answer({ ticket: 1, result: null })
+    bridge.api.notify({ client: 2, event: { name: 'shown', shown: true } })
     expect(calls).toEqual([
       ['send', IPC.ptyWrite, 'one', 'ls\r'],
       ['send', IPC.ptyResize, 'one', 80, 24],
       ['send', IPC.ptyAck, 'one', 3],
       ['send', IPC.windowCommand, 'close'],
+      ['send', IPC.windowDrawn],
+      ['send', IPC.menuPopUp, { hasSelection: true, link: null }],
+      ['send', IPC.apiAnswer, { ticket: 1, result: null }],
+      ['send', IPC.apiNotice, { client: 2, event: { name: 'shown', shown: true } }],
     ])
+  })
+
+  it('INPUT-12 knows where a dropped file lies', () => {
+    expect(setup().bridge.files.pathOf(new File([], 'a b.txt'))).toBe('/tmp/a b.txt')
   })
 
   it('NFR-06 hands listeners the payload only, never the Electron event', () => {

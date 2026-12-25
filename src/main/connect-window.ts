@@ -1,7 +1,11 @@
 import { cpus } from 'node:os'
 import { resolveShortcuts } from '@shared/commands'
 import { IPC, type WindowCommand } from '@shared/ipc'
-import { app, globalShortcut, screen, systemPreferences, type BrowserWindow } from 'electron'
+import { app, globalShortcut, powerMonitor, screen, systemPreferences, type BrowserWindow } from 'electron'
+import type { TextClipboard } from './clipboard/clipboard'
+import { CloseGuard } from './close/close-guard'
+import { electronCloseDialog } from './close/electron-close-dialog'
+import { FakeCloseDialog } from './close/fake-close-dialog'
 import { CallBadge } from './dock/call-badge'
 import { electronDock, electronDockPresence, useDevelopmentIcon } from './dock/electron-dock'
 import { RecordingDock } from './dock/recording-dock'
@@ -9,6 +13,9 @@ import { DropDown } from './drop-down/drop-down'
 import { electronDropDownWindow } from './drop-down/electron-drop-down-window'
 import { FakeDropDownWindow } from './drop-down/fake-drop-down-window'
 import type { IpcServices } from './ipc/register-ipc'
+import { connectLinks } from './links/connect-links'
+import { RecordingDesk } from './links/recording-desk'
+import { RecordingPopUp } from './menu/recording-pop-up'
 import type { RunMode } from './run-mode'
 import type { SettingsStore } from './settings/settings-store'
 import { FakeRegistrar } from './shortcuts/fake-registrar'
@@ -26,11 +33,13 @@ export interface ConnectWindowOptions {
   readonly mode: RunMode
   readonly settings: SettingsStore
   readonly send: (channel: string, payload: unknown) => void
+  /** The programs that end with the window. */
+  readonly jobs: () => Promise<readonly string[]>
+  readonly clipboard: TextClipboard
 }
 
 export interface WindowServices
-  extends Pick<IpcServices, 'onCallsWaiting' | 'watchProcesses' | 'captureShortcut' | 'dropDownState' | 'onWindowCommand'> {
-  readonly onDropDown: () => void
+  extends Pick<IpcServices, 'onCallsWaiting' | 'watchProcesses' | 'captureShortcut' | 'dropDownState' | 'onWindowCommand' | 'openLink' | 'popUpMenu'> {
   /** While true the bounds of the window are not to be remembered. */
   readonly isAway: () => boolean
   /** The page was loaded anew or has crashed, and with it everything it had asked for. */
@@ -38,13 +47,16 @@ export interface WindowServices
 }
 
 /** Connects the services that live and die with the window. In an e2e run doubles stand in for all that others could notice. */
-export function connectWindow({ window, mode, settings, send }: ConnectWindowOptions): WindowServices {
+export function connectWindow({ window, mode, settings, send, jobs, clipboard }: ConnectWindowOptions): WindowServices {
   const contents = window.webContents
   const doubles = mode.e2e
     ? {
         dock: new RecordingDock(),
         shortcuts: new FakeRegistrar(mode.takenShortcut === null ? [] : [mode.takenShortcut]),
         dropDown: new FakeDropDownWindow(window.getBounds()),
+        closeDialog: new FakeCloseDialog(),
+        desk: new RecordingDesk(),
+        popUp: new RecordingPopUp(),
       }
     : null
 
@@ -52,10 +64,20 @@ export function connectWindow({ window, mode, settings, send }: ConnectWindowOpt
   const dropDown = new DropDown({
     window: doubles?.dropDown ?? electronDropDownWindow(app, window, electronDockPresence(app, badge)),
     displays: { all: listDisplays, underPointer: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) },
-    hidesOnLeave: () => settings.get().dropDownHides,
+    hidesOnLeave: () => settings.get().dropDownHides && !closeGuard.isAsking,
     atOnce: () => settings.get().effects === 'off' || (!mode.e2e && systemPreferences.getAnimationSettings().prefersReducedMotion),
     now: () => performance.now() / 1000,
     onSummon: () => { send(IPC.windowLowered, null) },
+  })
+  const closeGuard = new CloseGuard({
+    window,
+    dialog: doubles?.closeDialog ?? electronCloseDialog(window),
+    jobs,
+    confirms: () => settings.get().confirmClose,
+    present: () => {
+      if (!window.isVisible() || window.isMinimized()) dropDown.showOrdinary()
+    },
+    now: () => performance.now(),
   })
   const globalKey = new GlobalKey({
     registrar: doubles?.shortcuts ?? globalShortcut,
@@ -115,6 +137,8 @@ export function connectWindow({ window, mode, settings, send }: ConnectWindowOpt
   }
   app.on('did-become-active', () => { setInUse(true) })
   app.on('did-resign-active', () => { setInUse(false) })
+  const onSystemEnd = (): void => { closeGuard.systemEnds() }
+  powerMonitor.on('shutdown', onSystemEnd)
   const onDisplayChange = (): void => {
     dropDown.displaysChanged()
     place.moved()
@@ -140,6 +164,7 @@ export function connectWindow({ window, mode, settings, send }: ConnectWindowOpt
     globalKey.dispose()
     dropDown.dispose()
     place.dispose()
+    powerMonitor.off('shutdown', onSystemEnd)
     screen.off('display-added', onDisplayChange)
     screen.off('display-removed', onDisplayChange)
     screen.off('display-metrics-changed', onDisplayChange)
@@ -167,22 +192,25 @@ export function connectWindow({ window, mode, settings, send }: ConnectWindowOpt
 
   const onWindowCommand = (command: WindowCommand): void => {
     if (command === 'close') window.close()
+    else if (command === 'drop-down') dropDown.press()
     // Both would bring a hidden window onto the screen.
     else if (mode.e2e) return
     // Hanging from the top edge, or on its way, it can only go up again.
     else if (dropDown.holdsWindow) {
       if (command === 'minimize') dropDown.raise()
     } else if (command === 'minimize') window.minimize()
-    else window.setFullScreen(!window.isFullScreen())
+    else if (command === 'full-screen') window.setFullScreen(!window.isFullScreen())
+    else if (window.isMaximized()) window.unmaximize()
+    else window.maximize()
   }
 
   return {
+    ...connectLinks({ window, send, clipboard, doubles }),
     onCallsWaiting: (count) => { badge.setCalls(count) },
     watchProcesses: (on) => { processes.setWatched(on) },
     captureShortcut: (on) => { capture.set(on) },
     dropDownState: () => globalKey.state,
     onWindowCommand,
-    onDropDown: () => { dropDown.press() },
     isAway: () => dropDown.holdsWindow,
     onPageLost: () => {
       capture.end()

@@ -1,3 +1,11 @@
+/** What is known of a shell before it starts. */
+export interface LaunchRequest {
+  /** PtySession.id it will have. */
+  readonly id: string
+  /** Where the page wants it to start; null for the home directory. */
+  readonly cwd: string | null
+}
+
 /** Everything needed to start the user's shell in a PTY. */
 export interface ShellLaunch {
   readonly file: string

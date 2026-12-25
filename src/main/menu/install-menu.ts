@@ -3,7 +3,7 @@ import { Menu } from 'electron'
 import type { SettingsStore } from '../settings/settings-store'
 import { createMenuTemplate, updateTicks, type MenuOptions } from './app-menu'
 
-export type InstallMenuOptions = Pick<MenuOptions, 'developer' | 'onCommand' | 'onWindowCommand' | 'onDropDown'> & { readonly settings: SettingsStore }
+export type InstallMenuOptions = Pick<MenuOptions, 'developer' | 'onCommand' | 'onWindowCommand'> & { readonly settings: SettingsStore }
 
 /** The menu carries the shortcuts, and Electron cannot change the one of an item, so new shortcuts need a new menu. */
 export function installMenu({ settings, onCommand, ...options }: InstallMenuOptions): void {

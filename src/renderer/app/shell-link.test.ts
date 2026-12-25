@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { TerminalSession } from '../terminal'
 import { createShellLink } from './shell-link'
 
-const SHELL: PtySession = { id: 'one', pid: 1, shell: 'zsh', integrated: true }
+const SHELL: PtySession = { id: 'one', pid: 1, shell: 'zsh', integrated: true, host: 'mac.local' }
 
 function setup() {
   const calls: unknown[][] = []
@@ -19,6 +19,7 @@ function setup() {
     resize: (...args) => { calls.push(['resize', ...args]) },
     ack: (...args) => { calls.push(['ack', ...args]) },
     kill: (...args) => { calls.push(['kill', ...args]) },
+    job: () => Promise.resolve(null),
     onData: (listener) => { data = listener; return () => { data = () => undefined } },
     onExit: (listener) => { exit = listener; return () => { exit = () => undefined } },
   }

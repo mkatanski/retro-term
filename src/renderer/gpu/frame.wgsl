@@ -22,7 +22,7 @@ struct Frame {
   flash: f32,
   flicker: f32,
   active_button: f32,     // 0..4
-  pressed_button: f32,    // 0..4 or -1
+  pressed_key: f32,       // 0..4 or -1
   sound: f32,             // 0 or 1
   leds: vec4f,            // power, activity, fault, call
   knobs: vec4f,           // brightness, glow, interference, unused; 0..1

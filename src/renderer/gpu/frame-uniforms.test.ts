@@ -33,7 +33,7 @@ const input: RenderInput = {
   reducedMotion: false,
   ...PLAIN_SCENE,
   place: { x: 0.5, y: -0.25 },
-  controls: { pressedButton: 2, plateIn: false, highlighted: 'speaker' },
+  controls: { pressedKey: 2, plateIn: false, highlighted: 'speaker' },
 }
 
 describe('packFrame', () => {
@@ -60,12 +60,12 @@ describe('packFrame', () => {
     ['glitch', 0, 0.5],
     ['flicker', 0, 0.75],
     ['active_button', 0, 2],
-    ['pressed_button', 0, 2],
+    ['pressed_key', 0, 2],
     ['sound', 0, 1],
     ['leds', 1, 0.5],
     ['knobs', 1, 0.25],
     ['leds', 3, 0.125],
-    ['highlighted', 0, 9],
+    ['highlighted', 0, 10],
     ['degauss', 0, 0.375],
     ['degauss_age', 0, 0.5],
     ['load', 0, 0.25],

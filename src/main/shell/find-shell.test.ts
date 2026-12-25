@@ -6,18 +6,23 @@ import { findShell, isExecutableFile, shellKind } from './find-shell'
 
 describe('SHELL-01 findShell', () => {
   const installed = (...paths: string[]) => (path: string) => paths.includes(path)
+  const env = { RETRO_TERM_SHELL: '/a/fish', SHELL: '/bin/bash' }
+  const choice = { env, chosen: '/b/nu', account: '/bin/ksh' }
 
-  it('prefers the override, then $SHELL, then the shell of the account, then zsh', () => {
-    const env = { RETRO_TERM_SHELL: '/a/fish', SHELL: '/bin/bash' }
-    expect(findShell(env, '/bin/ksh', installed('/a/fish', '/bin/bash', '/bin/ksh', '/bin/zsh'))).toBe('/a/fish')
-    expect(findShell(env, '/bin/ksh', installed('/bin/bash', '/bin/ksh', '/bin/zsh'))).toBe('/bin/bash')
-    expect(findShell(env, '/bin/ksh', installed('/bin/ksh', '/bin/zsh'))).toBe('/bin/ksh')
-    expect(findShell(env, null, installed('/bin/zsh'))).toBe('/bin/zsh')
-    expect(findShell({}, null, installed('/bin/zsh'))).toBe('/bin/zsh')
+  it('prefers the override, then the setting, then $SHELL, then the shell of the account, then zsh', () => {
+    const all = ['/a/fish', '/b/nu', '/bin/bash', '/bin/ksh', '/bin/zsh']
+    for (const [index, expected] of all.entries()) expect(findShell(choice, installed(...all.slice(index)))).toBe(expected)
+    expect(findShell({ env: {}, chosen: '', account: null }, installed('/bin/zsh'))).toBe('/bin/zsh')
+  })
+
+  it('SHELL-10 an empty setting stands for the shell of the system', () => {
+    expect(findShell({ env: { SHELL: '/bin/bash' }, chosen: '', account: null }, () => true)).toBe('/bin/bash')
   })
 
   it('names everything it tried when nothing can be started', () => {
-    expect(() => findShell({ SHELL: '/gone' }, null, () => false)).toThrow('No usable shell found, tried: /gone, /bin/zsh')
+    expect(() => findShell({ env: { SHELL: '/gone' }, chosen: '/gone/too', account: null }, () => false)).toThrow(
+      'No usable shell found, tried: /gone/too, /gone, /bin/zsh',
+    )
   })
 })
 
@@ -44,14 +49,16 @@ describe('isExecutableFile', () => {
 })
 
 describe('shellKind', () => {
-  it('knows zsh and bash in all their file names', () => {
-    expect(shellKind('/bin/zsh')).toBe('zsh')
-    expect(shellKind('/opt/homebrew/bin/zsh-5.9')).toBe('zsh')
-    expect(shellKind('/opt/homebrew/bin/bash')).toBe('bash')
-    expect(shellKind('/usr/local/bin/bash-5.3')).toBe('bash')
+  it.each([
+    ['zsh', ['/bin/zsh', '/opt/homebrew/bin/zsh-5.9']],
+    ['bash', ['/opt/homebrew/bin/bash', '/usr/local/bin/bash-5.3']],
+    ['fish', ['/opt/homebrew/bin/fish', '/usr/local/bin/fish-4.1']],
+    ['nushell', ['/opt/homebrew/bin/nu', '/Users/me/.cargo/bin/nu']],
+  ])('SHELL-12 knows %s in all its file names', (kind, paths) => {
+    for (const path of paths) expect(shellKind(path)).toBe(kind)
   })
 
   it('leaves every other shell alone', () => {
-    for (const path of ['/bin/sh', '/opt/homebrew/bin/fish', '/bin/ksh', '/x/bashful', '/zsh/nu']) expect(shellKind(path)).toBe('other')
+    for (const path of ['/bin/sh', '/bin/ksh', '/bin/tcsh', '/x/bashful', '/zsh/elvish', '/x/numfmt']) expect(shellKind(path)).toBe('other')
   })
 })

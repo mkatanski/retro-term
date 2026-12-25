@@ -3,13 +3,14 @@ import { IPC } from '@shared/ipc'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryClipboard } from './clipboard/clipboard'
 import { connectWindow, type WindowServices } from './connect-window'
 import { readRunMode } from './run-mode'
 import { SettingsStore } from './settings/settings-store'
 import { FakeRegistrar } from './shortcuts/fake-registrar'
 
 /** Stands in for macOS and Electron, so that the wiring of a real run can be tried without touching either. */
-const mac = vi.hoisted((): Mac => ({ log: [], active: true, busy: 0, listed: 0, app: null, screen: null, shortcuts: null }))
+const mac = vi.hoisted((): Mac => ({ log: [], active: true, busy: 0, listed: 0, app: null, screen: null, shortcuts: null, power: null, answerDialog: null }))
 interface Mac {
   /** What the user would notice. */
   readonly log: string[]
@@ -21,16 +22,29 @@ interface Mac {
   readonly app: unknown
   readonly screen: unknown
   readonly shortcuts: unknown
+  readonly power: unknown
+  /** Presses a button of the dialog that is open. */
+  answerDialog: ((button: number) => void) | null
 }
 
 vi.mock('electron', () => ({
   get app() { return mac.app },
   get screen() { return mac.screen },
   get globalShortcut() { return mac.shortcuts },
+  get powerMonitor() { return mac.power },
+  dialog: {
+    showMessageBox: (_window: unknown, { detail }: { readonly detail: string }) => {
+      mac.log.push(`dialog: ${detail}`)
+      return new Promise((resolve) => { mac.answerDialog = (response) => { resolve({ response }) } })
+    },
+  },
   systemPreferences: { getAnimationSettings: () => ({ prefersReducedMotion: false }) },
   nativeImage: { createFromPath: () => ({ isEmpty: () => true }) },
+  shell: { openExternal: () => Promise.reject(new Error('no test opens anything')) },
+  Menu: {},
 }))
 vi.mock('node:os', () => ({
+  hostname: () => 'mac.local',
   cpus: () => [{ times: { user: mac.busy, nice: 0, sys: 0, irq: 0, idle: performance.now() * 2 - mac.busy } }],
 }))
 vi.mock('./system/list-processes', () => ({ listProcesses: () => Promise.resolve([{ pid: ++mac.listed }]) }))
@@ -74,6 +88,9 @@ class FakeWindow extends EventEmitter {
     this.emit('hide')
   }
   close(): void {
+    let isPrevented = false
+    this.emit('close', { preventDefault: () => { isPrevented = true } })
+    if (isPrevented) return
     this.destroyed = true
     this.emit('closed')
   }
@@ -87,6 +104,8 @@ describe('connectWindow in a real run', () => {
   let settings: SettingsStore
   let sent: [string, unknown][]
   let services: WindowServices
+  let power: EventEmitter
+  let jobs: string[]
 
   const sentOn = (channel: string): unknown[] => sent.filter(([name]) => name === channel).map(([, payload]) => payload)
   const setActive = (active: boolean): void => {
@@ -98,7 +117,7 @@ describe('connectWindow in a real run', () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
-    Object.assign(mac, { log: [], active: true, busy: 0, listed: 0 })
+    Object.assign(mac, { log: [], active: true, busy: 0, listed: 0, answerDialog: null })
     app = Object.assign(new EventEmitter(), {
       isPackaged: true,
       isActive: () => mac.active,
@@ -122,7 +141,9 @@ describe('connectWindow in a real run', () => {
       getDisplayNearestPoint: () => display, getCursorScreenPoint: () => ({ x: 0, y: 0 }),
     })
     shortcuts = new FakeRegistrar()
-    Object.assign(mac, { app, screen, shortcuts })
+    power = new EventEmitter()
+    jobs = []
+    Object.assign(mac, { app, screen, shortcuts, power })
     window = new FakeWindow()
     settings = new SettingsStore({ read: () => DEFAULT_SETTINGS, save: () => undefined })
     sent = []
@@ -130,7 +151,9 @@ describe('connectWindow in a real run', () => {
       window: window as unknown as BrowserWindow,
       mode: readRunMode({}),
       settings,
+      clipboard: createMemoryClipboard(),
       send: (channel, payload) => sent.push([channel, payload]),
+      jobs: () => Promise.resolve(jobs),
     })
   })
   afterEach(() => {
@@ -286,18 +309,76 @@ describe('connectWindow in a real run', () => {
 
     it('only goes up when it is to be minimised, and is not minimised or made full-screen on its way', async () => {
       await lower()
-      services.onWindowCommand('toggle-fullscreen')
+      services.onWindowCommand('full-screen')
       expect(services.isAway()).toBe(true)
       services.onWindowCommand('minimize')
       await wait(50)
-      services.onWindowCommand('toggle-fullscreen')
+      services.onWindowCommand('full-screen')
       services.onWindowCommand('minimize')
       await wait(500)
       expect(window.visible).toBe(false)
       expect(mac.log.filter((entry) => !entry.startsWith('Dock'))).toEqual([])
       services.onWindowCommand('minimize')
-      services.onWindowCommand('toggle-fullscreen')
+      services.onWindowCommand('full-screen')
       expect(mac.log.slice(-2)).toEqual(['minimize', 'full screen true'])
+    })
+  })
+
+  describe('APP-11 closing with something running', () => {
+    beforeEach(() => { jobs = ['sleep'] })
+
+    it('asks, stays on Cancel and closes on Close', async () => {
+      window.show()
+      services.onWindowCommand('close')
+      await wait(0)
+      expect(mac.log).toEqual(['dialog: sleep is still running and ends with it.'])
+      mac.answerDialog?.(1)
+      await wait(0)
+      expect(window.destroyed).toBe(false)
+      services.onWindowCommand('close')
+      await wait(0)
+      mac.answerDialog?.(0)
+      await wait(0)
+      expect(window.destroyed).toBe(true)
+    })
+
+    it('DROP-04 keeps the monitor down while the question is open, wherever the user looks for the answer', async () => {
+      window.show()
+      setActive(false)
+      shortcuts.press('Ctrl+Alt+T')
+      await wait(500)
+      window.close()
+      await wait(0)
+      setActive(false)
+      await wait(1000)
+      expect(window.visible).toBe(true)
+      mac.answerDialog?.(1)
+      await wait(0)
+      setActive(true)
+      setActive(false)
+      await wait(500)
+      expect(window.visible).toBe(false)
+    })
+
+    it('DROP-02 shows a monitor that has gone up before it asks', async () => {
+      window.show()
+      setActive(false)
+      shortcuts.press('Ctrl+Alt+T')
+      await wait(500)
+      shortcuts.press('Ctrl+Alt+T')
+      await wait(500)
+      expect(window.visible).toBe(false)
+      window.close()
+      await wait(0)
+      expect(window.visible).toBe(true)
+      expect(mac.log.at(-1)).toMatch(/^dialog/)
+    })
+
+    it('lets macOS shut down', () => {
+      window.show()
+      power.emit('shutdown')
+      window.close()
+      expect(window.destroyed).toBe(true)
     })
   })
 
@@ -311,9 +392,10 @@ describe('connectWindow in a real run', () => {
     mac.log.length = 0
     expect(shortcuts.registered).toEqual([])
     expect(vi.getTimerCount()).toBe(0)
+    expect(power.listenerCount('shutdown')).toBe(0)
     for (const event of ['did-resign-active', 'did-become-active', 'activate', 'second-instance']) app.emit(event)
     for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.emit(event)
-    services.onDropDown()
+    services.onWindowCommand('drop-down')
     await wait(5000)
     expect([sent, mac.log, shortcuts.registered]).toEqual([[], [], []])
   })

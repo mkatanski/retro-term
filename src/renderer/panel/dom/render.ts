@@ -16,6 +16,11 @@ function setAttributes(element: HTMLElement, attrs: Readonly<Record<string, stri
   if (element instanceof HTMLInputElement && 'value' in attrs && element.value !== attrs.value) element.value = attrs.value ?? ''
 }
 
+/** Only when it differs: setting it would end what an input method is doing. */
+function select(element: HTMLElement, [from, to]: readonly [number, number]): void {
+  if (element instanceof HTMLInputElement && (element.selectionStart !== from || element.selectionEnd !== to)) element.setSelectionRange(from, to)
+}
+
 function place(element: HTMLElement, box: Box | null, placer: Placer): void {
   if (box === null) {
     element.style.cssText = ''
@@ -66,6 +71,7 @@ export class WidgetTree {
         this.#elements.set(item.key, element)
       }
       setAttributes(element, { class: PLACED, ...item.attrs })
+      if (item.selection !== undefined) select(element, item.selection)
       place(element, item.box, placer)
       if (item.click === undefined) this.#clicks.delete(element)
       else this.#clicks.set(element, item.click)

@@ -1,12 +1,12 @@
 import type { EffectLevel } from '@shared/settings'
 import type { ChassisLayout } from '../../chassis/layout'
-import type { CellGrid } from '../../contracts/cell-grid'
+import type { CellGrid, CursorState } from '../../contracts/cell-grid'
 import type { GridMetrics, PassContext, RenderInput, TextPass } from '../../contracts/render'
 import { LIGHT_FORMAT } from '../gpu-device'
 import { lightTextureSize } from '../light-texture'
 import { PHOSPHORS, type Phosphor } from '../phosphor'
 import { AtlasTexture } from './atlas-texture'
-import { CELL_BYTES, CellPacker, type PackedCells } from './cell-buffer'
+import { CELL_BYTES, CellPacker } from './cell-buffer'
 import { FreshnessTracker } from './freshness'
 import { GlyphAtlas } from './glyph-atlas'
 import { GlyphRasterizer } from './glyph-rasterizer'
@@ -30,10 +30,15 @@ interface Upload {
   readonly grid: CellGrid
   readonly revision: number
   readonly phosphor: Phosphor
+  readonly ligatures: boolean
+  readonly cursorAt: number
   readonly packedAt: number
   readonly youngest: number
   readonly blinking: boolean
 }
+
+/** The cell that must show its own letter. Only signs of several cells ask for it, so without them it is none. */
+const cursorCell = ({ cols }: CellGrid, { visible, row, col }: CursorState, ligatures: boolean): number => (ligatures && visible ? row * cols + col : -1)
 
 class GpuTextPass implements TextPass {
   readonly #device: GPUDevice
@@ -143,28 +148,27 @@ class GpuTextPass implements TextPass {
   }
 
   /** Rewrites the cell buffer when the text, its colours or its glyphs changed. */
-  #updateCells({ grid, settings, time }: RenderInput): Upload {
+  #updateCells({ grid, cursor, settings, time }: RenderInput): Upload {
     const phosphor = PHOSPHORS[settings.phosphor]
+    const { ligatures } = settings
+    const cursorAt = cursorCell(grid, cursor, ligatures)
     const current = this.#upload
-    if (current?.grid === grid && current.revision === grid.revision && current.phosphor === phosphor) return current
+    const isSameText = current?.grid === grid && current.revision === grid.revision
+    if (isSameText && current.phosphor === phosphor && current.ligatures === ligatures && current.cursorAt === cursorAt) return current
 
     if (current?.grid !== grid) this.#freshness = new FreshnessTracker()
-    if (current?.grid !== grid || current.revision !== grid.revision) this.#freshness.observe(grid)
-    const packed = this.#pack(grid, phosphor, time)
+    if (!isSameText) this.#freshness.observe(grid)
+    const packed = this.#atlas.collect((glyphFor) =>
+      this.#packer.pack({ grid, phosphor, ageOf: (changedAt) => this.#freshness.age(changedAt, time), glyphFor, ligatures, cursorAt }))
     const bytes = packed.count * CELL_BYTES
     if (this.#cellBuffer.size < bytes) {
       this.#cellBuffer.destroy()
       this.#cellBuffer = this.#createCellBuffer(packed.count)
     }
     this.#device.queue.writeBuffer(this.#cellBuffer, 0, packed.data, 0, bytes)
-    this.#upload = { grid, revision: grid.revision, phosphor, packedAt: time, youngest: packed.youngest, blinking: packed.blinking }
+    this.#upload = { grid, revision: grid.revision, phosphor, ligatures, cursorAt, packedAt: time, youngest: packed.youngest, blinking: packed.blinking }
     this.#stale = true
     return this.#upload
-  }
-
-  #pack(grid: CellGrid, phosphor: Phosphor, time: number): PackedCells {
-    return this.#atlas.collect((glyphFor) =>
-      this.#packer.pack({ grid, phosphor, ageOf: (changedAt) => this.#freshness.age(changedAt, time), glyphFor }))
   }
 
   #packParams({ grid, cursor, settings, time, reducedMotion }: RenderInput, upload: Upload, dpr: number, target: GPUTexture): void {

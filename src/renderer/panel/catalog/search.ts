@@ -1,12 +1,14 @@
 import { commandWith } from '@shared/commands'
 import type { Settings } from '@shared/settings'
-import { isChanged } from './values'
+import { isChanged, valueText } from './values'
 import { keyRowId, PAGE_LABELS, ROWS, type Row } from './rows'
 
 /** The longest text the find line takes. */
 export const FIND_LENGTH = 20
 
-const haystack = (row: Row): string => [row.label, row.name, PAGE_LABELS[row.page], ...row.words].join('\n').toUpperCase()
+/** The value of a list is a name somebody may look for: what a key does, which shell. */
+const haystack = (row: Row, settings: Settings): string =>
+  [row.label, row.name, PAGE_LABELS[row.page], ...row.words, row.kind === 'list' ? valueText(row, settings) : ''].join('\n').toUpperCase()
 
 /** A shortcut stands on two pages; where everything is listed it counts once, as its command. */
 const isTwin = (row: Row): boolean => row.kind === 'shortcut' && row.page !== 'keys'
@@ -15,7 +17,7 @@ const isTwin = (row: Row): boolean => row.kind === 'shortcut' && row.page !== 'k
 export function searchRows(text: string, settings: Settings): Row[] {
   const wanted = text.trim().toUpperCase()
   if (wanted === '') return ROWS.filter((row) => !isTwin(row) && isChanged(row, settings))
-  return ROWS.filter((row) => haystack(row).includes(wanted))
+  return ROWS.filter((row) => haystack(row, settings).includes(wanted))
 }
 
 /** The row of the command that has this shortcut now. */

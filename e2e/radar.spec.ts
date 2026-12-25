@@ -1,7 +1,7 @@
 import { chmod } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Point } from '../src/renderer/gpu/crt-geometry'
-import { pointAt } from '../src/renderer/radar/draw'
+import { pointAt } from '../src/renderer/scene/sonar/draw'
 import { bearingOf, distanceOf } from '../src/renderer/radar/echo-place'
 import { scopeOf } from '../src/renderer/radar/scope'
 import type { ProcessInfo } from '../src/shared/ipc'
@@ -296,7 +296,9 @@ test('RADAR-02 a process that starts and ends comes and goes at its bearing with
   const lists = await recordProcessLists(term.page)
   const idler = async (): Promise<ProcessInfo | undefined> => (await lists()).at(-1)?.processes.find(({ name }) => name === 'tail')
   // The shell waits for a key and takes no notice when the other one ends. So `ps` goes on listing it, as ended.
-  const go = await prepare(term, 'tail -f /dev/null & read -sk1')
+  // One whose number puts it on a line of the cross would not stand out from it, so another is started then.
+  const isOnCross = '(( (turns = $! * 2472136 / 1000 % 1000) < 150 || turns > 850 ))'
+  const go = await prepare(term, `tail -f /dev/null & while ${isOnCross}; do kill $!; wait $!; tail -f /dev/null &; done 2>/dev/null; read -sk1`)
 
   // The scope as it is without any process, and without the beam, which would lie somewhere.
   await term.page.emulateMedia({ reducedMotion: 'reduce' })

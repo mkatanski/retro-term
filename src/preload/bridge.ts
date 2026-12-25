@@ -10,8 +10,13 @@ export interface RendererIpc {
   removeListener(channel: string, listener: IpcListener): void
 }
 
+/** The part of `webUtils` the bridge uses. */
+export interface FilePaths {
+  getPathForFile(file: File): string
+}
+
 /** Everything the page can ask of the main process. It gets these functions, never `ipcRenderer` itself. */
-export function createBridge(ipc: RendererIpc): RetroTermBridge {
+export function createBridge(ipc: RendererIpc, files: FilePaths): RetroTermBridge {
   // Main is the other end of the contract in shared/ipc.ts, so its answers have the declared types.
   const ask = <T>(channel: string, ...args: unknown[]): Promise<T> => ipc.invoke(channel, ...args) as Promise<T>
   const listen = <T>(channel: string, listener: (payload: T) => void): Unsubscribe => {
@@ -66,9 +71,13 @@ export function createBridge(ipc: RendererIpc): RetroTermBridge {
       kill: (id) => {
         ipc.send(IPC.ptyKill, id)
       },
+      job: (id) => ask(IPC.ptyJob, id),
       onData: (listener) => listen(IPC.ptyData, listener),
       onExit: (listener) => listen(IPC.ptyExit, listener),
     },
+    shells: { list: () => ask(IPC.shells) },
+    links: { open: (target) => ask(IPC.linkOpen, target) },
+    files: { pathOf: (file) => files.getPathForFile(file) },
     settings: {
       get: () => ask(IPC.settingsGet),
       set: (patch) => ask(IPC.settingsSet, patch),
@@ -78,13 +87,21 @@ export function createBridge(ipc: RendererIpc): RetroTermBridge {
       readText: () => ask(IPC.clipboardRead),
       writeText: (text) => ask(IPC.clipboardWrite, text),
     },
-    menu: { onCommand: (listener) => listen(IPC.menuCommand, listener) },
+    menu: {
+      onCommand: (listener) => listen(IPC.menuCommand, listener),
+      popUp: (context) => {
+        ipc.send(IPC.menuPopUp, context)
+      },
+    },
     window: {
       command: (command) => {
         ipc.send(IPC.windowCommand, command)
       },
       onPlace,
       onLowered: (listener) => listen(IPC.windowLowered, () => { listener() }),
+      drawn: () => {
+        ipc.send(IPC.windowDrawn)
+      },
     },
     system: {
       onLoad,
@@ -99,6 +116,16 @@ export function createBridge(ipc: RendererIpc): RetroTermBridge {
       },
       dropDownState: () => ask(IPC.dropDownState),
       onDropDownState: (listener) => listen(IPC.dropDownChanged, listener),
+    },
+    api: {
+      onRequest: (listener) => listen(IPC.apiRequest, listener),
+      answer: (answer) => {
+        ipc.send(IPC.apiAnswer, answer)
+      },
+      notify: (notice) => {
+        ipc.send(IPC.apiNotice, notice)
+      },
+      onGone: (listener) => listen(IPC.apiGone, listener),
     },
   }
 }

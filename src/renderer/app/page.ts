@@ -1,6 +1,7 @@
 import type { Settings } from '@shared/settings'
 import type { RoundRect } from '../chassis/layout'
 import type { ScreenKind } from '../contracts/test-api'
+import type { FindElements } from '../find'
 
 export interface Page {
   readonly canvas: HTMLCanvasElement
@@ -8,12 +9,17 @@ export interface Page {
   /** Transparent layer over the glass. */
   readonly surface: HTMLElement
   readonly mirror: HTMLElement
+  /** A screen reader reads out what is put here. */
+  readonly announcer: HTMLElement
+  readonly find: FindElements
   readonly message: HTMLElement
   /** What the radar shows, in words. It has the focus meanwhile, so that no input method takes the key that ends it. */
   readonly radar: HTMLElement
   readonly setState: (state: string) => void
   /** The terminal can only be reached while it is shown. */
   setScreen(screen: ScreenKind): void
+  /** Nothing can give the keyboard to the shell while the find line is there. */
+  setFinding(isOpen: boolean): void
   readonly setChannel: (number: number) => void
   readonly setTitle: (title: string) => void
   setSettings(settings: Settings): void
@@ -46,6 +52,8 @@ export function findPage(document: Document): Page {
     input,
     surface,
     mirror,
+    announcer: find('announcer', HTMLElement),
+    find: { line: find('find-line', HTMLElement), input: find('find', HTMLInputElement), count: find('find-count', HTMLElement) },
     message: find('message', HTMLElement),
     radar,
     setState(state) {
@@ -56,6 +64,9 @@ export function findPage(document: Document): Page {
       const isCovered = screen === 'settings' || screen === 'radar'
       input.inert = isCovered
       mirror.inert = isCovered
+    },
+    setFinding(isOpen) {
+      input.inert = isOpen
     },
     setChannel(number) {
       root.dataset.channel = String(number)

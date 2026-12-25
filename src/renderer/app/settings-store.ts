@@ -1,6 +1,6 @@
 import { sanitizeSettings, type Settings } from '@shared/settings'
 
-/** Where a change was made: on the settings screen, which shows it itself, or anywhere else. */
+/** Where the user made a change: on the settings screen, which shows it itself, or anywhere else. */
 export type ChangedBy = 'panel' | 'monitor'
 
 export interface SettingsStoreOptions {
@@ -18,7 +18,8 @@ export interface SettingsStore {
   readonly receive: (settings: Settings) => void
 }
 
-const isEqual = (a: Settings, b: Settings): boolean => (Object.keys(a) as (keyof Settings)[]).every((key) => a[key] === b[key])
+/** Those that are different in the two. */
+export const changedKeys = (a: Settings, b: Settings): (keyof Settings)[] => (Object.keys(a) as (keyof Settings)[]).filter((key) => a[key] !== b[key])
 
 /** The renderer's copy of the settings: changes show at once, main keeps them. */
 export function createSettingsStore({ initial, save, onChange }: SettingsStoreOptions): SettingsStore {
@@ -29,7 +30,7 @@ export function createSettingsStore({ initial, save, onChange }: SettingsStoreOp
   const adopt = (wanted: Partial<Settings>, by: ChangedBy): void => {
     // What comes from main is a copy: the list of shortcuts is the same one only once it has been compared.
     const next = sanitizeSettings({ ...current, ...wanted }, current)
-    if (isEqual(next, current)) return
+    if (changedKeys(next, current).length === 0) return
     const previous = current
     current = next
     onChange(next, previous, by)

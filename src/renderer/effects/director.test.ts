@@ -577,3 +577,56 @@ describe('call lamp (CALL-03)', () => {
     expect(director.leds(11).call).toBe(0)
   })
 })
+
+describe('effects that a program asks for (API-04)', () => {
+  it('plays a glitch, a flash and a roll', () => {
+    const director = running()
+    expect(director.play('glitch', 10)).toBe(true)
+    expect(director.signal(10.05, FULL).glitch).toBeGreaterThan(0.5)
+    expect(director.play('flash', 20)).toBe(true)
+    expect(director.signal(20.01, FULL).flash).toBeGreaterThan(0.2)
+    expect(director.play('roll', 30)).toBe(true)
+    expect(director.signal(30.1, FULL).roll).toBeGreaterThan(0.3)
+    expect(director.isAnimating(30.5)).toBe(true)
+    expect(director.signal(31, FULL)).toEqual(STEADY_SIGNAL)
+    expect(director.stats()).toMatchObject({ glitches: 1, flashes: 1 })
+  })
+
+  it.each([
+    ['reduced motion', true, FULL],
+    ['effects off', false, OFF],
+    ['subtle effects', false, SUBTLE],
+  ])('with %s only the flash is left, as with the bell (FX-08)', (_name, reduced, settings) => {
+    const director = running(reduced, settings)
+    expect([director.play('glitch', 10), director.play('roll', 11), director.play('flash', 12)]).toEqual([false, false, true])
+    expect(director.signal(12.01, settings)).toMatchObject({ glitch: 0, roll: 0 })
+  })
+
+  it('NFR-08 shares three a second with everything else, and leaves the last to the bell', () => {
+    const director = running()
+    expect(director.play('flash', 10)).toBe(true)
+    expect(director.play('glitch', 10.1)).toBe(false)
+    expect(director.mayChange(10.4)).toBe(true)
+    expect(director.play('flash', 10.8)).toBe(false)
+    expect(director.mayChange(10.8)).toBe(false)
+    director.bell(10.8)
+    expect(director.stats().flashes).toBe(2)
+  })
+
+  it('NFR-08 a change that spreads needs one place, as long as nothing else has begun', () => {
+    const director = running()
+    expect(director.mayChange(10)).toBe(true)
+    expect([director.mayChange(10.1), director.mayChange(10.1, 10), director.mayChange(10.2, 10.1)]).toEqual([false, true, true])
+    // It counts as of when it was last seen: the gap begins there.
+    expect(director.mayChange(10.5)).toBe(false)
+    expect(director.mayChange(10.6)).toBe(true)
+    expect(director.mayChange(10.7, 10.2)).toBe(false)
+  })
+
+  it('does nothing while the tube is dark', () => {
+    const director = make()
+    expect(director.play('flash', 1)).toBe(false)
+    expect(director.mayChange(1)).toBe(false)
+    expect(director.mayChange(1, 0.9)).toBe(false)
+  })
+})

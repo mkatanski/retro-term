@@ -1,6 +1,4 @@
-# imgcat for zsh and bash (from 3.2), written in what both understand. It stands in front of the start-up file of
-# either shell and so is read before any file of the user: no alias of theirs can change it. At the end that file
-# gives it its short name, unless the user has something of that name.
+# imgcat for zsh and bash (from 3.2), written in what both understand, see install.ts.
 #
 # The picture goes to the terminal as OSC 1337 ; File = inline=1 ; size=<bytes> : <base64> BEL.
 

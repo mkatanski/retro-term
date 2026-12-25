@@ -1,11 +1,13 @@
 import { acceleratorProblem } from '@shared/accelerator'
 import { commandInfo, commandWith } from '@shared/commands'
+import { legendOf } from '@shared/button-legend'
 import { capsText } from '../catalog/caps'
+import { entriesOf, isShellGone } from '../catalog/lists'
 import { rowOf, rowsOfPage, type PageId, type Row } from '../catalog/rows'
-import { changesOf, choiceIndex, idleReason, isChanged, sliderValue, uptimeText, type Machine } from '../catalog/values'
-import { IDLE_HELP, KEY_STATE_HELP, RECORDER_HELP } from '../catalog/words'
+import { baseName, changesOf, choiceIndex, idleReason, isChanged, sliderValue, uptimeText, type Machine } from '../catalog/values'
+import { BUTTON_HELP, IDLE_HELP, KEY_STATE_HELP, RECORDER_HELP, SHELL_HELP } from '../catalog/words'
 import { findResults, focusedRow } from '../layout'
-import type { PanelState, RecorderState } from './state'
+import type { PanelState, PickerState, RecorderState } from './state'
 
 const TAKEN = KEY_STATE_HELP.taken
 
@@ -15,12 +17,14 @@ export function helpOf(row: Row, state: PanelState): string {
   if (idle !== null) return IDLE_HELP[idle]
   if (row.id === 'key-state') return KEY_STATE_HELP[state.dropDown]
   if (row.id === 'drop-down-key' && state.dropDown === 'taken') return TAKEN
+  if (row.id === 'shell' && isShellGone(state.settings, state.shells)) return SHELL_HELP.gone
   if (row.id === 'restore' && changesOf(state.settings).length === 0) return 'Nothing differs from the factory.'
   return row.help
 }
 
 /** True when something on the page is wrong and not merely changed. */
-export const pageIsWrong = (page: PageId, state: PanelState): boolean => page === 'window' && state.dropDown === 'taken'
+export const pageIsWrong = (page: PageId, state: PanelState): boolean =>
+  (page === 'window' && state.dropDown === 'taken') || (page === 'programs' && isShellGone(state.settings, state.shells))
 
 export const changedOnPage = (page: PageId, state: PanelState): number =>
   rowsOfPage(page).filter((row) => isChanged(row, state.settings)).length
@@ -40,6 +44,11 @@ export function pageSummary(page: PageId, state: PanelState, machine: Machine): 
     sound: () => (settings.sound ? `Sound on, ${Math.round(settings.volume * 100)}.` : 'Sound off.'),
     calls: () => (settings.callAfter === 0 ? 'Commands never call.' : `Calls after ${stopName('callAfter', state)}.`),
     window: () => KEY_STATE_HELP[state.dropDown],
+    programs: () => {
+      if (isShellGone(settings, state.shells)) return 'The chosen shell is gone.'
+      return settings.shell === '' ? 'Channels start the shell of the system.' : `Channels start ${baseName(settings.shell)}.`
+    },
+    buttons: () => `${settings.buttons.map((action) => legendOf(action) || 'NOTHING').join(', ')}.`,
     keys: () => 'Every command and its shortcut.',
     service: () => `Up ${uptimeText(machine.uptime).toLowerCase()}.`,
   }
@@ -64,6 +73,13 @@ function findStatus(state: PanelState): string | null {
 const recorderStatus = ({ mode, owner }: RecorderState): string =>
   (mode === 'taken' && owner !== null ? `${commandInfo(owner).label.toUpperCase()} has this shortcut. Move it?` : RECORDER_HELP)
 
+/** What the marked entry would do. */
+function pickerStatus({ settings, shells }: PanelState, { row: id, marked, writing }: PickerState): string {
+  if (writing !== null) return BUTTON_HELP.writing
+  const row = rowOf(id)
+  return row?.kind === 'list' ? entriesOf(row, settings, shells)[marked]?.help ?? '' : ''
+}
+
 /**
  * The help line: what the monitor or the screen itself has to say while it lasts, else what the focused row does, or
  * the row under the resting pointer.
@@ -72,6 +88,7 @@ export function statusOf(state: PanelState, machine: Machine, t: number): string
   if (state.recorder !== null) return recorderStatus(state.recorder)
   if (machine.facts.notice !== '') return machine.facts.notice
   if (state.message !== null && t < state.message.until) return state.message.text
+  if (state.picker !== null) return pickerStatus(state, state.picker)
   const found = findStatus(state)
   if (found !== null) return found
   const hovered = state.hover === null || state.restore !== null ? undefined : rowOf(state.hover)

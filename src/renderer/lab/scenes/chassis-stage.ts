@@ -1,7 +1,9 @@
 import { MAX_CHANNELS } from '@shared/commands'
+import { legendOf, nameOf } from '@shared/button-legend'
 import { DEFAULT_SETTINGS, PHOSPHOR_IDS, type PhosphorId, type Settings } from '@shared/settings'
 import { computeLayout, type ChassisLayout } from '../../chassis/layout'
 import { createChassisPass, type ChassisPassOptions } from '../../chassis/pass'
+import type { ButtonFace } from '../../contracts/buttons'
 import { createCellGrid } from '../../contracts/cell-grid'
 import { CONTROL_IDS, PLAIN_SCENE, type ChassisPass, type ControlId, type RenderInput } from '../../contracts/render'
 import { STEADY_SIGNAL, type ChannelState } from '../../contracts/signal'
@@ -84,6 +86,13 @@ function channelsFromParams(params: URLSearchParams): ChannelState {
   return { active, lamps: Array.from({ length: MAX_CHANNELS }, (_, index) => light(index + 1)) }
 }
 
+/** The programmable keys from ?keys=NEW,FIND,...&lit=0,2 (numbers of the lit ones); without `keys` those of the settings. */
+function facesFromParams(params: URLSearchParams): readonly ButtonFace[] {
+  const lit = numbers(params.get('lit'))
+  const words = params.get('keys')?.split(',') ?? DEFAULT_SETTINGS.buttons.map(legendOf)
+  return words.map((legend, index) => ({ name: nameOf(DEFAULT_SETTINGS.buttons[index] ?? null), legend, light: lit.includes(index) ? 1 : 0, on: null }))
+}
+
 /** Builds a frame's input from the scene options, e.g. ?phosphor=green&knobs=0.6,0.4,0.2&pressed=1&sound=1&fault=1. */
 export function inputFromParams(params: URLSearchParams): RenderInput {
   const knobs = (params.get('knobs') ?? '').split(',')
@@ -105,10 +114,11 @@ export function inputFromParams(params: URLSearchParams): RenderInput {
     settings,
     signal: { ...STEADY_SIGNAL, power: unit(params.get('glow'), 1) },
     leds: { power: unit(params.get('power'), 1), activity: unit(params.get('activity'), 0), fault: unit(params.get('fault'), 0), call: unit(params.get('call'), 0) },
-    controls: { pressedButton: Number.isInteger(pressed) ? pressed : -1, plateIn: flag(params.get('open')), highlighted },
+    controls: { pressedKey: Number.isInteger(pressed) ? pressed : -1, plateIn: flag(params.get('open')), highlighted },
     reducedMotion: false,
     ...PLAIN_SCENE,
     channels: channelsFromParams(params),
+    keys: facesFromParams(params),
   }
 }
 

@@ -212,6 +212,16 @@ describe.each(BASHES)('bash integration of %s', (bash) => {
       expect(shell.output.slice(length)).toContain('+ echo traced')
     })
 
+    it('SHELL-09 says nothing at a change of folder when the locale of the user does not exist', async () => {
+      const home = createHome({ '.bash_profile': `PS1='${PROMPT}'\nexport LC_ALL=xx_YY.UTF-8\n`, 'a b/x': '' })
+      const shell = await start(home, installed)
+      const from = shell.output.length
+      await shell.run('cd "a b"', PROMPT)
+      await shell.run('echo here', PROMPT)
+      expect(shell.output.slice(from)).not.toMatch(/warning|setlocale/)
+      expect(shell.folders.at(-1)).toMatch(/\/a%20b$/)
+    })
+
     it('keeps a PROMPT_COMMAND array', async () => {
       if (bash === '/bin/bash') return
       const home = createHome({ '.bash_profile': `PS1='${PROMPT}'\nPROMPT_COMMAND=('FIRST=$?' 'SECOND=1')\n` })

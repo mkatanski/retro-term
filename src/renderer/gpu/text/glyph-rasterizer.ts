@@ -3,6 +3,7 @@ import { fallbackFamily, isPrivateUse } from './fallback-family'
 import { fitFallback, type InkMetrics } from './fallback-fit'
 import type { GlyphImage, GlyphRequest } from './glyph-atlas'
 import { FONT_PIXELS_PER_EM, type CellBox } from './grid-metrics'
+import { drawLigatureTile } from './ligatures'
 import { drawProceduralGlyph } from './procedural-glyphs'
 import { isInVt323 } from './vt323-coverage'
 import { VT323_FAMILY } from './vt323-font'
@@ -58,6 +59,7 @@ export class GlyphRasterizer {
   }
 
   draw(request: GlyphRequest): GlyphImage {
+    if (request.tile !== undefined) return toImage(drawLigatureTile(request.tile, this.#box, request.bold), 0, 0)
     const grapheme = request.grapheme.normalize('NFC')
     const procedural = drawProceduralGlyph(grapheme, this.#box)
     if (procedural !== null) return toImage(procedural, 0, 0)

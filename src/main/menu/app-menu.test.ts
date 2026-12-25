@@ -5,14 +5,13 @@ import { describe, expect, it } from 'vitest'
 import { checkedCommands, createMenuTemplate, updateTicks } from './app-menu'
 
 function setup(developer = false, shortcuts: ShortcutOverrides = {}) {
-  const commands: (CommandId | 'toggle-fullscreen')[] = []
+  const commands: CommandId[] = []
   const template = createMenuTemplate({
     appName: 'Retro-Term',
     developer,
     settings: { ...DEFAULT_SETTINGS, shortcuts },
     onCommand: (command) => commands.push(command),
     onWindowCommand: (command) => commands.push(command),
-    onDropDown: () => commands.push('drop-down'),
   })
   const items = template.flatMap((menu) => (Array.isArray(menu.submenu) ? menu.submenu : []))
   const click = (item: MenuItemConstructorOptions | undefined): void => {

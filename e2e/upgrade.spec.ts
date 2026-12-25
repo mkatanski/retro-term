@@ -13,10 +13,13 @@ import type { Terminal } from './support/terminal'
 const FIRST_VERSION = {
   phosphor: 'ice', brightness: 0.4, glow: 0.8, interference: 0.1, effects: 'subtle', fontSize: 37.5, sound: true, bootSequence: false,
 }
-/** What the second version adds, as it comes from the factory (PRD 4.21). */
+/** What the later versions add, as it comes from the factory (PRD 4.21). */
 const NEW_DEFAULTS = {
   burnIn: 0.35, glass: 0.4, loadReaction: true, slowScan: true, volume: 0.7, hum: 0.5, keyClicks: true,
   callAfter: 10, callPrograms: true, callDock: true, idleMinutes: 5, dropDownHides: true, shortcuts: {},
+  // The third version (PRD 4.25 to 4.30).
+  shell: '', confirmClose: true, clipboardWrite: true, api: true, ligatures: false,
+  buttons: [{ command: 'channel-new' }, { command: 'find' }, { command: 'radar' }, { command: 'degauss' }, { command: 'full-screen' }],
 }
 const DEFAULTS = {
   phosphor: 'amber', brightness: 0.65, glow: 0.5, interference: 0.25, effects: 'full', fontSize: 25, sound: false, bootSequence: true, ...NEW_DEFAULTS,
@@ -128,7 +131,7 @@ test('PANEL-07 at 720 x 520, zoom 200 % and effects off every row of every page 
   const { metrics, layout: { screen } } = await term.stats()
   await term.shortcut('Cmd+,')
   await term.expectScreen('settings')
-  // The smallest window has 74 x 15 cells at 2x and 55 x 11 at 1x. The last frame may still show the terminal.
+  // The smallest window has 78 x 16 cells at 2x and 58 x 12 at 1x. The last frame may still show the terminal.
   await expect.poll(async () => (await term.stats()).shownMetrics.cols).toBeGreaterThanOrEqual(55)
   expect((await term.stats()).shownMetrics.rows).toBeGreaterThanOrEqual(11)
   for (const [index, page] of PAGE_IDS.entries()) {

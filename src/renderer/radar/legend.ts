@@ -1,15 +1,10 @@
+import type { Slot } from '../scene/slot'
+
 export interface Facts {
   readonly count: number
   /** Busy cores. */
   readonly load: number
   readonly idleSeconds: number
-}
-
-/** A piece of text on the screen. */
-export interface Slot {
-  readonly col: number
-  readonly row: number
-  readonly text: string
 }
 
 const LONGEST_IDLE = 100 * 3600 - 1

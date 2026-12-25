@@ -5,11 +5,11 @@ import { panelFontSize } from './panel-font-size'
 
 describe('panelFontSize', () => {
   it.each([
-    { width: 720, height: 520, dpr: 1, size: 18.75, cols: 55, rows: 11 },
-    { width: 720, height: 520, dpr: 2, size: 18.75, cols: 74, rows: 15 },
-    { width: 1283, height: 861, dpr: 2, size: 25, cols: 104, rows: 20 },
-    { width: 1800, height: 1100, dpr: 2, size: 31.25, cols: 122, rows: 22 },
-    { width: 2560, height: 1440, dpr: 2, size: 50, cols: 114, rows: 20 },
+    { width: 720, height: 520, dpr: 1, size: 18.75, cols: 58, rows: 12 },
+    { width: 720, height: 520, dpr: 2, size: 18.75, cols: 78, rows: 16 },
+    { width: 1283, height: 861, dpr: 2, size: 25, cols: 106, rows: 21 },
+    { width: 1800, height: 1100, dpr: 2, size: 31.25, cols: 124, rows: 23 },
+    { width: 2560, height: 1440, dpr: 2, size: 50, cols: 115, rows: 20 },
   ])('PANEL-07 gives $size px in a window of $width x $height at $dpr x', ({ width, height, dpr, size, cols, rows }) => {
     expect(panelFontSize({ width, height }, dpr)).toBe(size)
     const { screen, scale } = computeLayout({ width, height })

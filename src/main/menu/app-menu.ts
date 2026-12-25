@@ -10,7 +10,6 @@ export interface MenuOptions {
   readonly settings: Settings
   readonly onCommand: (command: MenuCommand) => void
   readonly onWindowCommand: (command: WindowCommand) => void
-  readonly onDropDown: () => void
 }
 
 /** Menu items with a tick, and whether they have it. */
@@ -47,13 +46,12 @@ const SEPARATOR: MenuItemConstructorOptions = { type: 'separator' }
  * too: Electron's roles would act on the page, which holds no text the user can see.
  */
 export function createMenuTemplate(options: MenuOptions): MenuItemConstructorOptions[] {
-  const { appName, developer, settings, onCommand, onWindowCommand, onDropDown } = options
+  const { appName, developer, settings, onCommand, onWindowCommand } = options
   const checked = checkedCommands(settings)
   const shortcuts = resolveShortcuts(settings.shortcuts)
 
   const run = (id: CommandId): void => {
     if (isMenuCommand(id)) onCommand(id)
-    else if (id === 'drop-down') onDropDown()
     else onWindowCommand(id)
   }
   const item = (id: CommandId, label: string = commandInfo(id).label): MenuItemConstructorOptions => {
@@ -70,6 +68,7 @@ export function createMenuTemplate(options: MenuOptions): MenuItemConstructorOpt
     }
   }
   const channels = COMMAND_IDS.filter((id) => /^channel-\d$/.test(id))
+  const buttons = COMMAND_IDS.filter((id) => id.startsWith('button-'))
 
   return [
     {
@@ -88,7 +87,15 @@ export function createMenuTemplate(options: MenuOptions): MenuItemConstructorOpt
         { id: 'quit', role: 'quit', accelerator: 'Cmd+Q' },
       ],
     },
-    { label: 'Edit', submenu: [item('copy'), item('paste'), item('select-all'), SEPARATOR, item('clear')] },
+    {
+      label: 'Edit',
+      submenu: [
+        item('copy'), item('paste'), item('select-all'), SEPARATOR,
+        item('find'), item('find-next'), item('find-previous'), SEPARATOR,
+        item('prompt-previous'), item('prompt-next'), SEPARATOR,
+        item('clear'),
+      ],
+    },
     {
       label: 'View',
       submenu: [
@@ -128,8 +135,9 @@ export function createMenuTemplate(options: MenuOptions): MenuItemConstructorOpt
         item('toggle-boot-sequence'),
         SEPARATOR,
         item('focus-controls'),
+        ...buttons.map((id) => item(id)),
       ],
     },
-    { label: 'Window', submenu: [item('minimize'), item('drop-down'), SEPARATOR, item('close')] },
+    { label: 'Window', submenu: [item('minimize'), item('window-zoom'), item('full-screen'), item('drop-down'), SEPARATOR, item('close')] },
   ]
 }

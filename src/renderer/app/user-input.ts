@@ -1,7 +1,8 @@
 import { acceleratorOf, belongsToMacOS } from '@shared/accelerator'
 import { commandWith, type ShortcutOverrides } from '@shared/commands'
+import { isKey } from '../chassis/controls'
 import type { ScreenKind } from '../contracts/test-api'
-import { attachInput, type AttachedInput, type ScreenGeometry } from '../input'
+import { attachInput, createLiveLayout, type AttachedInput, type AttachInputOptions, type ScreenGeometry } from '../input'
 import type { TerminalSession } from '../terminal'
 import type { HeldKeys } from './held-keys'
 import { createLatencyLog } from './latency-log'
@@ -37,6 +38,8 @@ export interface UserInputOptions {
   /** A key was pressed on the settings screen. */
   readonly onPanelKey: () => void
   readonly onPaste: () => void
+  readonly links: NonNullable<AttachInputOptions['links']>
+  readonly onMenu: (event: MouseEvent) => void
   /** Something happened that may be visible. */
   readonly onEvent: () => void
 }
@@ -54,9 +57,10 @@ export interface UserInput {
 
 /** Keyboard, mouse and focus of the window. */
 export function listenToUser(options: UserInputOptions): UserInput {
-  const { window, page, keys, shown, shortcuts, geometry, focusShown, onPresence, onWake, onTyped, onPanelKey, onPaste, onEvent } = options
+  const { window, page, keys, shown, shortcuts, geometry, focusShown, onPresence, onWake, onTyped, onPanelKey, onPaste, links, onMenu, onEvent } = options
   const { document, performance } = window
   const latency = createLatencyLog()
+  const keyboard = createLiveLayout(window.navigator)
   let session: TerminalSession | null = null
   let attached: AttachedInput | null = null
   let isCovered = false
@@ -66,6 +70,8 @@ export function listenToUser(options: UserInputOptions): UserInput {
   let restedAt: { readonly x: number; readonly y: number } | null = null
   /** A modifier was pressed at the radar, and nothing else since: it may be half of a shortcut. */
   let hasLoneModifier = false
+  /** The press that ended the radar asks for a menu, too, if it was one with the right button. */
+  let hasWokenWithPress = false
 
   // On the way down to the element, so that this runs before anybody else hears of it.
   const listen = <Type extends keyof WindowEventMap>(types: readonly Type[], listener: (event: WindowEventMap[Type]) => void, passive = true): void => {
@@ -119,11 +125,15 @@ export function listenToUser(options: UserInputOptions): UserInput {
     hasLoneModifier = false
   }, false)
   listen(['mousedown', 'wheel'], (event) => {
+    hasWokenWithPress = shown() === 'radar' && event.type === 'mousedown'
     if (shown() === 'radar' && (event.target === page.surface || isBare(event))) wakeWith(event)
   }, false)
-  // A control on the chassis does what it does, and the terminal is back.
+  listen(['contextmenu'], (event) => {
+    if (shown() === 'radar' || hasWokenWithPress) swallow(event)
+  }, false)
+  // A control on the chassis does what it does, and the terminal is back. A key decides that itself: it may be the radar's.
   listen(['pointerdown'], (event) => {
-    if (shown() === 'radar' && event.target !== page.surface && !isBare(event)) onWake()
+    if (shown() === 'radar' && event.target !== page.surface && !isBare(event) && !isKey(event.target)) onWake()
   })
   listen(['mousemove'], (event) => {
     if (shown() !== 'radar') return
@@ -140,7 +150,7 @@ export function listenToUser(options: UserInputOptions): UserInput {
   listen(USER_EVENTS, onEvent)
   listen(['pointerdown'], () => { pointerIsDown = true })
   listen(['pointerup', 'pointercancel'], () => { pointerIsDown = false })
-  // The rim around the chassis and the corners of the glass belong to no control. A press there would take the
+  // The corners of the window and the corners of the glass belong to no control. A press there would take the
   // focus from the screen, and typing would go nowhere.
   window.addEventListener('mousedown', (event) => {
     if (!isBare(event)) return
@@ -148,6 +158,7 @@ export function listenToUser(options: UserInputOptions): UserInput {
     if (document.activeElement === document.body) focusShown()
   })
   window.addEventListener('focus', () => {
+    keyboard.refresh()
     if (document.activeElement === document.body) focusShown()
   })
 
@@ -162,7 +173,14 @@ export function listenToUser(options: UserInputOptions): UserInput {
       session,
       geometry,
       onPaste,
-      isShortcut,
+      isShortcut: (event) => isShortcut(event) || isForMacOS(event),
+      layout: keyboard.layout,
+      links,
+      onMenu: (event) => {
+        // The menu takes the release of the button for itself.
+        pointerIsDown = false
+        onMenu(event)
+      },
       onActivity: (kind) => {
         if (kind === 'key') {
           latency.end(performance.now())

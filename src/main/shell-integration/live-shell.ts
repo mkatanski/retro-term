@@ -7,6 +7,9 @@ import type { ShellLaunch } from '../shell/shell-launch'
 
 const TIMEOUT_MS = 5000
 
+const FOLDER = '\u001b]7;'
+const END = '\u0007'
+
 /** Test helper: a temporary home directory with the given files. */
 export class FixtureHome {
   readonly path = realpathSync(mkdtempSync(join(tmpdir(), 'retro-term-home-')))
@@ -47,13 +50,24 @@ export class LiveShell {
     })
   }
 
+  get pid(): number {
+    return this.#pty.pid
+  }
+
   get output(): string {
     return this.#output
   }
 
-  /** The output with OSC 133 marks written as <A>, <D;0> and so on. */
+  /** The output with OSC 133 marks written as <A>, <D;0> and so on, and without the working directories. */
   get transcript(): string {
-    return this.#output.replaceAll('\u001b]133;', '<').replaceAll('\u0007', '>')
+    const [start = '', ...rest] = this.#output.split(FOLDER)
+    const text = [start, ...rest.map((part) => part.slice(part.indexOf(END) + 1))].join('')
+    return text.replaceAll('\u001b]133;', '<').replaceAll(END, '>')
+  }
+
+  /** The addresses of all working directories so far (OSC 7). */
+  get folders(): string[] {
+    return this.#output.split(FOLDER).slice(1).filter((part) => part.includes(END)).map((part) => part.slice(0, part.indexOf(END)))
   }
 
   /** Bodies of all OSC 133 marks so far, e.g. ["A", "B", "C", "D;0"]. */

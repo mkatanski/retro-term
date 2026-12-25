@@ -4,15 +4,21 @@ import type { IBufferCell } from '@xterm/headless'
 import { Terminal } from '@xterm/headless/lib-headless/xterm-headless.mjs'
 import type { CellGrid, CursorState } from '../contracts/cell-grid'
 import type { CellArrays } from './cells'
+import { parseClipboardRequest } from './clipboard-request'
 import { answerColorQuery } from './color-query'
 import { FlashBudget } from './flash-budget'
+import { KeyboardProtocol } from './keyboard-protocol'
+import { LinkStore } from './link-store'
 import { Listeners } from './listeners'
 import type { MouseMode, TerminalModes } from './modes'
+import { keepLinksIn } from './osc-links'
 import { drawPreedit } from './preedit'
 import { PrivateModes } from './private-modes'
+import { PromptHistory } from './prompt-history'
 import { PromptStart } from './prompt-start'
 import { QueryTerminators } from './query-terminators'
 import { limitRepeats } from './repeat-limit'
+import { parseFolder, type ReportedFolder } from './reported-folder'
 import { ScreenCapture, type CaptureOptions } from './screen-capture'
 import { Selection } from './selection'
 import { ShellMarks } from './shell-marks'
@@ -32,7 +38,7 @@ export interface TerminalSessionOptions {
   readonly mayFlash: (time: number) => boolean
 }
 
-export type TerminalEngine = Pick<Terminal, 'parser' | 'buffer' | 'registerMarker' | 'cols' | 'rows'>
+export type TerminalEngine = Pick<Terminal, 'parser' | 'buffer' | 'registerMarker' | 'cols' | 'rows' | 'options' | 'onWriteParsed'>
 
 const DEFAULT_SCROLLBACK = 10_000
 /** xterm cannot place a wide character in fewer columns. */
@@ -50,22 +56,28 @@ const MOUSE_MODES: Readonly<Record<Terminal['modes']['mouseTrackingMode'], Mouse
 /** The state of one terminal: parses what the PTY sends and shows it as a CellGrid and a cursor. */
 export class TerminalSession {
   readonly selection: Selection
+  /** Where the links of OSC 8 lead. */
+  readonly links = new LinkStore()
   private readonly now: () => number
   private readonly terminal: Terminal
-  private readonly repairAfterResize: () => void
+  private readonly resizeTerminal: (cols: number, rows: number) => void
   private readonly privateModes: PrivateModes
+  private readonly keyboard: KeyboardProtocol
   private readonly queryTerminators = new QueryTerminators()
   private readonly softWraps = new SoftWraps()
   private readonly promptStart: PromptStart
+  private readonly prompts: PromptHistory
   private readonly flashBudget: FlashBudget
   private readonly workCell: IBufferCell
   private readonly captureHooks: Pick<CaptureOptions, 'overlay' | 'selectedColumns'>
   private readonly input$ = new Listeners<string>()
   private readonly bell$ = new Listeners()
   private readonly title$ = new Listeners<string>()
+  private readonly clipboard$ = new Listeners<string>()
   private readonly commandStart$ = new Listeners()
   private readonly commandFinished$ = new Listeners<number>()
   private screen: ScreenCapture
+  private reportedFolder: ReportedFolder | null = null
   private currentCursor: CursorState = { col: 0, row: 0, visible: true, style: 'block', blink: true, focused: true, movedAt: 0 }
   private focused = true
   private phosphor: PhosphorId = DEFAULT_SETTINGS.phosphor
@@ -87,7 +99,7 @@ export class TerminalSession {
     this.now = now
     this.flashBudget = new FlashBudget(mayFlash)
     this.terminal = new Terminal({ cols, rows, scrollback, allowProposedApi: true })
-    this.repairAfterResize = repairXterm(this.terminal)
+    this.resizeTerminal = repairXterm(this.terminal)
     useUnicode11(this.terminal)
     this.workCell = this.terminal.buffer.active.getNullCell()
     this.screen = new ScreenCapture(this.terminal.cols, this.terminal.rows, 0, this.flashBudget)
@@ -99,11 +111,19 @@ export class TerminalSession {
     this.privateModes = new PrivateModes(this.terminal.parser, {
       now,
       onUpdateBegin: () => { this.saveFromUpdate() },
-      onReset: () => { this.startOver() },
+      onReset: () => {
+        this.links.clear()
+        this.prompts.clear()
+        this.promptStart.forget()
+        this.startOver()
+      },
       onReply: (reply) => { this.send(reply) },
     })
+    this.keyboard = new KeyboardProtocol(this.terminal, (reply) => { this.send(reply) })
     limitRepeats(this.terminal)
-    this.promptStart = new PromptStart(this.terminal)
+    keepLinksIn(this.links, this.terminal)
+    this.prompts = new PromptHistory(this.terminal)
+    this.promptStart = new PromptStart(this.terminal, (line) => { this.prompts.add(line) })
     this.terminal.buffer.onBufferChange(() => { this.startOver() })
     this.terminal.onData((data) => { this.input$.emit(data) })
     this.terminal.onBell(() => { this.bell$.emit() })
@@ -137,7 +157,18 @@ export class TerminalSession {
       applicationCursor: applicationCursorKeysMode,
       alternateScreen: this.isAlternateScreen,
       focusEvents: sendFocusMode,
+      keyboardFlags: this.keyboard.flags,
     }
+  }
+
+  /** Where the shell last said it is (OSC 7), be it on this machine or on another one. */
+  get folder(): ReportedFolder | null {
+    return this.reportedFolder
+  }
+
+  /** The program is in the middle of a synchronized update: the buffer is ahead of `grid`, which shows the last whole picture. */
+  get isUpdating(): boolean {
+    return this.privateModes.isUpdating()
   }
 
   /** True while sync() still has something to show, possibly later: keep calling it. */
@@ -185,8 +216,7 @@ export class TerminalSession {
     const height = Math.max(1, Math.floor(rows))
     if (width === this.terminal.cols && height === this.terminal.rows) return
     this.selection.clear()
-    this.terminal.resize(width, height)
-    this.repairAfterResize()
+    this.resizeTerminal(width, height)
     this.screen = new ScreenCapture(width, height, this.grid.revision + 1, this.flashBudget)
     this.quiet = true
     this.capture()
@@ -226,6 +256,19 @@ export class TerminalSession {
   }
 
   /**
+   * Brings the prompt before or after the top row to the top row (SHELL-09). Behind the last prompt comes the bottom.
+   * Nothing happens before the first one, nor in a full-screen program.
+   */
+  jumpToPrompt(direction: 1 | -1): void {
+    if (this.isAlternateScreen) return
+    const { viewportY } = this.terminal.buffer.active
+    const { markedLine } = this.promptStart
+    const beyond = [...this.prompts.lines, ...(markedLine === null ? [] : [markedLine])].filter((line) => (line - viewportY) * direction > 0)
+    if (beyond.length > 0) this.scrollLines((direction === 1 ? Math.min(...beyond) : Math.max(...beyond)) - viewportY)
+    else if (direction === 1) this.scrollToBottom()
+  }
+
+  /**
    * Drops everything above the prompt, once all output so far has been parsed. The prompt keeps its height, because
    * the shell goes on counting rows from its start. A full-screen program would not know, so it is left alone.
    */
@@ -262,6 +305,11 @@ export class TerminalSession {
     return this.title$.add(listener)
   }
 
+  /** A program wants this on the clipboard: see decodeClipboard(). Whether it gets there is up to the listener. */
+  onClipboard(listener: (encoded: string) => void): Unsubscribe {
+    return this.clipboard$.add(listener)
+  }
+
   onCommandStart(listener: () => void): Unsubscribe {
     return this.commandStart$.add(listener)
   }
@@ -271,7 +319,7 @@ export class TerminalSession {
   }
 
   dispose(): void {
-    for (const listeners of [this.input$, this.bell$, this.title$, this.commandStart$, this.commandFinished$]) listeners.clear()
+    for (const listeners of [this.input$, this.bell$, this.title$, this.clipboard$, this.commandStart$, this.commandFinished$]) listeners.clear()
     this.terminal.dispose()
   }
 
@@ -287,14 +335,25 @@ export class TerminalSession {
         this.promptStart.end()
         this.commandStart$.emit()
       },
-      onFinished: (exitCode) => { this.commandFinished$.emit(exitCode) },
+      onFinished: (exitCode) => {
+        // A program that died did not take its flags along, and the shell would get keys it cannot read.
+        this.keyboard.forget()
+        this.commandFinished$.emit(exitCode)
+      },
     })
     parser.registerOscHandler(133, (data) => {
       marks.handle(data)
       return true
     })
-    // xterm would keep every link of the output until its line is gone: gigabytes, and nothing opens them yet (NFR-09).
-    parser.registerOscHandler(8, () => true)
+    parser.registerOscHandler(7, (data) => {
+      this.reportedFolder = parseFolder(data)
+      return true
+    })
+    parser.registerOscHandler(52, (data) => {
+      const encoded = parseClipboardRequest(data)
+      if (encoded !== null) this.clipboard$.emit(encoded)
+      return true
+    })
     for (const number of [10, 11]) {
       parser.registerOscHandler(number, (data) => {
         this.send(answerColorQuery(number, data, this.phosphor, this.queryTerminators.next()))

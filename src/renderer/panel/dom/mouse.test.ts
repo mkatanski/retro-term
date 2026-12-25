@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { draw } from '../draw/draw'
 import type { HitArea, Target } from '../draw/surface'
 import { metricsOf, playerAt, viewOf } from '../draw/testing'
-import type { Player } from '../model/testing'
+import { pageKey, type Player } from '../model/testing'
 import { areaAt, cursorFor } from './gestures'
 import { watchMouse } from './mouse'
 
@@ -100,7 +100,7 @@ describe('PANEL-05 the mouse on a slider', () => {
   })
 
   it('turns the wheel into steps for the row under the pointer only when it scrolls nothing', () => {
-    const made = bench(playerAt(74, 15).press('Digit6'))
+    const made = bench(playerAt(74, 15).press(pageKey('keys')))
     const before = made.player.state.scroll ?? 0
     const event = made.mouse('wheel', 200, 200, { deltaY: 80 })
     expect(event.defaultPrevented).toBe(true)
@@ -153,7 +153,7 @@ describe('PANEL-05 the mouse elsewhere', () => {
   })
 
   it('opens the recorder with a double click on a row of KEYS, or one click on its caps', () => {
-    const made = bench(playerAt(104, 20).press('Digit6', 'ArrowDown'))
+    const made = bench(playerAt(104, 20).press(pageKey('keys'), 'ArrowDown'))
     const [x, y] = middle(made.area((target) => target.kind === 'row' && target.row === 'key:degauss' && target.part === 'body'))
     made.mouse('pointerdown', x, y)
     expect(made.player.state.recorder).toBeNull()
@@ -164,8 +164,67 @@ describe('PANEL-05 the mouse elsewhere', () => {
     expect(made.player.state.recorder?.row).toBe('key:degauss')
   })
 
+  it('PANEL-15 opens a list on its row, marks what the pointer is on and takes what is clicked', () => {
+    const made = bench(playerAt(106, 21).press(pageKey('buttons')))
+    const option = (index: number): [number, number] => middle(made.area((target) => target.kind === 'option' && target.index === index))
+    made.mouse('pointerdown', ...middle(made.area((target) => target.kind === 'row' && target.row === 'button-2' && target.part === 'list')))
+    expect(made.player.state.picker?.row).toBe('button-2')
+    const marked = made.player.state.picker?.marked ?? 0
+    made.mouse('pointermove', ...option(marked + 2))
+    expect(made.player.state.picker?.marked).toBe(marked + 2)
+    expect(made.layer.dataset.cursor).toBe('pointer')
+    made.mouse('wheel', ...option(marked), { deltaY: 3, deltaMode: 1 })
+    expect(made.player.state.picker?.scroll).not.toBeNull()
+    made.mouse('pointerdown', ...option(marked + 1))
+    expect([made.player.state.picker, made.player.settings.buttons[1]]).toEqual([null, { command: 'find-next' }])
+  })
+
+  it('PANEL-15 opens a list with a double click and takes nothing with its second half', () => {
+    for (const [cols, rows] of [[58, 12], [106, 21]] as const) {
+      const made = bench(playerAt(cols, rows).press(pageKey('buttons')))
+      const [x, y] = middle(made.area((target) => target.kind === 'row' && target.row === 'button-5' && target.part === 'list'))
+      made.mouse('pointerdown', x, y)
+      made.mouse('pointerdown', x, y)
+      made.mouse('dblclick', x, y)
+      expect([made.player.state.picker?.row, made.player.patches], `${cols} columns`).toEqual(['button-5', []])
+      made.player.press('Escape')
+      const [labelX, labelY] = middle(made.area((target) => target.kind === 'row' && target.row === 'button-1' && target.part === 'body'))
+      made.mouse('dblclick', labelX - 100, labelY)
+      expect(made.player.state.picker?.row).toBe('button-1')
+    }
+  })
+
+  it('PANEL-15 takes an entry where the first press was, once the pointer has been elsewhere or the wheel has turned', () => {
+    for (const between of ['pointermove', 'wheel'] as const) {
+      const made = bench(playerAt(58, 12).press(pageKey('buttons')))
+      const [x, y] = middle(made.area((target) => target.kind === 'row' && target.row === 'button-5' && target.part === 'list'))
+      made.mouse('pointerdown', x, y)
+      if (between === 'wheel') made.mouse('wheel', x, y, { deltaY: -3, deltaMode: 1 })
+      else {
+        made.mouse('pointermove', x, y - 60)
+        made.mouse('pointermove', x, y)
+      }
+      const under = areaAt(made.areas(), { x, y })?.target.kind
+      made.mouse('pointerdown', x, y)
+      expect([under, made.player.state.picker], between).toEqual(['option', null])
+    }
+  })
+
+  it('PANEL-15 puts the cursor into the text that is written, and turns and presses what is below it', () => {
+    const made = bench(playerAt(106, 21).press(pageKey('buttons'), 'Enter', 'Home', 'ArrowDown', 'Enter').send({ type: 'write', text: 'make', from: 4, to: 4 }))
+    made.mouse('pointerdown', ...middle(made.area((target) => target.kind === 'letter' && target.at === 2)))
+    expect(made.player.state.picker?.writing).toMatchObject({ from: 2, to: 2 })
+    made.mouse('pointermove', ...middle(made.area((target) => target.kind === 'writing')))
+    expect(made.layer.dataset.cursor).toBe('text')
+    made.mouse('pointerdown', ...middle(made.area((target) => target.kind === 'writing')))
+    expect(made.player.state.picker?.writing).toMatchObject({ from: 4, to: 4 })
+    made.mouse('pointerdown', ...middle(made.area((target) => target.kind === 'button' && target.button === 'run')))
+    made.mouse('pointerdown', ...middle(made.area((target) => target.kind === 'button' && target.button === 'set')))
+    expect(made.player.settings.buttons[0]).toEqual({ text: 'make', run: false })
+  })
+
   it('records with the drawn keyboard and answers with the drawn buttons', () => {
-    const made = bench(playerAt(104, 20).press('Digit6', 'Enter').send({ type: 'focus', row: 'key:degauss' }).press('Enter'))
+    const made = bench(playerAt(104, 20).press(pageKey('keys'), 'Enter').send({ type: 'focus', row: 'key:degauss' }).press('Enter'))
     const cap = (key: string): [number, number] => middle(made.area((target) => target.kind === 'cap' && target.key === key))
     made.mouse('pointerdown', ...cap('Cmd'))
     made.mouse('pointerdown', ...cap('Shift'))
@@ -207,7 +266,7 @@ describe('PANEL-05 the mouse elsewhere', () => {
   })
 
   it('marks the row that a scrolled list brings under the pointer', () => {
-    const made = bench(playerAt(74, 15).press('Digit6'))
+    const made = bench(playerAt(74, 15).press(pageKey('keys')))
     const under = (): string | null => {
       const target = areaAt(made.areas(), { x: 200, y: 200 })?.target
       return target?.kind === 'row' ? target.row : null

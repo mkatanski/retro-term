@@ -1,16 +1,29 @@
+import { BUTTON_COUNT, type ButtonAction } from '@shared/buttons'
 import { COMMAND_IDS } from '@shared/commands'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { describe, expect, it } from 'vitest'
-import { PAGE_IDS, ROWS, rowsOfPage } from './rows'
-import { changesOf, isChanged, restoreSummary, uptimeText } from './values'
+import { PAGE_IDS, rowOf, ROWS, rowsOfPage } from './rows'
+import { changesOf, factoryPatch, isChanged, restoreSummary, uptimeText, valueText } from './values'
 import { searchRows } from './search'
+
+const withButton = (index: number, action: ButtonAction): Settings =>
+  ({ ...DEFAULT_SETTINGS, buttons: DEFAULT_SETTINGS.buttons.map((other, at) => (at === index ? action : other)) })
 
 describe('the rows of the settings screen', () => {
   it('PANEL-02 has a row for every setting', () => {
-    const keys = new Set(ROWS.flatMap((row) => (row.kind === 'slider' || row.kind === 'choice' || row.kind === 'switch' ? [row.key] : [])))
+    const keys = new Set(ROWS.flatMap((row) => ('key' in row ? [row.key] : [])))
     for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]) {
       if (key !== 'shortcuts') expect(keys, key).toContain(key)
     }
+  })
+
+  it('PANEL-15 has a page with a row for each programmable key', () => {
+    expect(rowsOfPage('buttons').map((row) => row.name)).toEqual(['Key 1', 'Key 2', 'Key 3', 'Key 4', 'Key 5'])
+    expect(rowsOfPage('buttons')).toHaveLength(BUTTON_COUNT)
+  })
+
+  it('PANEL-16 has a page for the shell, closing, the clipboard and the interface', () => {
+    expect(rowsOfPage('programs').map((row) => row.id)).toEqual(['shell', 'confirmClose', 'clipboardWrite', 'api'])
   })
 
   it('PANEL-02 has a row for the shortcut of every command', () => {
@@ -50,11 +63,40 @@ describe('the rows of the settings screen', () => {
   it('PANEL-14 finds rows by label, page and plain words, and lists the changed ones for an empty text', () => {
     const ids = (text: string, settings = DEFAULT_SETTINGS): string[] => searchRows(text, settings).map((row) => row.id)
     expect(ids('gl')).toEqual(['glow', 'interference', 'glass', 'drop-down-key'])
-    expect(ids('zoom')).toEqual(['fontSize', 'key:zoom-in', 'key:zoom-out'])
+    expect(ids('zoom')).toEqual(['fontSize', 'key:zoom-in', 'key:zoom-out', 'key:window-zoom'])
     expect(ids('sound')).toEqual(['sound', 'volume', 'hum', 'keyClicks', 'key:toggle-sound'])
     expect(ids('')).toEqual([])
     expect(ids('', { ...DEFAULT_SETTINGS, hum: 0.2, shortcuts: { degauss: null } })).toEqual(['hum', 'key:degauss'])
     expect(ids('xyz')).toEqual([])
+  })
+
+  it('PANEL-14 finds the keys by what they are and by what they do now, and the shell by its name', () => {
+    const ids = (text: string, settings = DEFAULT_SETTINGS): string[] => searchRows(text, settings).map((row) => row.id)
+    expect(ids('legend')).toEqual(['button-1', 'button-2', 'button-3', 'button-4', 'button-5'])
+    expect(ids('degauss')).toEqual(['degauss', 'button-4', 'key:degauss'])
+    expect(ids('git st')).toEqual([])
+    expect(ids('git st', withButton(2, { text: 'git status', run: true }))).toEqual(['button-3'])
+    expect(ids('fish')).toEqual([])
+    expect(ids('fish', { ...DEFAULT_SETTINGS, shell: '/opt/homebrew/bin/fish' })).toEqual(['shell'])
+    expect(ids('', { ...withButton(4, null), shell: '/bin/bash' })).toEqual(['shell', 'button-5'])
+  })
+
+  it('PANEL-08 compares a key by what it does, not by who made the list', () => {
+    const copied: Settings = { ...DEFAULT_SETTINGS, buttons: structuredClone(DEFAULT_SETTINGS.buttons) }
+    expect(changesOf(copied)).toEqual([])
+    const settings: Settings = { ...withButton(1, { text: 'git status', run: true }), shell: '/opt/homebrew/bin/fish' }
+    expect(changesOf(settings).map(({ row, from, to }) => `${row.label}  ${from} > ${to}`)).toEqual(['SHELL  fish > SYSTEM', 'KEY 2  "git status" RETURN > FIND'])
+    expect(restoreSummary(settings)).toBe('Puts 2 settings back.')
+  })
+
+  it('PANEL-15 words what a key does', () => {
+    const row = rowOf('button-1')
+    if (row === undefined) throw new Error('No row')
+    expect(valueText(row, DEFAULT_SETTINGS)).toBe('NEW CHANNEL')
+    expect(valueText(row, withButton(0, null))).toBe('NOTHING')
+    expect(valueText(row, withButton(0, { text: 'ls ', run: false }))).toBe('"ls "')
+    expect(valueText(row, withButton(0, { text: 'x'.repeat(512), run: true }))).toBe(`"${'x'.repeat(19)}…" RETURN`)
+    expect(factoryPatch(row, { ...withButton(3, null), buttons: [null, null, null, null, null] })).toEqual({ buttons: [{ command: 'channel-new' }, null, null, null, null] })
   })
 
   it('PANEL-12 words the uptime without seconds, so that it changes once a minute', () => {

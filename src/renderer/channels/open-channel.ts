@@ -3,6 +3,7 @@ import { isTyped } from '@shared/is-typed'
 import { afterExit, exitNotice, noShellNotice } from '../app/shell-exit'
 import { createShellLink } from '../app/shell-link'
 import { watchCalls } from '../calls'
+import { folderOn } from '../terminal'
 import type { Channel, ChannelBankOptions } from './channel'
 import type { OutputPacer } from './output-pacer'
 
@@ -20,7 +21,7 @@ export interface OpenChannel extends Channel {
   dispose(): void
 }
 
-type Reports = 'onOutput' | 'onParsed' | 'onTitle' | 'onBell' | 'onCommand' | 'onCall' | 'onChange'
+type Reports = 'onOutput' | 'onParsed' | 'onTitle' | 'onBell' | 'onCopy' | 'onCommand' | 'onCall' | 'onChange'
 
 export interface OpenChannelOptions extends Pick<ChannelBankOptions, 'create' | 'now' | 'callSettings' | 'isSeen' | Reports> {
   readonly number: number
@@ -42,9 +43,11 @@ const SOFT_RESET = '\x1b[!p'
 
 /** One shell with its terminal, its pictures and its calls. */
 export function createOpenChannel(options: OpenChannelOptions): OpenChannel {
-  const { number, now, pacer, pty, callSettings, isSeen, isStray, onOutput, onParsed, onTitle, onBell, onCommand, onCall, onChange, onEnded } = options
+  const { number, now, pacer, pty, callSettings, isSeen, isStray, onOutput, onParsed, onTitle, onBell, onCopy, onCommand, onCall, onChange, onEnded } = options
   const { session, images } = options.create(number)
   let { shell } = options
+  let id: string | null = null
+  let host: string | null = null
   let state: Channel['state'] = 'starting'
   let title = ''
   let notice = ''
@@ -56,6 +59,9 @@ export function createOpenChannel(options: OpenChannelOptions): OpenChannel {
 
   const channel: OpenChannel = {
     number,
+    get id() {
+      return id
+    },
     session,
     images,
     get title() {
@@ -63,6 +69,9 @@ export function createOpenChannel(options: OpenChannelOptions): OpenChannel {
     },
     get shell() {
       return shell
+    },
+    get folder() {
+      return host === null ? null : folderOn(host, session.folder)
     },
     get state() {
       return state
@@ -81,7 +90,7 @@ export function createOpenChannel(options: OpenChannelOptions): OpenChannel {
       try {
         const started = await link.start(size)
         if (isClosed) return
-        shell = started.shell
+        ;({ id, shell, host } = started)
         if (state === 'starting') state = 'running'
         if (title === '') onTitle(channel)
         onChange()
@@ -158,6 +167,7 @@ export function createOpenChannel(options: OpenChannelOptions): OpenChannel {
       onTitle(channel)
     }),
     session.onBell(() => { onBell(channel) }),
+    session.onClipboard((encoded) => { onCopy(channel, encoded) }),
     session.onCommandStart(() => {
       fault = false
       onCommand(channel, null)

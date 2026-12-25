@@ -33,12 +33,13 @@ describe('registerIpc', () => {
       ptys: {
         spawn: (size) => {
           calls.push(['spawn', size])
-          return { id: 'one', pid: 1, shell: 'zsh', integrated: true }
+          return { id: 'one', pid: 1, shell: 'zsh', integrated: true, host: 'mac.local' }
         },
         write: (...args) => calls.push(['write', ...args]),
         resize: (...args) => calls.push(['resize', ...args]),
         ack: (...args) => calls.push(['ack', ...args]),
         kill: (...args) => calls.push(['kill', ...args]),
+        job: (id) => Promise.resolve(id === 'one' ? 'sleep' : null),
       },
       settings: new SettingsStore({ read: () => undefined, save: () => undefined }),
       clipboard: createMemoryClipboard(),
@@ -47,6 +48,14 @@ describe('registerIpc', () => {
       watchProcesses: (on) => calls.push(['watch', on]),
       captureShortcut: (on) => calls.push(['capture', on]),
       dropDownState: () => 'taken',
+      listShells: () => ({ system: '/bin/zsh', shells: [] }),
+      openLink: (target) => {
+        calls.push(['open', target])
+        return Promise.resolve('opened')
+      },
+      popUpMenu: (context) => calls.push(['menu', context]),
+      onWindowDrawn: () => calls.push(['drawn']),
+      api: { answer: (answer) => calls.push(['answer', answer]), notify: (notice) => calls.push(['notify', notice]) },
     })
   })
   afterEach(() => {
@@ -58,7 +67,7 @@ describe('registerIpc', () => {
   })
 
   it('starts and drives shells', async () => {
-    expect(await invoke(IPC.ptySpawn, { cols: 80, rows: 24 })).toEqual({ id: 'one', pid: 1, shell: 'zsh', integrated: true })
+    expect(await invoke(IPC.ptySpawn, { cols: 80, rows: 24 })).toEqual({ id: 'one', pid: 1, shell: 'zsh', integrated: true, host: 'mac.local' })
     send(IPC.ptyWrite, 'one', 'ls\r')
     send(IPC.ptyResize, 'one', 100, 30)
     send(IPC.ptyAck, 'one', 5)
@@ -70,6 +79,41 @@ describe('registerIpc', () => {
       ['ack', 'one', 5],
       ['kill', 'one'],
     ])
+  })
+
+  it('SHELL-09 starts a shell in a folder, and in none when that is no path', async () => {
+    await invoke(IPC.ptySpawn, { cols: 80, rows: 24, cwd: '/tmp/x' })
+    await invoke(IPC.ptySpawn, { cols: 80, rows: 24, cwd: 'x' })
+    expect(calls).toEqual([['spawn', { cols: 80, rows: 24, cwd: '/tmp/x' }], ['spawn', { cols: 80, rows: 24 }]])
+  })
+
+  it('answers questions about shells and links', async () => {
+    expect(await invoke(IPC.ptyJob, 'one')).toBe('sleep')
+    expect(await invoke(IPC.ptyJob, 7)).toBeNull()
+    expect(await invoke(IPC.shells)).toEqual({ system: '/bin/zsh', shells: [] })
+    expect(await invoke(IPC.linkOpen, 'https://example.com')).toBe('opened')
+    expect(await invoke(IPC.linkOpen, 'x'.repeat(5000))).toBe('refused')
+    expect(calls).toEqual([['open', 'https://example.com']])
+  })
+
+  it('NFR-06 passes on what the page tells about menus, drawing and programs, and drops the malformed', () => {
+    send(IPC.menuPopUp, { hasSelection: false, link: 'https://example.com', extra: 1 })
+    send(IPC.menuPopUp, { hasSelection: 1 })
+    send(IPC.windowDrawn)
+    send(IPC.apiAnswer, { ticket: 3, result: null })
+    send(IPC.apiAnswer, { ticket: 4, refusal: 'no' })
+    send(IPC.apiAnswer, { ticket: -1, result: null })
+    send(IPC.apiAnswer, { ticket: 5, result: 'text' })
+    send(IPC.apiNotice, { client: 1, event: { name: 'idle', idle: true } })
+    send(IPC.apiNotice, { client: 1 })
+    expect(calls).toEqual([
+      ['menu', { hasSelection: false, link: 'https://example.com' }],
+      ['drawn'],
+      ['answer', { ticket: 3, result: null }],
+      ['answer', { ticket: 4, refusal: 'no' }],
+      ['notify', { client: 1, event: { name: 'idle', idle: true } }],
+    ])
+    expect(warn).toHaveBeenCalledTimes(4)
   })
 
   it('reads and changes settings, correcting bad values', async () => {
@@ -134,6 +178,7 @@ describe('registerIpc', () => {
     const fromMain: string[] = [
       IPC.ptyData, IPC.ptyExit, IPC.settingsChanged, IPC.menuCommand,
       IPC.windowPlace, IPC.windowLowered, IPC.systemLoad, IPC.processes, IPC.dropDownChanged,
+      IPC.apiRequest, IPC.apiGone,
     ]
     expect([...handlers.keys(), ...listeners.keys()].sort()).toEqual(Object.values(IPC).filter((channel) => !fromMain.includes(channel)).sort())
   })

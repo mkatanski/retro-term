@@ -3,26 +3,32 @@ import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ButtonFace } from '../../contracts/buttons'
 import { UNTOUCHED } from '../../contracts/render'
 import { ONE_CHANNEL, type ChannelState } from '../../contracts/signal'
 import { computeLayout } from '../layout'
 import { mountControls, type Controls } from './mount-controls'
 
 const LAYOUT = computeLayout({ width: 1283, height: 861 })
+const FACES: readonly ButtonFace[] = [
+  { name: 'New Channel', legend: 'NEW', light: 0, on: null },
+  { name: 'Sound', legend: 'SOUND', light: 1, on: true },
+]
 const DARK = { power: 0, activity: 0, fault: 0, call: 0 }
 
 const handlers = {
-  onKnob: vi.fn(), onPhosphor: vi.fn(), onSound: vi.fn(), onChannel: vi.fn(), onChannelStep: vi.fn(), onSettings: vi.fn(), onRelease: vi.fn(),
+  onKnob: vi.fn(), onPhosphor: vi.fn(), onSound: vi.fn(), onPhosphorStep: vi.fn(), onKeyDown: vi.fn(), onKeyUp: vi.fn(),
+  onChannel: vi.fn(), onChannelStep: vi.fn(), onSettings: vi.fn(), onRelease: vi.fn(),
 }
 let controls: Controls
 let root: HTMLElement
 
 const show = (settings: Partial<Settings> = {}, leds = DARK): void =>
-  controls.update(LAYOUT, { ...DEFAULT_SETTINGS, ...settings }, leds, ONE_CHANNEL, { calling: [], settingsOpen: false })
+  controls.update(LAYOUT, { ...DEFAULT_SETTINGS, ...settings }, leds, ONE_CHANNEL, { calling: [], settingsOpen: false, keys: FACES })
 /** Channels 1, 2 and 5 are open and 2 is shown. */
 const THREE_OPEN: ChannelState = { active: 2, lamps: [0.3, 1, 0, 0, 0.3, 0, 0, 0] }
 const showChannels = (channels: ChannelState, calling: readonly number[] = []): void =>
-  controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, channels, { calling, settingsOpen: false })
+  controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, channels, { calling, settingsOpen: false, keys: FACES })
 
 const find = (selector: string): HTMLElement => {
   const element = root.querySelector<HTMLElement>(selector)
@@ -30,6 +36,7 @@ const find = (selector: string): HTMLElement => {
   return element
 }
 const named = (role: string, name: string): HTMLElement => find(`[role="${role}"][aria-label="${name}"]`)
+const keyAt = (number: number): HTMLElement => find(`[data-testid="key-${number}"]`)
 const knob = (name = 'Brightness'): HTMLElement => named('slider', name)
 
 const pointer = (target: HTMLElement, type: string, init: MouseEventInit = {}): MouseEvent => {
@@ -80,13 +87,21 @@ describe('widgets (A11Y-02)', () => {
     }
   })
 
-  it('has a radio group Phosphor with exactly the active preset checked (CTRL-02)', () => {
-    const group = named('radiogroup', 'Phosphor')
-    const radios = [...group.querySelectorAll('[role="radio"]')]
-    expect(radios.map((radio) => radio.getAttribute('aria-label'))).toEqual(['Color', 'Ice', 'Green', 'Amber', 'P7'])
-    expect(radios.map((radio) => radio.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false', 'true', 'false'])
-    show({ phosphor: 'ice' })
-    expect(radios.map((radio) => radio.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false', 'false', 'false'])
+  it('has a slider Phosphor from 1 to 5 that says the name of the preset (CTRL-08)', () => {
+    const element = named('slider', 'Phosphor')
+    const state = (): (string | null)[] => ['aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'aria-valuetext'].map((name) => element.getAttribute(name))
+    expect(state()).toEqual(['1', '5', '4', 'Amber'])
+    show({ phosphor: 'p7' })
+    expect(state()).toEqual(['1', '5', '5', 'P7'])
+    expect(find('[data-testid="phosphor-p7"]').getAttribute('data-state')).toBe('shown')
+    expect(find('[data-testid="phosphor-ice"]').getAttribute('aria-label')).toBe('Phosphor Ice')
+  })
+
+  it('has five keys that say what they do, and whether a switch among them is on (CTRL-09)', () => {
+    expect([1, 2, 3, 4, 5].map((number) => keyAt(number).getAttribute('aria-label'))).toEqual([
+      'Key 1: New Channel', 'Key 2: Sound', 'Key 3: Nothing', 'Key 4: Nothing', 'Key 5: Nothing',
+    ])
+    expect([1, 2, 3].map((number) => keyAt(number).getAttribute('aria-pressed'))).toEqual([null, 'true', null])
   })
 
   it('has a Sound switch on the speaker that toggles (CTRL-06)', () => {
@@ -120,8 +135,8 @@ describe('widgets (A11Y-02)', () => {
     expect(knob().style.width).toBe(`${circle.radius * 2}px`)
     expect(named('switch', 'Sound').style.top).toBe(`${LAYOUT.speaker.y}px`)
     const small = computeLayout({ width: 800, height: 600 })
-    controls.update(small, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: false })
-    expect(parseFloat(named('radio', 'Amber').style.left)).toBeCloseTo(small.buttons[3].x, 1)
+    controls.update(small, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: false, keys: FACES })
+    expect(parseFloat(keyAt(4).style.left)).toBeCloseTo(small.keys[3]?.x ?? Number.NaN, 1)
   })
 })
 
@@ -150,7 +165,7 @@ describe('channel switch (CHAN-08)', () => {
   })
 
   it('lies over the drawn knob, its lamps around it', () => {
-    const { channelKnob, channelLamps } = LAYOUT
+    const { knob: channelKnob, lamps: channelLamps } = LAYOUT.channelSwitch
     expect(parseFloat(channelSwitch().style.left)).toBeCloseTo(channelKnob.cx - channelKnob.radius, 1)
     expect(parseFloat(channelSwitch().style.width)).toBeCloseTo(channelKnob.radius * 2, 1)
     channelLamps.forEach((circle, index) => {
@@ -321,7 +336,7 @@ describe('name plate (PANEL-01)', () => {
     plate().click()
     expect(handlers.onSettings).toHaveBeenCalledTimes(1)
     expect(plate().getAttribute('aria-expanded')).toBe('false')
-    controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: true })
+    controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: true, keys: FACES })
     expect(plate().getAttribute('aria-expanded')).toBe('true')
   })
 
@@ -338,7 +353,7 @@ describe('name plate (PANEL-01)', () => {
     expect(controls.visuals.plateIn).toBe(true)
     pointer(document.body, 'pointerup')
     expect(controls.visuals.plateIn).toBe(false)
-    controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: true })
+    controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: true, keys: FACES })
     expect(controls.visuals.plateIn).toBe(true)
   })
 
@@ -353,11 +368,12 @@ describe('name plate (PANEL-01)', () => {
 })
 
 describe('window dragging (APP-03)', () => {
-  it('covers the body around the glass with drag regions and leaves controls out of them', () => {
+  it('APP-13 covers the body around the glass, up to its border, with drag regions and leaves controls out of them', () => {
     const strips = [...root.querySelectorAll<HTMLElement>('.rt-drag')]
     const area = strips.reduce((sum, strip) => sum + parseFloat(strip.style.width) * parseFloat(strip.style.height), 0)
     const { body, screen } = LAYOUT
-    expect(area).toBeCloseTo(body.width * body.height - screen.width * screen.height, 3)
+    // APP-13: 4 pt along the border belong to the mouse that resizes the window.
+    expect(area).toBeCloseTo((body.width - 8) * (body.height - 8) - screen.width * screen.height, 3)
     for (const strip of strips) {
       const x = parseFloat(strip.style.left)
       const y = parseFloat(strip.style.top)
@@ -368,7 +384,7 @@ describe('window dragging (APP-03)', () => {
         y + parseFloat(strip.style.height) > screen.y
       expect(overlapsGlass).toBe(false)
     }
-    for (const control of [knob(), named('radio', 'Ice'), named('switch', 'Sound'), named('slider', 'Channel'), named('button', 'Settings')]) {
+    for (const control of [knob(), keyAt(2), named('slider', 'Phosphor'), named('switch', 'Sound'), named('slider', 'Channel'), named('button', 'Settings')]) {
       expect(control.classList.contains('rt-control')).toBe(true)
       expect(strips.every((strip) => strip.compareDocumentPosition(control) === Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
     }
@@ -455,7 +471,9 @@ describe('knobs (CTRL-01)', () => {
 describe('keyboard stays with the shell (CTRL-07)', () => {
   it.each([
     ['slider', 'Glow'],
-    ['radio', 'Ice'],
+    ['button', 'Key 1: New Channel'],
+    ['slider', 'Phosphor'],
+    ['button', 'Phosphor Ice'],
     ['slider', 'Channel'],
     ['button', 'Channel 3: free'],
     ['button', 'Settings'],
@@ -480,12 +498,15 @@ describe('keyboard stays with the shell (CTRL-07)', () => {
 describe('without a mouse (A11Y-03)', () => {
   it('cycles with Tab and Shift+Tab and leaves with Escape', () => {
     controls.focusFirst()
-    const visited = [0, 1, 2, 3, 4, 5, 6].map(() => {
+    const visited = Array.from({ length: 12 }, () => {
       const label = document.activeElement?.getAttribute('aria-label')
       key(document.activeElement as HTMLElement, 'Tab')
       return label
     })
-    expect(visited).toEqual(['Brightness', 'Glow', 'Interference', 'Amber', 'Channel', 'Sound', 'Settings'])
+    expect(visited).toEqual([
+      'Brightness', 'Glow', 'Interference', 'Key 1: New Channel', 'Key 2: Sound', 'Key 3: Nothing', 'Key 4: Nothing', 'Key 5: Nothing',
+      'Phosphor', 'Channel', 'Sound', 'Settings',
+    ])
     expect(document.activeElement).toBe(knob())
     key(knob(), 'Tab', { shiftKey: true })
     expect(document.activeElement).toBe(named('button', 'Settings'))
@@ -495,26 +516,75 @@ describe('without a mouse (A11Y-03)', () => {
   })
 
   it.each([{ metaKey: true }, { ctrlKey: true }, { altKey: true }])('KEYS-08 leaves shortcuts with Tab, Esc or an arrow to the menu: %o', (modifier) => {
-    const amber = named('radio', 'Amber')
-    amber.focus()
-    for (const name of ['Tab', 'Escape', 'ArrowRight']) expect(key(amber, name, modifier).defaultPrevented).toBe(false)
-    expect(document.activeElement).toBe(amber)
+    const phosphor = named('slider', 'Phosphor')
+    phosphor.focus()
+    for (const name of ['Tab', 'Escape', 'ArrowRight']) expect(key(phosphor, name, modifier).defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(phosphor)
     expect(handlers.onRelease).not.toHaveBeenCalled()
   })
+})
 
-  it('chooses a preset with the arrow keys, wrapping around', () => {
-    named('radio', 'P7').focus()
-    key(named('radio', 'P7'), 'ArrowRight')
-    expect(handlers.onPhosphor).toHaveBeenLastCalledWith('color')
-    expect(document.activeElement).toBe(named('radio', 'Color'))
-    key(named('radio', 'Color'), 'ArrowLeft')
-    expect(handlers.onPhosphor).toHaveBeenLastCalledWith('p7')
+describe('phosphor switch (CTRL-08)', () => {
+  const phosphor = (): HTMLElement => named('slider', 'Phosphor')
+
+  it('steps with keys, the wheel, a drag and a click, like the channel switch', () => {
+    key(phosphor(), 'ArrowRight')
+    key(phosphor(), 'ArrowDown')
+    wheelWithLegacy(phosphor(), -4, 120)
+    pointer(phosphor(), 'click')
+    pointer(phosphor(), 'pointerdown', { clientY: 500 })
+    pointer(phosphor(), 'pointermove', { clientY: 476 })
+    pointer(phosphor(), 'pointerup')
+    pointer(phosphor(), 'click')
+    expect(handlers.onPhosphorStep.mock.calls).toEqual([[1, 'press'], [-1, 'press'], [1, 'turn'], [1, 'press'], [1, 'turn']])
   })
 
-  it('chooses a preset by clicking it', () => {
-    named('radio', 'Green').click()
-    expect(handlers.onPhosphor).toHaveBeenLastCalledWith('green')
-    expect(named('radio', 'Green').getAttribute('aria-checked')).toBe('true')
+  it('goes to a preset by its lamp, and to the ends with Home and End', () => {
+    find('[data-testid="phosphor-green"]').click()
+    key(phosphor(), 'Home')
+    key(phosphor(), 'End')
+    expect(handlers.onPhosphor.mock.calls).toEqual([['green'], ['color'], ['p7']])
+  })
+})
+
+describe('programmable keys (CTRL-09)', () => {
+  it('say when they go down and when they come up again', () => {
+    pointer(keyAt(3), 'pointerdown')
+    expect(handlers.onKeyDown.mock.calls).toEqual([[3]])
+    expect(handlers.onKeyUp).not.toHaveBeenCalled()
+    pointer(keyAt(3), 'pointerup')
+    pointer(keyAt(3), 'click', { detail: 1 })
+    expect(handlers.onKeyUp.mock.calls).toEqual([[3, true]])
+    expect(handlers.onKeyDown).toHaveBeenCalledTimes(1)
+  })
+
+  it('can be left with the pointer before they are let go, and entered again', () => {
+    pointer(keyAt(1), 'pointerdown')
+    pointer(keyAt(1), 'pointerleave')
+    pointer(document.body, 'pointerup')
+    pointer(keyAt(1), 'pointerdown')
+    pointer(keyAt(1), 'pointerleave')
+    pointer(keyAt(1), 'pointerenter')
+    pointer(document.body, 'pointerup')
+    expect(handlers.onKeyUp.mock.calls).toEqual([[1, false], [1, true]])
+  })
+
+  it('A11Y-03 go down and up at once for Space, Return and a screen reader', () => {
+    keyAt(5).click()
+    expect(handlers.onKeyDown.mock.calls).toEqual([[5]])
+    expect(handlers.onKeyUp.mock.calls).toEqual([[5, true]])
+  })
+
+  it('A11Y-03 act once while Return is held, which would click again and again', () => {
+    const press = (init: KeyboardEventInit): boolean => keyAt(2).dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }))
+    expect(press({ key: 'Enter' })).toBe(true)
+    expect(press({ key: 'Enter', repeat: true })).toBe(false)
+  })
+
+  it('give the keyboard back before they do what they do, which may need it', () => {
+    pointer(keyAt(4), 'pointerdown')
+    pointer(keyAt(4), 'pointerup')
+    expect(handlers.onRelease.mock.invocationCallOrder[0]).toBeLessThan(handlers.onKeyUp.mock.invocationCallOrder[0] ?? 0)
   })
 })
 
@@ -531,18 +601,18 @@ describe('what the drawn controls show', () => {
   })
 
   it('leaves no highlight behind after a mouse click', () => {
-    pointer(named('radio', 'Ice'), 'pointerenter')
-    pointer(named('radio', 'Ice'), 'pointerdown')
-    pointer(named('radio', 'Ice'), 'pointerup')
-    pointer(named('radio', 'Ice'), 'pointerleave')
+    pointer(keyAt(1), 'pointerenter')
+    pointer(keyAt(1), 'pointerdown')
+    pointer(keyAt(1), 'pointerup')
+    pointer(keyAt(1), 'pointerleave')
     expect(controls.visuals.highlighted).toBeNull()
   })
 
-  it('pushes a button in while it is held, wherever it is let go', () => {
-    pointer(named('radio', 'Green'), 'pointerdown')
-    expect(controls.visuals.pressedButton).toBe(2)
+  it('CTRL-09 pushes a key in while it is held, wherever it is let go', () => {
+    pointer(keyAt(3), 'pointerdown')
+    expect(controls.visuals.pressedKey).toBe(2)
     pointer(document.body, 'pointerup')
-    expect(controls.visuals.pressedButton).toBe(-1)
+    expect(controls.visuals.pressedKey).toBe(-1)
   })
 
   it('is gone after dispose', () => {

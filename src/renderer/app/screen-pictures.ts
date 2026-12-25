@@ -1,14 +1,19 @@
 import type { Settings } from '@shared/settings'
+import type { CellArea, Programs } from '../api'
 import type { Channel } from '../channels'
+import { createCellGrid, type CellGrid, type CursorState } from '../contracts/cell-grid'
+import type { ScreenArea } from '../contracts/pictures'
 import type { ControlId, GridMetrics, RenderInput } from '../contracts/render'
 import type { ScreenKind } from '../contracts/test-api'
 import type { SettingsPanel } from '../panel'
+import type { StageView } from '../scene'
 import type { TerminalSession } from '../terminal'
+import type { Links } from './links'
 import type { RadarScreen } from './radar-screen'
 import type { View } from './view'
 
 /** What one screen puts on the tube at one moment. */
-export interface ScreenPicture extends Pick<RenderInput, 'grid' | 'cursor' | 'vectors' | 'images'> {
+export interface ScreenPicture extends Pick<RenderInput, 'grid' | 'cursor' | 'vectors' | 'images' | 'plates'> {
   readonly fontSize: number
   readonly metrics: GridMetrics
   /** The control of the chassis that does what is chosen on the screen. */
@@ -28,6 +33,11 @@ export interface ScreenPicturesOptions {
   readonly channel: () => Pick<Channel, 'session' | 'images'>
   readonly panel: Pick<SettingsPanel, 'frame' | 'fontSize' | 'metrics' | 'isAnimating' | 'nextChange'>
   readonly radar: Pick<RadarScreen, 'frame' | 'nextChange'>
+  /** Scenes that programs show (4.28). */
+  readonly programs: Pick<Programs, 'stage' | 'covered'>
+  readonly links: Pick<Links, 'draw'>
+  /** The line of the search is open. What it looks for is the text, so nothing stands in front of that. */
+  readonly isSearching: () => boolean
   readonly view: () => View
   readonly settings: () => Settings
   readonly reducedMotion: () => boolean
@@ -37,30 +47,87 @@ export interface ScreenPicturesOptions {
 
 const HIDDEN_CURSOR: RenderInput['cursor'] = { col: 0, row: 0, visible: false, style: 'block', blink: false, focused: true, movedAt: 0 }
 const NEVER = Number.POSITIVE_INFINITY
-/** What the settings do on their own this long after the user was there needs no smooth motion. */
+/** What the settings or a scene do on their own this long after something else has happened needs no smooth motion. */
 const ATTENTION_SECONDS = 1
+
+const isIn = ({ left, top, right, bottom }: CellArea, { col, row }: CursorState): boolean => col >= left && col < right && row >= top && row < bottom
+
+const onScreen = ({ left, top, right, bottom }: CellArea, { originX, originY, cellWidth, cellHeight }: GridMetrics): ScreenArea =>
+  ({ x: originX + left * cellWidth, y: originY + top * cellHeight, width: (right - left) * cellWidth, height: (bottom - top) * cellHeight })
 
 /** What the tube shows, for each of its screens. */
 export function createScreenPictures(options: ScreenPicturesOptions): (shown: ScreenKind, t: number) => ScreenPicture {
-  const { bootSession, channel, panel, radar, view, settings, reducedMotion, presentAt } = options
+  const { bootSession, channel, panel, radar, programs, links, isSearching, view, settings, reducedMotion, presentAt } = options
   const isStill = (): boolean => settings().effects === 'off' || reducedMotion()
 
   const ofSession = (session: TerminalSession): ScreenPicture => {
     session.sync()
     const { metrics, fontSize } = view()
     return {
-      grid: session.grid, cursor: session.cursor, vectors: null, images: [], fontSize, metrics, highlighted: null,
+      grid: session.grid, cursor: session.cursor, vectors: null, images: [], plates: [], fontSize, metrics, highlighted: null,
       animating: false, next: NEVER, pending: session.pending, calm: false,
+    }
+  }
+
+  const stageView = (): StageView => {
+    const { layout, metrics } = view()
+    return { metrics, scale: layout.scale, still: isStill(), tube: settings() }
+  }
+
+  /** The terminal as last seen under a scene, and since when. */
+  let under: { readonly grid: CellGrid; readonly revision: number; readonly cursor: CursorState; readonly since: number } | null = null
+  /** Whether nobody types and nothing is printed: then only the scene moves, and keeps to the idle rate (SCENE-05). */
+  const isResting = ({ grid, cursor }: ScreenPicture, t: number): boolean => {
+    if (under?.grid !== grid || under.revision !== grid.revision || under.cursor !== cursor) under = { grid, revision: grid.revision, cursor, since: t }
+    return t - Math.max(under.since, presentAt()) > ATTENTION_SECONDS
+  }
+
+  let hidden: { readonly from: CursorState; readonly cursor: CursorState } | null = null
+  const hide = (cursor: CursorState): CursorState => {
+    if (hidden?.from !== cursor) hidden = { from: cursor, cursor: { ...cursor, visible: false } }
+    return hidden.cursor
+  }
+
+  /** The scenes of the channel over its text (SCENE-02). The terminal knows nothing of them. */
+  const withScenes = (picture: ScreenPicture, t: number): ScreenPicture => {
+    const stage = programs.stage('terminal')
+    if (stage === null || isSearching()) return picture
+    const { cursor, metrics } = picture
+    const frame = stage.frame(t, picture.grid, stageView())
+    const { covered } = programs
+    return {
+      ...picture,
+      ...frame,
+      cursor: covered.some((area) => isIn(area, cursor)) ? hide(cursor) : cursor,
+      plates: covered.map((area) => onScreen(area, metrics)),
+      next: stage.nextChange(t),
+      calm: isResting(picture, t),
     }
   }
 
   const terminal = (t: number): ScreenPicture => {
     const { session, images } = channel()
     const picture = ofSession(session)
-    return {
+    return withScenes({
       ...picture,
+      // What stands in front of the text stands in front of the line under a link, too.
+      grid: links.draw(picture.grid, session),
       images: images.visible(t, picture.metrics, isStill() || !settings().slowScan),
       animating: images.isAnimating(t),
+    }, t)
+  }
+
+  let blank = createCellGrid(0, 0)
+  /** Scenes for the idle screen have the cells of the terminal, which is what their program knows of. */
+  const idleScene = (t: number): ScreenPicture | null => {
+    const stage = programs.stage('idle')
+    if (stage === null) return null
+    const { metrics, fontSize } = view()
+    if (blank.cols !== metrics.cols || blank.rows !== metrics.rows) blank = createCellGrid(metrics.cols, metrics.rows)
+    return {
+      ...stage.frame(t, blank, stageView()),
+      cursor: HIDDEN_CURSOR, images: [], plates: [], fontSize, metrics, highlighted: null,
+      animating: false, next: stage.nextChange(t), pending: false, calm: true,
     }
   }
 
@@ -73,6 +140,7 @@ export function createScreenPictures(options: ScreenPicturesOptions): (shown: Sc
     settings: (t) => ({
       ...panel.frame(t),
       images: [],
+      plates: [],
       fontSize: panel.fontSize,
       metrics: panel.metrics,
       animating: panel.isAnimating(t),
@@ -81,14 +149,20 @@ export function createScreenPictures(options: ScreenPicturesOptions): (shown: Sc
       calm: t - presentAt() > ATTENTION_SECONDS,
     }),
     radar: (t) => {
+      const scene = idleScene(t)
+      if (scene !== null) return scene
       const { layout } = view()
       const { metrics, fontSize } = panel
       return {
         ...radar.frame(t, { layout, metrics, still: isStill(), tube: settings() }),
-        cursor: HIDDEN_CURSOR, images: [], fontSize, metrics, highlighted: null,
+        cursor: HIDDEN_CURSOR, images: [], plates: [], fontSize, metrics, highlighted: null,
         animating: false, next: radar.nextChange(t), pending: false, calm: true,
       }
     },
   }
-  return (shown, t) => pictures[shown](t)
+  return (shown, t) => {
+    const picture = pictures[shown](t)
+    // Nothing else has links, and the pointer has to hear of that.
+    return shown === 'terminal' ? picture : { ...picture, grid: links.draw(picture.grid, null) }
+  }
 }

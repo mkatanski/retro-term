@@ -1,9 +1,10 @@
 import { assignShortcut, commandWith, resetShortcut } from '@shared/commands'
 import { capsText } from '../catalog/caps'
 import type { Row } from '../catalog/rows'
-import { changesOf, choiceIndex, factoryPatch, factoryShortcut, shortcutOf, sliderValue } from '../catalog/values'
+import { actionOf, changesOf, choiceIndex, factoryPatch, factoryShortcut, shortcutOf, sliderValue, withAction } from '../catalog/values'
 import { commit, say } from './change'
 import { out, type Out } from './events'
+import { openPicker } from './picker'
 import { openRecorder } from './recorder'
 import type { PanelState } from './state'
 
@@ -47,6 +48,7 @@ export function activate(state: PanelState, row: Row, t: number): Out {
     case 'switch': return commit(state, { [row.key]: !state.settings[row.key] }, row.id, t)
     case 'choice': return setChoice(state, row, (choiceIndex(row, state.settings) + 1) % row.values.length, t)
     case 'shortcut': return out(openRecorder(state, row.id))
+    case 'list': return out(openPicker(state, row))
     case 'info': return row.page === 'service' ? out(say(state, 'Copied all the lines.', t), { type: 'copy' }) : out(state)
     case 'action':
       if (row.action === 'degauss') return out(state, { type: 'run', action: 'degauss' })
@@ -58,7 +60,7 @@ export function activate(state: PanelState, row: Row, t: number): Out {
 /** R: the factory value of the row. A shortcut that another command holds meanwhile is asked for, not taken. */
 export function reset(state: PanelState, row: Row, t: number): Out {
   if (row.kind !== 'shortcut') {
-    const patch = factoryPatch(row)
+    const patch = factoryPatch(row, state.settings)
     return patch === null ? out(state) : commit(state, patch, row.id, t)
   }
   const factory = factoryShortcut(row.command)
@@ -71,8 +73,9 @@ export function reset(state: PanelState, row: Row, t: number): Out {
   return { ...done, state: say(done.state, `${row.label} is now ${capsText(factory)}.`, t) }
 }
 
-/** Delete on a shortcut: none. */
+/** Delete on a shortcut: none. On a key of the chassis: nothing. */
 export function clear(state: PanelState, row: Row, t: number): Out {
+  if (row.kind === 'list' && row.key === 'buttons') return actionOf(row, state.settings) === null ? out(state) : commit(state, withAction(state.settings, row, null), row.id, t)
   if (row.kind !== 'shortcut' || shortcutOf(row.command, state.settings) === null) return out(state)
   const done = commit(state, { shortcuts: assignShortcut(state.settings.shortcuts, row.command, null) }, row.id, t)
   return { ...done, state: say(done.state, `${row.label} has no shortcut.`, t) }

@@ -1,5 +1,6 @@
 import type { IBuffer, IBufferCell } from '@xterm/headless'
 import { CellFlag, createCellGrid, type CellGrid } from '../contracts/cell-grid'
+import { isUnderlined } from './osc-links'
 import { paletteColor } from './palette'
 
 export type CellArrays = Pick<CellGrid, 'cols' | 'rows' | 'chars' | 'fg' | 'bg' | 'flags' | 'changedAt'>
@@ -11,11 +12,15 @@ export const BLANK_FLAGS = CellFlag.DefaultFg | CellFlag.DefaultBg
 
 export const createCells = (cols: number, rows: number): CellArrays => createCellGrid(cols, rows)
 
+/** 0xRRGGBB of the text and of what is behind it, null for the colour that the terminal chooses. */
+export const textColor = (cell: IBufferCell): number | null => (cell.isFgDefault() ? null : cell.isFgRGB() ? cell.getFgColor() : paletteColor(cell.getFgColor()))
+export const backColor = (cell: IBufferCell): number | null => (cell.isBgDefault() ? null : cell.isBgRGB() ? cell.getBgColor() : paletteColor(cell.getBgColor()))
+
 function attributeFlags(cell: IBufferCell): number {
   return (cell.isBold() ? CellFlag.Bold : 0)
     | (cell.isDim() ? CellFlag.Dim : 0)
     | (cell.isItalic() ? CellFlag.Italic : 0)
-    | (cell.isUnderline() ? CellFlag.Underline : 0)
+    | (isUnderlined(cell) ? CellFlag.Underline : 0)
     | (cell.isStrikethrough() ? CellFlag.Strikethrough : 0)
     | (cell.isInverse() ? CellFlag.Inverse : 0)
     | (cell.isInvisible() ? CellFlag.Invisible : 0)
@@ -43,8 +48,8 @@ function writeCell(target: CellArrays, index: number, cell: IBufferCell): void {
   flags |= attributeFlags(cell)
   if (cell.isFgDefault()) flags |= CellFlag.DefaultFg
   if (cell.isBgDefault()) flags |= CellFlag.DefaultBg
-  target.fg[index] = cell.isFgDefault() ? 0 : cell.isFgRGB() ? cell.getFgColor() : paletteColor(cell.getFgColor())
-  target.bg[index] = cell.isBgDefault() ? 0 : cell.isBgRGB() ? cell.getBgColor() : paletteColor(cell.getBgColor())
+  target.fg[index] = textColor(cell) ?? 0
+  target.bg[index] = backColor(cell) ?? 0
   target.flags[index] = flags
 }
 

@@ -75,4 +75,17 @@ export function restoreWords({ restore, settings }: PanelState): DrawerWords | n
   }
 }
 
-export const drawerWords = (state: PanelState): DrawerWords | null => recorderWords(state) ?? restoreWords(state)
+/** While the text of a key is written. Above these buttons stand the text and the switch for Return. */
+export function writingWords({ picker }: PanelState): DrawerWords | null {
+  const row = picker?.writing == null ? undefined : rowOf(picker.row)
+  if (row === undefined) return null
+  return {
+    name: `Text of ${row.name.toLowerCase()}`, prompt: 'WRITE WHAT IT TYPES', caps: null, lines: [],
+    buttons: [
+      { id: 'set', key: 'RETURN', text: 'set it', chosen: false },
+      { id: 'cancel', key: 'ESC', text: 'back', chosen: false },
+    ],
+  }
+}
+
+export const drawerWords = (state: PanelState): DrawerWords | null => recorderWords(state) ?? restoreWords(state) ?? writingWords(state)

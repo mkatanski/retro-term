@@ -1,7 +1,8 @@
+import { isSameAction, type ButtonAction } from '@shared/buttons'
 import { COMMAND_IDS, resolveShortcuts } from '@shared/commands'
 import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from '@shared/settings'
 import { capsText } from '../catalog/caps'
-import { keyRowId, rowOf } from '../catalog/rows'
+import { buttonRowId, keyRowId, rowOf } from '../catalog/rows'
 import { shortcutOf, valueText } from '../catalog/values'
 import { MESSAGE_SECONDS } from '../catalog/words'
 import { out, type Out } from './events'
@@ -17,7 +18,15 @@ const sameShortcuts = (a: Settings, b: Settings): boolean => {
   const [was, now] = [resolveShortcuts(a.shortcuts), resolveShortcuts(b.shortcuts)]
   return COMMAND_IDS.every((id) => was[id] === now[id])
 }
-const same = (key: Key, a: Settings, b: Settings): boolean => (key === 'shortcuts' ? sameShortcuts(a, b) : a[key] === b[key])
+/** Places of the keys that do something else now. */
+const changedButtons = ({ buttons: was }: Settings, { buttons: now }: Settings): number[] => {
+  const at = (buttons: readonly ButtonAction[], index: number): ButtonAction => buttons[index] ?? null
+  return Array.from({ length: Math.max(was.length, now.length) }, (_, index) => index).filter((index) => !isSameAction(at(was, index), at(now, index)))
+}
+const same = (key: Key, a: Settings, b: Settings): boolean => {
+  if (key === 'shortcuts') return sameShortcuts(a, b)
+  return key === 'buttons' ? changedButtons(a, b).length === 0 : a[key] === b[key]
+}
 const changedKeys = (a: Settings, b: Settings): Key[] => (Object.keys(a) as Key[]).filter((key) => !same(key, a, b))
 const pick = (settings: Settings, keys: readonly Key[]): Partial<Settings> => Object.fromEntries(keys.map((key) => [key, settings[key]]))
 
@@ -47,6 +56,7 @@ function adopt(state: PanelState, next: Settings, subject: string | null, t: num
 
 /** The row that shows a setting somebody else changed. */
 function subjectOf(key: Key, before: Settings, after: Settings): string {
+  if (key === 'buttons') return buttonRowId(changedButtons(before, after)[0] ?? 0)
   if (key !== 'shortcuts') return key
   const command = COMMAND_IDS.find((id) => shortcutOf(id, before) !== shortcutOf(id, after))
   return command === undefined ? RESTORE : keyRowId(command)

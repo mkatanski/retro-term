@@ -1,12 +1,8 @@
 import { MAX_CHANNELS } from '@shared/commands'
 import type { ChannelState } from '../../contracts/signal'
-import type { ChassisLayout, Circle } from '../layout'
 
 /** What a lamp at the channel switch says. A call outranks the rest, because its lamp blinks. */
 export type ChannelLampState = 'free' | 'open' | 'shown' | 'calling'
-
-/** Radius in reference px within which a click means the lamp: far more than the drawn 2.6. */
-const TARGET_RADIUS = 10
 
 export function channelLampStates({ active, lamps }: ChannelState, calling: readonly number[]): readonly ChannelLampState[] {
   return Array.from({ length: MAX_CHANNELS }, (_, index): ChannelLampState => {
@@ -29,5 +25,3 @@ export function channelText(active: number, states: readonly ChannelLampState[])
   return `Channel ${active}, open: ${openChannels(states).join(', ')}${calls}`
 }
 
-export const channelTargets = ({ channelLamps, scale }: ChassisLayout): readonly Circle[] =>
-  channelLamps.map(({ cx, cy }) => ({ cx, cy, radius: TARGET_RADIUS * scale }))

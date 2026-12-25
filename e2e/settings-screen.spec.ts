@@ -4,6 +4,7 @@ import { pressKeys, strike } from './support/chord'
 import { expect, test } from './support/fixtures'
 import { difference, luminance, meanColor } from './support/pixels'
 import { commandRow, PAGES, SettingsScreen, type PageName } from './support/settings-screen'
+import { pretendShells, SOME_SHELLS } from './support/shells'
 import type { Terminal } from './support/terminal'
 
 const SIZES = [{ width: 720, height: 520 }, { width: 1283, height: 861 }] as const
@@ -11,32 +12,41 @@ const SIZES = [{ width: 720, height: 520 }, { width: 1283, height: 861 }] as con
 type SettingKey = Exclude<keyof Settings, 'shortcuts'>
 interface Turn {
   readonly page: PageName
-  readonly key: 'ArrowLeft' | 'ArrowRight'
+  /** Its row, where that has another name. */
+  readonly row?: string
+  readonly keys: readonly string[]
   readonly to: Settings[SettingKey]
 }
 
 /** One turn of every setting there is, on its page. A setting without one does not compile. */
 const TURNS: Readonly<Record<SettingKey, Turn>> = {
-  phosphor: { page: 'Picture', key: 'ArrowRight', to: 'p7' },
-  brightness: { page: 'Picture', key: 'ArrowRight', to: 0.7 },
-  glow: { page: 'Picture', key: 'ArrowRight', to: 0.55 },
-  interference: { page: 'Picture', key: 'ArrowRight', to: 0.3 },
-  effects: { page: 'Picture', key: 'ArrowLeft', to: 'subtle' },
-  fontSize: { page: 'Picture', key: 'ArrowRight', to: 31.25 },
-  burnIn: { page: 'Picture', key: 'ArrowRight', to: 0.4 },
-  glass: { page: 'Picture', key: 'ArrowRight', to: 0.45 },
-  bootSequence: { page: 'Behaviour', key: 'ArrowLeft', to: false },
-  loadReaction: { page: 'Behaviour', key: 'ArrowLeft', to: false },
-  slowScan: { page: 'Behaviour', key: 'ArrowLeft', to: false },
-  idleMinutes: { page: 'Behaviour', key: 'ArrowRight', to: 10 },
-  sound: { page: 'Sound', key: 'ArrowRight', to: true },
-  volume: { page: 'Sound', key: 'ArrowRight', to: 0.75 },
-  hum: { page: 'Sound', key: 'ArrowRight', to: 0.55 },
-  keyClicks: { page: 'Sound', key: 'ArrowLeft', to: false },
-  callAfter: { page: 'Calls', key: 'ArrowRight', to: 30 },
-  callPrograms: { page: 'Calls', key: 'ArrowLeft', to: false },
-  callDock: { page: 'Calls', key: 'ArrowLeft', to: false },
-  dropDownHides: { page: 'Window', key: 'ArrowLeft', to: false },
+  phosphor: { page: 'Picture', keys: ['ArrowRight'], to: 'p7' },
+  brightness: { page: 'Picture', keys: ['ArrowRight'], to: 0.7 },
+  glow: { page: 'Picture', keys: ['ArrowRight'], to: 0.55 },
+  interference: { page: 'Picture', keys: ['ArrowRight'], to: 0.3 },
+  effects: { page: 'Picture', keys: ['ArrowLeft'], to: 'subtle' },
+  fontSize: { page: 'Picture', keys: ['ArrowRight'], to: 31.25 },
+  burnIn: { page: 'Picture', keys: ['ArrowRight'], to: 0.4 },
+  glass: { page: 'Picture', keys: ['ArrowRight'], to: 0.45 },
+  bootSequence: { page: 'Behaviour', keys: ['ArrowLeft'], to: false },
+  loadReaction: { page: 'Behaviour', keys: ['ArrowLeft'], to: false },
+  slowScan: { page: 'Behaviour', keys: ['ArrowLeft'], to: false },
+  idleMinutes: { page: 'Behaviour', keys: ['ArrowRight'], to: 10 },
+  sound: { page: 'Sound', keys: ['ArrowRight'], to: true },
+  volume: { page: 'Sound', keys: ['ArrowRight'], to: 0.75 },
+  hum: { page: 'Sound', keys: ['ArrowRight'], to: 0.55 },
+  keyClicks: { page: 'Sound', keys: ['ArrowLeft'], to: false },
+  callAfter: { page: 'Calls', keys: ['ArrowRight'], to: 30 },
+  callPrograms: { page: 'Calls', keys: ['ArrowLeft'], to: false },
+  callDock: { page: 'Calls', keys: ['ArrowLeft'], to: false },
+  dropDownHides: { page: 'Window', keys: ['ArrowLeft'], to: false },
+  confirmClose: { page: 'Programs', keys: ['ArrowLeft'], to: false },
+  ligatures: { page: 'Picture', keys: ['ArrowRight'], to: true },
+  api: { page: 'Programs', keys: ['ArrowLeft'], to: false },
+  clipboardWrite: { page: 'Programs', keys: ['ArrowLeft'], to: false },
+  // From the first entry, SYSTEM, to the one below it; from NEW CHANNEL to CLOSE CHANNEL.
+  shell: { page: 'Programs', keys: ['Enter', 'ArrowDown', 'Enter'], to: '/bin/zsh' },
+  buttons: { page: 'Buttons', row: 'button-1', keys: ['Enter', 'ArrowDown', 'Enter'], to: [{ command: 'channel-close' }, ...DEFAULT_SETTINGS.buttons.slice(1)] },
 }
 
 /** Notes everything the on-screen display says from now on. */
@@ -95,6 +105,7 @@ test('PANEL-01 the shortcut, the menu, the name plate and Esc open and close the
 
 test('PANEL-02 PANEL-03 every setting has a row, and a turn of it is stored at once without an OSD', async ({ launch }) => {
   const term = await launch()
+  await pretendShells(term, SOME_SHELLS)
   const settings = new SettingsScreen(term)
   const osd = await listenToOsd(term)
   const keys = Object.keys(TURNS) as SettingKey[]
@@ -102,13 +113,13 @@ test('PANEL-02 PANEL-03 every setting has a row, and a turn of it is stored at o
 
   await settings.open()
   for (const key of keys) {
-    const { page, key: arrow, to } = TURNS[key]
+    const { page, row = key, keys: turn, to } = TURNS[key]
     await settings.page(page)
-    await settings.goTo(key)
-    await expect(settings.row(key)).not.toHaveAttribute('data-changed')
-    await term.press(arrow)
-    await expect.poll(async () => (await term.settings())[key], key).toBe(to)
-    await expect(settings.row(key)).toHaveAttribute('data-changed', 'true')
+    await settings.goTo(row)
+    await expect(settings.row(row)).not.toHaveAttribute('data-changed')
+    for (const press of turn) await term.press(press)
+    await expect.poll(async () => (await term.settings())[key], key).toEqual(to)
+    await expect(settings.row(row)).toHaveAttribute('data-changed', 'true')
   }
   const turned = { ...DEFAULT_SETTINGS, ...Object.fromEntries(keys.map((key) => [key, TURNS[key].to])) }
   await expect.poll(() => settings.stored()).toEqual(turned)
@@ -126,7 +137,7 @@ test('PANEL-03 what a row says, the monitor does', async ({ launch }) => {
   const turn = async (key: SettingKey): Promise<void> => {
     await settings.page(TURNS[key].page)
     await settings.goTo(key)
-    await term.press(TURNS[key].key)
+    for (const press of TURNS[key].keys) await term.press(press)
   }
   const { cols } = (await term.stats()).metrics
   await expect.poll(async () => (await term.stats()).sag).toBeGreaterThan(0)
@@ -135,7 +146,7 @@ test('PANEL-03 what a row says, the monitor does', async ({ launch }) => {
 
   await turn('phosphor')
   await expect(term.root).toHaveAttribute('data-phosphor', 'p7')
-  await expect(settings.chassis('radio', 'P7')).toHaveAttribute('aria-checked', 'true')
+  await expect(settings.chassis('slider', 'Phosphor')).toHaveAttribute('aria-valuetext', 'P7')
   for (const [key, knob, value] of [['brightness', 'Brightness', '70'], ['glow', 'Glow', '55'], ['interference', 'Interference', '30']] as const) {
     await turn(key)
     await expect(settings.chassis('slider', knob)).toHaveAttribute('aria-valuenow', value)
@@ -544,8 +555,8 @@ for (const ratio of [1, 2]) {
 
     await settings.open()
     const { shownMetrics } = await term.stats()
-    // PRD section 10: 74 x 15 cells at 2x and 55 x 11 at 1x.
-    expect([shownMetrics.cols, shownMetrics.rows]).toEqual(ratio === 1 ? [55, 11] : [74, 15])
+    // PRD section 10: 78 x 16 cells at 2x and 58 x 12 at 1x.
+    expect([shownMetrics.cols, shownMetrics.rows]).toEqual(ratio === 1 ? [58, 12] : [78, 16])
     expect(shownMetrics.cellHeight).toBeGreaterThanOrEqual(19)
     const footer = shownMetrics.rows - (ratio === 1 ? 2 : 3)
     for (const page of PAGES) {
@@ -760,7 +771,7 @@ test('PANEL-12 SERVICE says what the system says, and Return copies it', async (
   await expect(settings.row('electron')).toContainText(facts.electron)
   await expect(settings.row('chrome')).toContainText(facts.chrome)
   await expect(settings.row('gpu')).toContainText(/metal/i)
-  await expect(settings.row('shell')).toContainText('zsh')
+  await expect(settings.row('shell-shown')).toContainText('zsh')
   await expect(settings.row('uptime')).toContainText('0 min', { ignoreCase: true })
   await expect(settings.row('channels')).toContainText('2 of 8 open', { ignoreCase: true })
 

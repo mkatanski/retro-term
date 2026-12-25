@@ -61,6 +61,11 @@ export class Selection {
     else this.begin('character', span, true)
   }
 
+  /** Text found some other way. */
+  range(span: TextSpan): void {
+    this.begin('character', span, true)
+  }
+
   /** Moves the other end, by whole words or lines if the selection began with one. */
   extend(cell: CellPosition): void {
     this.validate()
@@ -81,9 +86,15 @@ export class Selection {
     this.onChange()
   }
 
-  text(): string {
+  /** Where it is in the buffer now. */
+  get span(): TextSpan | null {
     this.validate()
-    return this.selected === null ? '' : spanText(this.buffer, shiftSpan(this.selected, this.originLine))
+    return this.selected === null ? null : shiftSpan(this.selected, this.originLine)
+  }
+
+  text(): string {
+    const { span } = this
+    return span === null ? '' : spanText(this.buffer, span)
   }
 
   /** Selected columns `[from, to)` of a buffer line. */

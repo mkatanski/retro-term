@@ -1,4 +1,6 @@
-import type { ChassisLayout, Circle, Rect, RoundRect } from '../../chassis/layout'
+import { DEFAULT_SETTINGS } from '@shared/settings'
+import { legendOf } from '@shared/button-legend'
+import type { ChassisLayout, Circle, Rect, RotarySwitch, RoundRect } from '../../chassis/layout'
 import { CellFlag } from '../../contracts/cell-grid'
 import { PLAIN_SCENE, UNTOUCHED } from '../../contracts/render'
 import { STEADY_SIGNAL } from '../../contracts/signal'
@@ -19,6 +21,10 @@ const EDGE = (CANVAS - BODY) / 2
 const POINTS = 512
 /** Enough for the afterglow to settle. */
 const FRAMES = 40
+/** One warm spot among the keys. */
+const LIT_KEY = 3
+/** Of the power lamp: at full light it would outshine the glass at this size. */
+const POWER = 0.4
 
 type Detail = 'full' | 'small' | 'tiny'
 
@@ -35,7 +41,7 @@ interface Drawing {
   readonly vents: Rect | null
   readonly knobs: readonly Circle[]
   readonly leds: readonly Circle[]
-  readonly buttons: readonly Rect[]
+  readonly keys: readonly Rect[]
   readonly screws: readonly Circle[]
 }
 
@@ -59,7 +65,7 @@ const DRAWINGS: Readonly<Record<Detail, Drawing>> = {
     knobs: row(2, 250, 92, (x) => circle(x, 826, 36)),
     leds: row(4, 418, 30, (x) => circle(x, 826, 9)),
     // The legend above a key is wider than the key: this pitch keeps the words apart.
-    buttons: Array.from({ length: 5 }, (_, index) => ({ x: 552 + index * 56, y: 810, width: 34, height: 32 })),
+    keys: Array.from({ length: 5 }, (_, index) => ({ x: 552 + index * 56, y: 810, width: 34, height: 32 })),
     screws: [circle(176, 172, 21), circle(848, 172, 21), circle(176, 852, 21), circle(848, 852, 21)],
   },
   small: {
@@ -73,7 +79,7 @@ const DRAWINGS: Readonly<Record<Detail, Drawing>> = {
     vents: null,
     knobs: row(2, 236, 124, (x) => circle(x, 826, 46)),
     leds: [circle(470, 826, 18)],
-    buttons: [],
+    keys: [],
     screws: [],
   },
   tiny: {
@@ -87,7 +93,7 @@ const DRAWINGS: Readonly<Record<Detail, Drawing>> = {
     vents: null,
     knobs: [],
     leds: [],
-    buttons: [],
+    keys: [],
     screws: [],
   },
 }
@@ -101,7 +107,8 @@ function iconLayout(drawing: Drawing): ChassisLayout {
   const rect = (r: Rect | undefined | null): Rect => (r == null ? { x: AWAY, y: AWAY, width: 1, height: 1 } : { x: r.x * k, y: r.y * k, width: r.width * k, height: r.height * k })
   const round = (r: RoundRect): RoundRect => ({ ...rect(r), radius: r.radius * k })
   const disc = (c: Circle | undefined): Circle => (c === undefined ? { cx: AWAY, cy: AWAY, radius: 1 } : { cx: c.cx * k, cy: c.cy * k, radius: c.radius * k })
-  const { knobs, leds, buttons, screws } = drawing
+  const { knobs, leds, keys, screws } = drawing
+  const none: RotarySwitch = { knob: disc(undefined), lamps: [] }
   return {
     window: { width: POINTS, height: POINTS },
     scale: drawing.scale * k,
@@ -113,9 +120,9 @@ function iconLayout(drawing: Drawing): ChassisLayout {
     speaker: rect(null),
     knobs: [disc(knobs[0]), disc(knobs[1]), disc(knobs[2])],
     leds: [disc(leds[0]), disc(leds[1]), disc(leds[2]), disc(leds[3])],
-    buttons: [rect(buttons[0]), rect(buttons[1]), rect(buttons[2]), rect(buttons[3]), rect(buttons[4])],
-    channelKnob: disc(undefined),
-    channelLamps: Array.from({ length: 8 }, () => disc(undefined)),
+    keys: Array.from({ length: 5 }, (_, index) => rect(keys[index])),
+    phosphorSwitch: none,
+    channelSwitch: none,
     screws: [disc(screws[0]), disc(screws[1]), disc(screws[2]), disc(screws[3])],
   }
 }
@@ -129,6 +136,8 @@ const scene: LabScene = {
   async render({ canvas, width, height, dpr, params }) {
     document.documentElement.style.background = 'transparent'
     document.body.style.background = 'transparent'
+    // On a Mac the system draws the shadow of the window; here nobody else does.
+    canvas.style.filter = 'drop-shadow(0 6px 7px rgb(0 0 0 / 45%))'
     const detail: Detail = (['full', 'small', 'tiny'] as const).find((name) => name === params.get('detail')) ?? 'full'
     const drawing = DRAWINGS[detail]
     const layout = iconLayout(drawing)
@@ -142,12 +151,13 @@ const scene: LabScene = {
     for (let index = 0; index < FRAMES; index += 1) {
       renderer.draw({
         ...PLAIN_SCENE,
+        keys: DEFAULT_SETTINGS.buttons.map((action, key) => ({ name: '', legend: legendOf(action), light: key === LIT_KEY ? 1 / POWER : 0, on: null })),
         time: index / 60,
         grid,
         cursor: { col: 2, row: 0, visible: true, style: 'block', blink: false, focused: true, movedAt: 0 },
         settings,
         signal: STEADY_SIGNAL,
-        leds: { power: 0.4, activity: 0, fault: 0, call: 0 },
+        leds: { power: POWER, activity: 0, fault: 0, call: 0 },
         controls: UNTOUCHED,
         reducedMotion: true,
       })

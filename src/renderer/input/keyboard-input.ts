@@ -1,6 +1,8 @@
 import type { TerminalSession } from '../terminal/terminal-session'
-import { encodeKey } from './encode-key'
+import { encodeKittyText } from './encode-kitty-key'
 import { encodePaste } from './encode-paste'
+import { createKeyReports } from './key-reports'
+import type { KeyboardLayout } from './keyboard-layout'
 import { cellToPoint, type ScreenGeometry } from './point-to-cell'
 
 export interface KeyboardInputOptions {
@@ -11,6 +13,7 @@ export interface KeyboardInputOptions {
   readonly onPaste: () => void
   /** The menu carries this key out. It hears only what the page leaves alone. */
   readonly isShortcut: (event: KeyboardEvent) => boolean
+  readonly layout: KeyboardLayout
   /** Aborting it removes every listener. */
   readonly signal: AbortSignal
 }
@@ -26,6 +29,7 @@ export interface AttachedKeyboard {
  */
 export function attachKeyboard(options: KeyboardInputOptions): AttachedKeyboard {
   const { textarea, session, signal } = options
+  const reports = createKeyReports({ modes: () => session.modes, layout: options.layout })
   let composing = false
 
   const type = (data: string): void => {
@@ -35,6 +39,9 @@ export function attachKeyboard(options: KeyboardInputOptions): AttachedKeyboard 
     options.onActivity('key')
   }
 
+  /** No key, so nothing of a paste may be left in it. */
+  const typeText = (text: string): void => { type(encodeKittyText(encodePaste(text, false), session.modes.keyboardFlags)) }
+
   const moveToCursor = (): void => {
     const { x, y } = cellToPoint(session.cursor, options.geometry())
     textarea.style.left = `${x}px`
@@ -43,18 +50,21 @@ export function attachKeyboard(options: KeyboardInputOptions): AttachedKeyboard 
 
   textarea.addEventListener('keydown', (event) => {
     if (options.isShortcut(event)) return
-    const data = encodeKey(event, session.modes)
-    if (data === null) return
+    const report = reports.down(event)
+    if (report === null) return
     event.preventDefault()
-    type(data)
+    if (report.isTyped) type(report.data)
+    else session.send(report.data)
   }, { signal })
+
+  textarea.addEventListener('keyup', (event) => { session.send(reports.up(event)) }, { signal })
 
   textarea.addEventListener('input', (event) => {
     // A composition that began before this was attached belongs to somebody else.
     if (composing || (event instanceof InputEvent && event.isComposing)) return
     const text = textarea.value
     textarea.value = ''
-    type(encodePaste(text, false))
+    typeText(text)
   }, { signal })
 
   textarea.addEventListener('compositionstart', () => {
@@ -72,7 +82,7 @@ export function attachKeyboard(options: KeyboardInputOptions): AttachedKeyboard 
     if (!composing) return
     composing = false
     session.setPreedit('')
-    type(encodePaste(event.data, false))
+    typeText(event.data)
   }, { signal })
 
   // The app pastes through its own bridge, where the text is bracketed and tests can replace the system clipboard.
@@ -82,7 +92,10 @@ export function attachKeyboard(options: KeyboardInputOptions): AttachedKeyboard 
   }, { signal })
 
   textarea.addEventListener('focus', () => { session.setFocused(true) }, { signal })
-  textarea.addEventListener('blur', () => { session.setFocused(false) }, { signal })
+  textarea.addEventListener('blur', () => {
+    session.send(reports.letGo())
+    session.setFocused(false)
+  }, { signal })
   const { ownerDocument } = textarea
   session.setFocused(ownerDocument.hasFocus() && ownerDocument.activeElement === textarea)
 
@@ -93,6 +106,7 @@ export function attachKeyboard(options: KeyboardInputOptions): AttachedKeyboard 
       if (composing) session.setPreedit('')
       composing = false
       textarea.value = ''
+      session.send(reports.letGo())
       session.setFocused(false)
     },
   }

@@ -14,6 +14,14 @@ export interface VectorScene {
   readonly revision: number
 }
 
+/** A part of the screen, CSS px from the top-left corner of the screen rect. */
+export interface ScreenArea {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
 /** A picture on the screen, e.g. a photo a program printed. */
 export interface ScreenImage {
   /** The same id always means the same pixels. */
