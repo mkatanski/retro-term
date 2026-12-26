@@ -1,6 +1,6 @@
 # retro-term: product requirements
 
-Status: the prototype (P0) and the second monitor (V2) are finished; this version (V3) adds the backlog, more shells and the programming interface, 2026-12-25. Look target: [`reference/target-look.png`](reference/target-look.png). Settings screen: [`design/settings-screen.md`](design/settings-screen.md). Interface for programs: [`api.md`](api.md).
+Status: the prototype (P0) and the second monitor (V2) are finished; this version (V3) adds the backlog, more shells and the programming interface, 2026-12-25. Look target: [`reference/target-look.png`](reference/target-look.png). Settings screen: [`design/settings-screen.md`](design/settings-screen.md). Interface for programs: [`api.md`](api.md). Planned next (V5), not built yet: [`PRD-V5.md`](PRD-V5.md).
 Priorities: **P0** = in the prototype, **V2** = in the second version (sections 4.14 to 4.24), **V3** = in the third (sections 4.25 to 4.30 and rows elsewhere), **P1** = later. IDs are stable: never renumber or reuse one.
 
 ## 1. Problem and vision
