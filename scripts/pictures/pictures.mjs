@@ -128,6 +128,23 @@ const pictures = {
     await monitor.photograph(join(assets, 'sonar.webp'))
   }),
 
+  // The example game, at its own pace. In this night the radar is full when the first warning comes, after a minute and a half.
+  // One of the two ships is told to give way. The picture is taken before the next sweep, when the glass is clear again and the
+  // rings around the two, which blink once a second, are lit.
+  'slack-water': () => withMonitor({ size: [960, 840], settings: { chassisSize: 0.6 } }, async (monitor) => {
+    const { page, wait } = monitor
+    const isWritten = (text, timeout) => page.getByRole('log').filter({ hasText: text }).waitFor({ state: 'attached', timeout })
+    await monitor.type('node sdk/examples/slack-water/main.mjs --seed 41131')
+    await isWritten('ENTER: YOUR WATCH BEGINS', 15_000)
+    await page.keyboard.press('Enter')
+    await isWritten('! W AND O PASS', 150_000)
+    await page.keyboard.press('w')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowLeft')
+    await wait(3_100)
+    await monitor.photograph(join(assets, 'slack-water.webp'))
+  }),
+
   // With everything as it comes: a dot would mark each row that is not.
   settings: () => withMonitor({ size: [1200, 800], settings: { interference: 0.25, burnIn: 0.35, idleMinutes: 5 } }, async (monitor) => {
     await monitor.page.getByRole('button', { name: 'Settings', exact: true }).click()

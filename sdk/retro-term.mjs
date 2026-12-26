@@ -52,6 +52,8 @@ class Monitor {
   #listeners = new Map()
   #closed
   #isClosing = false
+  /** What calls are told that get no answer any more. */
+  #ending = 'The monitor has hung up'
 
   constructor(socket) {
     this.#socket = socket
@@ -63,7 +65,7 @@ class Monitor {
       socket.once('close', () => {
         const calls = [...this.#calls.values()]
         this.#calls.clear()
-        for (const { reject } of calls) reject(hungUp())
+        for (const { reject } of calls) reject(this.#hungUp())
         resolve()
         this.#emit('close', { expected: this.#isClosing })
       })
@@ -126,14 +128,11 @@ class Monitor {
   async call(method, params) {
     const id = (this.#lastId += 1)
     const line = encode({ id, method, params })
-    if (!this.isOpen) throw hungUp()
-    const result = await new Promise((resolve, reject) => {
-      this.#calls.set(id, { resolve, reject })
+    if (!this.isOpen) throw this.#hungUp()
+    return new Promise((resolve, reject) => {
+      this.#calls.set(id, { method, resolve, reject })
       this.#socket.write(line)
     })
-    if (method === 'hello') this.protocol = result.protocol
-    if (method === 'hello' || method === 'monitor.get') this.state = result
-    return result
   }
 
   /** The same without an answer: nobody hears whether it worked, and nothing is thrown when the monitor has gone. */
@@ -163,19 +162,40 @@ class Monitor {
   #read(text) {
     const lines = (this.#text + text).split('\n')
     this.#text = lines.pop()
-    for (const line of lines) this.#receive(JSON.parse(line))
+    for (const line of lines) {
+      let message
+      try {
+        message = JSON.parse(line)
+        this.#receive(message)
+      } catch {
+        // Whatever this is, it is not the monitor. Thrown from here the error would reach no `catch` of the program. 'close' follows.
+        this.#ending = 'The other side does not speak the protocol of Retro-Term'
+        this.#socket.destroy()
+        return
+      }
+      // Not in there: what a listener throws is a matter of the program.
+      if (message.method !== undefined) this.#emit(message.method, message.params)
+    }
   }
 
   #receive({ id, method, params, result, error }) {
     if (method !== undefined) {
       this.#follow(method, params)
-      this.#emit(method, params)
       return
     }
     const call = this.#calls.get(id)
+    if (error === undefined) {
+      this.#takeOver(call?.method, result)
+      call?.resolve(result)
+    } else call?.reject(new RetroTermError(error.message, error.code))
+    // Last: a call whose answer cannot be read still waits, and hears of the end.
     this.#calls.delete(id)
-    if (error === undefined) call?.resolve(result)
-    else call?.reject(new RetroTermError(error.message, error.code))
+  }
+
+  /** Before the next line is read, not when the program gets the answer: an event in that line is newer. */
+  #takeOver(method, result) {
+    if (method === 'hello') this.protocol = result.protocol
+    if (method === 'hello' || method === 'monitor.get') this.state = result
   }
 
   #follow(event, params) {
@@ -185,9 +205,11 @@ class Monitor {
   #emit(event, params) {
     for (const listener of [...(this.#listeners.get(event) ?? [])]) listener(params)
   }
-}
 
-const hungUp = () => new RetroTermError('The monitor has hung up', 'CLOSED')
+  #hungUp() {
+    return new RetroTermError(this.#ending, 'CLOSED')
+  }
+}
 
 function encode(message) {
   const line = `${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`

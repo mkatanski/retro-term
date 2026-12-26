@@ -1,7 +1,11 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { resolve } from 'node:path'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { API_ERRORS, type ApiCall } from '@shared/api'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { connect, isRetroTerm, RetroTermError, type Monitor } from '../../../sdk/retro-term.mjs'
 import { FAKE_STATE } from './fake-page'
 import { LiveApi } from './live-api'
@@ -22,6 +26,27 @@ const problem = async (promise: Promise<unknown>): Promise<unknown> => {
     throw error
   }
   return null
+}
+
+interface Asked { readonly id: number; readonly method: string }
+
+/** Another server under the variables of Retro-Term. What it says to a call comes in one piece, which the real one cannot promise. */
+async function serve(answer: (call: Asked) => readonly unknown[]): Promise<Readonly<Record<string, string>>> {
+  const folder = mkdtempSync(join(tmpdir(), 'rt-sdk-'))
+  const path = join(folder, 'socket')
+  const server = createServer((socket) => {
+    socket.setEncoding('utf8').on('error', () => undefined).on('data', (text: string) => {
+      const calls = text.split('\n').slice(0, -1).map((line) => JSON.parse(line) as Asked)
+      const lines = calls.flatMap(answer).map((message) => typeof message === 'string' ? message : JSON.stringify(message))
+      socket.write(lines.map((line) => `${line}\n`).join(''))
+    })
+  })
+  await new Promise<void>((done) => { server.listen(path, done) })
+  onTestFinished(() => {
+    server.close()
+    rmSync(folder, { recursive: true, force: true })
+  })
+  return { RETRO_TERM_SOCKET: path, RETRO_TERM_TOKEN: 'any' }
 }
 
 describe('API-09 the client for Node', () => {
@@ -90,6 +115,18 @@ describe('API-09 the client for Node', () => {
     await monitor.close()
   })
 
+  it('knows of an event that comes in one piece with the answer before it', async () => {
+    const green = { ...FAKE_STATE.values, phosphor: 'green' }
+    const env = await serve(({ id, method }) => method === 'hello'
+      ? [{ id, result: { ...FAKE_STATE, protocol: 1 } }, { method: 'shown', params: { shown: false } }]
+      : [{ id, result: { ...FAKE_STATE, cols: 100 } }, { method: 'values', params: { values: green } }])
+    const monitor = await connect({ env })
+    expect(monitor.state).toMatchObject({ cols: 80, shown: false })
+    await monitor.get()
+    expect(monitor.state).toMatchObject({ cols: 100, shown: true, values: { phosphor: 'green' } })
+    await monitor.close()
+  })
+
   it('tells without waiting, and nobody minds when nobody is there', async () => {
     const monitor = await connect({ env: api.shell().env })
     monitor.tell('monitor.set', { glow: 1 })
@@ -124,6 +161,46 @@ describe('API-09 the client for Node', () => {
     await expect.poll(() => closed.mock.calls).toEqual([[{ expected: false }]])
     expect(await problem(monitor.get())).toEqual(['CLOSED', 'The monitor has hung up'])
     await monitor.close()
+  })
+
+  it.each([
+    ['no JSON', 'SSH-2.0-OpenSSH_9.9'], ['no message', 'null'], ['a greeting without a state', '{"id":1,"result":null}'], ['an error without words', '{"id":1,"error":null}'],
+  ])('hangs up when the other side greets with %s, and connect says so', async (_, line) => {
+    const env = await serve(() => [line])
+    expect(await problem(connect({ env }))).toEqual(['CLOSED', 'The other side does not speak the protocol of Retro-Term'])
+  })
+
+  it('hangs up when the other side stops speaking JSON: calls that wait reject, and close is told', async () => {
+    const env = await serve(({ id, method }) => {
+      if (method === 'hello') return [{ id, result: { ...FAKE_STATE, protocol: 1 } }]
+      return method === 'monitor.get' ? [{ method: 'idle', params: { idle: true } }, 'Segmentation fault', { method: 'shown', params: { shown: false } }] : []
+    })
+    const monitor = await connect({ env })
+    const closed = vi.fn()
+    monitor.on('close', closed)
+    const waiting = [problem(monitor.release()), problem(monitor.get())]
+    const refused = ['CLOSED', 'The other side does not speak the protocol of Retro-Term']
+    expect(await Promise.all(waiting)).toEqual([refused, refused])
+    await expect.poll(() => closed.mock.calls).toEqual([[{ expected: false }]])
+    // What came before counts, what came behind is not read.
+    expect([monitor.isOpen, monitor.state.idle, monitor.state.shown]).toEqual([false, true, true])
+    expect(await problem(monitor.get())).toEqual(refused)
+    await monitor.close()
+  })
+
+  it('leaves to the program what its own listeners throw', async () => {
+    const env = await serve(({ id }) => [{ id, result: { ...FAKE_STATE, protocol: 1 } }, { method: 'key', params: { key: 1, action: 'press' } }])
+    const program = `
+      import { connect } from ${JSON.stringify(pathToFileURL(resolve('sdk/retro-term.mjs')).href)}
+      const monitor = await connect()
+      monitor.on('key', () => { throw new Error('mine') })
+      process.once('uncaughtException', ({ message }) => { console.log(message, monitor.isOpen); process.exit() })
+      await monitor.get()`
+    const child = spawn(process.execPath, ['--input-type=module', '--eval', program], { env })
+    let output = ''
+    child.stdout.setEncoding('utf8').on('data', (text: string) => { output += text })
+    await new Promise((done) => child.once('close', done))
+    expect(output).toBe('mine true\n')
   })
 
   it('holds things for the shell with keep', async () => {

@@ -10,7 +10,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'sdk/examples/slack-water/**/*.test.mjs'],
     environment: 'node',
     testTimeout: 10_000,
   },

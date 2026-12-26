@@ -149,6 +149,21 @@ What a program sets is gone when the program is, however it ends, and your hand 
 the screen or the clipboard, or type into a shell. Try `node sdk/examples/sonar.mjs` in a channel, then read
 [docs/api.md](docs/api.md).
 
+### A whole game to read
+
+<p align="center">
+  <img src=".github/assets/slack-water.webp" alt="The tube of an old radar in bluish light with a yellow-green trail. On the left a radar with a turning beam, two shoals, eight ships by their letters and an echo without a name; two ships are in rings because they come too close. On the right the table of the ships, what was said on the radio, and a dial for the generator. Below, a red lamp is lit and the five keys say PORT, STBD, SLOW, STOP and HORN" width="80%">
+</p>
+
+Slack Water is a night at the radar of a harbour in fog. It is a game of text for any terminal, and in Retro-Term the monitor
+becomes the radar station. What it takes for that is in one folder of about 400 lines, with a small file for each question: how do I
+draw something that moves, what if the user turns a knob that I hold? [Its guide](sdk/examples/slack-water/README.md) says
+where to begin.
+
+```sh
+node sdk/examples/slack-water/main.mjs
+```
+
 ## How it works
 
 <p align="center">

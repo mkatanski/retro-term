@@ -19,7 +19,7 @@ pnpm build && pnpm start      # build to out/, run the built app
 pnpm check                    # lint + typecheck + unit, in parallel
 pnpm typecheck
 pnpm lint
-pnpm test                     # Vitest, src/**/*.test.ts
+pnpm test                     # Vitest, src/**/*.test.ts and the example game in sdk/examples/slack-water
 pnpm test src/renderer/chassis/layout.test.ts
 pnpm build && pnpm test:e2e   # Playwright; it runs out/, so rebuild after every source change
 pnpm test:e2e -g INPUT-10     # one test by title / requirement ID
@@ -57,7 +57,7 @@ macOS arm64/x64 only. pnpm 12, Electron 45 (Chrome 156, Node 24).
 | `src/renderer/audio/` | WebAudio synth |
 | `src/renderer/app/` | composition root (`app.ts`), who has the tube (`screens.ts`), channel switching (`tuner.ts`), the user's settings with what programs hold on top (`live-settings.ts`), the five keys (`buttons.ts`), when the drawer comes out (`drawer.ts`), what scripts have done (`scripted.ts`) |
 | `src/renderer/lab/` | visual lab, one file per scene in `lab/scenes/` |
-| `sdk/` | client library for Node without dependencies, types, examples |
+| `sdk/` | client library for Node without dependencies, types, examples; `examples/slack-water/`: a game in text (`docs/PRD-slack-water.md`, guide to the code in its `README.md`), every order goes through `give` in `game.mjs`, all numbers in `harbour/rules.mjs`; `monitor/` alone knows of Retro-Term and lays light over the text, which never changes for it; a folder knows only those beneath it (`main.test.mjs`); `testing/fairness.mjs` measures them, `testing/play.mjs` plays a watch in a PTY |
 | `scripts/pictures/` | the pictures of the documents: `programs/` draw on the tube through `sdk/`, `pictures.mjs` photographs and films it into `.github/assets/` and `docs/screenshots/` |
 | `e2e/` | Playwright `_electron` tests |
 

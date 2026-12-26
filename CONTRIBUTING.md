@@ -103,6 +103,8 @@ pnpm build && pnpm pictures              # all of them
 pnpm build && pnpm pictures header demo  # only these
 ```
 
+`slack-water` takes about two minutes, because the game is photographed at its own pace.
+
 It needs Node.js 22.18 or newer, `cwebp` and `img2webp`, ImageMagick and ffmpeg (`brew install webp imagemagick ffmpeg`). What the tube shows is
 drawn by the programs in `scripts/pictures/programs/`, through the same interface that everybody's programs use. Two things
 are not as in daily use: some windows are smaller or flatter than the app would let you make them, and the recording is cut

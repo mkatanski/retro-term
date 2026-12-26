@@ -1,6 +1,6 @@
 # retro-term: product requirements
 
-Status, 2026-12-26: everything up to the fifth version (V5) is built. What is still to be tried by hand stands in section 8. Look target: [`reference/target-look.png`](reference/target-look.png). Settings screen: [`design/settings-screen.md`](design/settings-screen.md). Interface for programs: [`api.md`](api.md). What V5 left out, and why: [`PRD-V5.md`](PRD-V5.md).
+Status, 2026-12-26: everything up to the fifth version (V5) is built. What is still to be tried by hand stands in section 8. Look target: [`reference/target-look.png`](reference/target-look.png). Settings screen: [`design/settings-screen.md`](design/settings-screen.md). Interface for programs: [`api.md`](api.md). What V5 left out, and why: [`PRD-V5.md`](PRD-V5.md). The example game for the interface, planned: [`PRD-slack-water.md`](PRD-slack-water.md).
 Priorities: **P0** = in the prototype, **V2** = in the second version (sections 4.14 to 4.24), **V3** = in the third (sections 4.25 to 4.30 and rows elsewhere), **V4** = in the fourth (forms of the chassis), **V5** = in the fifth (sections 4.31 to 4.34 and rows elsewhere), **P1** = later. IDs are stable: never renumber or reuse one.
 
 ## 1. Problem and vision

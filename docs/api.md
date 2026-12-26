@@ -114,6 +114,7 @@ the token is refused with -32002. It is good again once the channel is back; a p
 
 - **tmux** gives a new pane the environment of its server. `set -ga update-environment ' RETRO_TERM_SOCKET RETRO_TERM_TOKEN'`
   in `~/.tmux.conf` takes both from the shell that attaches; panes that are open already keep the old ones.
+  An [area](#area) counts the cells of the whole terminal, not those of the pane, so a scene may lie over another one.
 - **sudo** clears the environment: `sudo --preserve-env=RETRO_TERM_SOCKET,RETRO_TERM_TOKEN ...`
 - **ssh**: the socket is on this Mac. There is no way for remote programs yet.
 
@@ -229,7 +230,11 @@ two seconds, `thump` one, the others a fraction.
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `name` | `"click"`, `"relay"`, `"bell"`, `"chime"`, `"thump"` or `"ping"` | required | A key, a relay, the bell, the call of a channel, power, a sonar |
+| `name` | `"click"`, `"relay"`, `"bell"`, `"chime"`, `"thump"` or `"ping"` | required | See below |
+
+- `click`: a key. `relay`: a relay that switches.
+- `bell`: the bell of the terminal. `chime`: the call of a channel.
+- `thump`: the power of the tube. `ping`: a sonar.
 
 ### `lamps.set`
 
@@ -237,8 +242,8 @@ Holds lamps on the front. Those that are left out stay as they are; `null` gives
 
 | Field | Type | Meaning |
 |---|---|---|
-| `activity` | 0..1 | The lamp that follows the output |
-| `fault` | 0..1 | The lamp for a command that has failed |
+| `activity` | 0..1 | The second from the left, which follows the output |
+| `fault` | 0..1 | The third, red, for a command that has failed |
 
 A lamp blinks at most three times a second. Of what is sent faster it shows the last.
 
@@ -272,7 +277,8 @@ not kept. One of the monitor itself goes first. It changes at most ten times a s
 
 ### `scene.show`
 
-Shows a [scene](#scenes), in place of the one with the same `id`. The parameters are the scene.
+Shows a [scene](#scenes), in place of the one with the same `id`. The parameters are the scene. A new one stands in front of
+those that are there; one that is shown again keeps its place.
 
 ### `scene.update`
 
@@ -655,6 +661,9 @@ This is version 1 of the protocol. `hello` answers with the version the monitor 
 
 ## Recipes for a game
 
+**All of it in one program.** [Slack Water](../sdk/examples/slack-water/README.md#the-monitor) is a small game of text that
+does most of what follows. Its guide says which file answers which question, and where to add a call of your own.
+
 **A place of its own.** Switch to the alternate screen (`ESC [ ? 1049 h`), read keys from stdin as always, and draw text
 with escape sequences. Add scenes for what text cannot do. Say goodbye in a handler for Ctrl+C and for the end of the
 program; what was held is given back even if that never runs.
@@ -682,6 +691,9 @@ program runs. `idle.set` shows it at once, for a cutscene.
 
 **Another machine.** `phosphor`, `fontSize`, `glass` and `burnIn` make another monitor of it. After `fontSize` wait for
 `resize` before you draw.
+
+**A clean tube.** What stands still for minutes burns a trace into the tube, and that is not given back with the rest. Play
+the effect `degauss` before you leave.
 
 **Without Retro-Term.** Ask `isRetroTerm()` of the client, or look for `RETRO_TERM_SOCKET`. Make the monitor an extra,
 not a condition.

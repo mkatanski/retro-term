@@ -32,7 +32,7 @@ It also proves the claim that programs can work the monitor, before the reader g
 
 **Object.** The monitor is the frame of every picture; there are no cards, borders or drop shadows beside it. Its corners are transparent, so it stands on the light and on the dark theme of GitHub alike.
 
-**Colour comes from the tube.** Each figure has a phosphor of its own, so the five of them are shown by use: header AMBER (the default), panel AMBER, diagram ICE, programs GREEN. Badges take the metal of the vents (`#2D2D26`) for the label and the amber of the text (`#F5C266`) for the value, both from PRD 3.2 and 3.3.
+**Colour comes from the tube.** Each figure has a phosphor of its own, so the five of them are shown by use: header AMBER (the default), panel AMBER, diagram ICE, programs GREEN, and the example game P7, which it chooses itself. Badges take the metal of the vents (`#2D2D26`) for the label and the amber of the text (`#F5C266`) for the value, both from PRD 3.2 and 3.3.
 
 **Lettering.** The name is drawn as bands of four parallel strokes with round corners: a fashion in lettering of the seventies, and what a beam does best. It is made in `scripts/pictures/lettering.mjs`, not taken from a font. All other words in pictures are VT323, the font of the terminal.
 
@@ -55,6 +55,7 @@ Made by `pnpm pictures [name ...]` (`scripts/pictures/`), in a hidden window wit
 | `panel` | The monitor explains its own front: labels on the tube, each above its control | `.github/assets/panel.webp` |
 | `phosphors` | The five tubes, each with its name | `.github/assets/phosphor-*.webp` |
 | `sonar` | `sdk/examples/sonar.mjs` | `.github/assets/sonar.webp` |
+| `slack-water` | The example game at its first warning, `sdk/examples/slack-water/` | `.github/assets/slack-water.webp` |
 | `signal-path` | The way of a character from the shell to the glass, and what programs may touch | `.github/assets/signal-path.webp` |
 | `settings`, `palette` | For the manual | `docs/screenshots/*.webp` |
 | `social-preview` | 1280 x 640, for the repository settings on GitHub | `.github/assets/social-preview.png` |
