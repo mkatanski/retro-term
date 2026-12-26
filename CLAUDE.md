@@ -4,6 +4,8 @@ A real macOS terminal (Electron) whose whole window is a worn 1979-style CRT mon
 
 - Requirements: `docs/PRD.md` (IDs are stable; P0 = prototype, V2 to V5 = later versions, all done; P1 = later). What V5 has postponed, and which checks need a person: `docs/PRD-V5.md`.
 - Plans and DOM contracts: `docs/superpowers/plans/2026-12-24-prototype.md`, then `2026-12-24-monitor-v2.md`, `2026-12-25-monitor-v3.md` and `2026-12-26-monitor-v5.md` (with measurements). Forms of the chassis: `docs/superpowers/specs/2026-12-25-chassis-forms-design.md`. Settings screen: `docs/design/settings-screen.md`.
+- For users: `README.md` (front door) and `docs/manual.md` (every control, shortcut and setting). Their style, the licence and the reasons: `docs/superpowers/specs/2026-12-26-public-docs-design.md`.
+- Licence: PolyForm Shield 1.0.0, source-available, never called open source; `sdk/` is MIT, because people copy it into their programs. Nothing from `src/` may move into `sdk/` without the owner's word.
 - Interface for programs: `docs/api.md` (a test keeps it in step with the schema), client library and examples in `sdk/`.
 - Visual target: `docs/reference/target-look.png` ("similar", not a copy). No film or game names, logos, sounds or assets.
 - Repo files are written in English. The owner wants no questions: decide, and record the decision (PRD section 10).
@@ -22,6 +24,7 @@ pnpm test src/renderer/chassis/layout.test.ts
 pnpm build && pnpm test:e2e   # Playwright; it runs out/, so rebuild after every source change
 pnpm test:e2e -g INPUT-10     # one test by title / requirement ID
 pnpm shot chassis .lab/chassis.png 1283 861   # lab scene in a hidden window
+pnpm pictures [name ...]      # after pnpm build: takes the pictures of README and manual anew, with the real app
 pnpm dist                     # unsigned .app in release/, with the native addon
 node scripts/build-native.mjs # after pnpm build: the addon alone, or e2e skips shared memory (IMG-12)
 ```
@@ -55,6 +58,7 @@ macOS arm64/x64 only. pnpm 12, Electron 45 (Chrome 156, Node 24).
 | `src/renderer/app/` | composition root (`app.ts`), who has the tube (`screens.ts`), channel switching (`tuner.ts`), the user's settings with what programs hold on top (`live-settings.ts`), the five keys (`buttons.ts`), when the drawer comes out (`drawer.ts`), what scripts have done (`scripted.ts`) |
 | `src/renderer/lab/` | visual lab, one file per scene in `lab/scenes/` |
 | `sdk/` | client library for Node without dependencies, types, examples |
+| `scripts/pictures/` | the pictures of the documents: `programs/` draw on the tube through `sdk/`, `pictures.mjs` photographs and films it into `.github/assets/` and `docs/screenshots/` |
 | `e2e/` | Playwright `_electron` tests |
 
 - Contracts (`src/shared`, `renderer/contracts`, `chassis/layout.ts`, `gpu/{crt-geometry,frame-uniforms,phosphor,gpu-device}.ts`, `gpu/*.wgsl`) are shared by parallel work. With a file assignment, touch only your files and report a wrong contract instead of changing it.
@@ -106,7 +110,7 @@ pnpm shot '<scene>?phosphor=green' .lab/x.png     # options reach the scene as U
 pnpm shot 'monitor?chassis=full-screen&drawer=1&size=1.3' .lab/x.png 1470 956   # housing (default), compact, full-screen; secure=1: the padlock
 ```
 
-A scene is `src/renderer/lab/scenes/<name>.ts` default-exporting a `LabScene`. Open the PNG and compare it with the reference (1283x861). After any shader or chassis change, look; passing tests do not show what it looks like.
+A scene is `src/renderer/lab/scenes/<name>.ts` default-exporting a `LabScene`. Open the PNG and compare it with the reference (1283x861). After any shader or chassis change, look; passing tests do not show what it looks like. When the app looks different, take the pictures of the documents again (`pnpm pictures`); no picture there is made in any other way.
 
 ## Code rules (enforced by tooling)
 

@@ -1,0 +1,29 @@
+name: Idea
+description: Something the monitor should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: And where the monitor gets in the way of it, or does not help.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How it could work
+      description: What you would press, turn or see. If it can be seen, think of a machine from 1979 that has it.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do instead
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Before you send it
+      options:
+        - label: I have looked at what is [not wanted](https://github.com/mkatanski/retro-term/blob/main/docs/PRD.md#2-goals-non-goals-anti-goals), such as splits, several windows and themes.
+          required: true

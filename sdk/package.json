@@ -3,6 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "description": "Lets a program in Retro-Term work the monitor and draw on it.",
+  "license": "MIT",
+  "author": "Michał Katański",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mkatanski/retro-term.git",
+    "directory": "sdk"
+  },
   "type": "module",
   "exports": {
     ".": {

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/mkatanski/retro-term/security/advisories/new
+    about: Please report security problems privately, never in a public issue.
+  - name: How do I...?
+    url: https://github.com/mkatanski/retro-term/blob/main/docs/manual.md
+    about: The operating manual has every control, shortcut and setting.

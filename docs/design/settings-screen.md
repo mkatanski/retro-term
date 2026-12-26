@@ -1,6 +1,6 @@
 # The settings screen
 
-Chosen from three designs that were drawn through the real picture chain and judged twice. The base is "the dial" (branch `design/settings-constraints`, mock-up code in `src/renderer/lab/settings-constraints/` there, pictures in `.lab/design/constraints/`). Find, undo and the wording of conflicts come from `design/settings-keyboard`, the figure per row and the overview of all shortcuts from `design/settings-atmosphere`. Where this document and a picture differ, this document counts. The third version added the pages PROGRAMS and BUTTONS and the lists a row can open.
+Chosen from three designs that were drawn through the real picture chain and judged twice. The base is "the dial", the design that began with the hard cases. Find, undo and the wording of conflicts come from the one that began with the keyboard, the figure per row and the overview of all shortcuts from the one that began with the atmosphere. The three drafts are not kept. Where this document and a picture differ, this document counts. The third version added the pages PROGRAMS and BUTTONS and the lists a row can open.
 
 ## 1. The idea
 

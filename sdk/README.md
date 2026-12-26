@@ -26,7 +26,8 @@ if (isRetroTerm()) {
 ```
 
 It is not published. Copy `retro-term.mjs` and `retro-term.d.mts` into your project, or add the folder as a dependency:
-`"retro-term-sdk": "file:../retro-term/sdk"`.
+`"retro-term-sdk": "file:../retro-term/sdk"`. It is under [MIT](LICENSE), unlike the app, so that you may do that in a program
+of any kind.
 
 ## What there is
 

@@ -1,0 +1,66 @@
+name: Bug report
+description: The monitor does something wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If output, a link or a program can make the terminal do what you did not ask for, it is a security problem. Please use the [private form](https://github.com/mkatanski/retro-term/security/advisories/new) instead.
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happens
+      description: A picture or a recording says a lot about a monitor. Look for passwords and names in it first.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it
+      description: The shortest way, from a new channel. If a program's output causes it, the output or a command that prints it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit
+      description: Output of `git rev-parse --short HEAD` in your checkout.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Mac and macOS
+      placeholder: MacBook Pro M3, macOS 27.2, external display at 60 Hz
+    validations:
+      required: true
+  - type: input
+    id: shell
+    attributes:
+      label: Shell, and tmux if it is involved
+      placeholder: zsh 5.9, tmux 3.6
+    validations:
+      required: true
+  - type: dropdown
+    id: effects
+    attributes:
+      label: Does it also happen with effects off?
+      description: Cmd+Shift+E goes from full to subtle to off.
+      options:
+        - 'Yes'
+        - 'No'
+        - I have not tried
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Errors
+      description: The end of `~/Library/Application Support/Retro-Term/errors.log`, if that file is there.
+      render: text
