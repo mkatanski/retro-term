@@ -18,6 +18,10 @@ describe('PtyManager', () => {
   let alive: boolean
   let gone: string[]
   let requests: unknown[]
+  let checks: unknown[]
+  /** What can be started, and in what. */
+  let check: (path: string) => Promise<boolean>
+  let rested: unknown[]
   let manager: PtyManager
 
   beforeEach(() => {
@@ -29,6 +33,9 @@ describe('PtyManager', () => {
     alive = true
     gone = []
     requests = []
+    checks = []
+    check = () => Promise.resolve(true)
+    rested = []
     manager = new PtyManager({
       launch: (request) => {
         requests.push(request)
@@ -44,7 +51,13 @@ describe('PtyManager', () => {
       onData: (event) => data.push(event),
       onExit: (event) => exits.push(event),
       onGone: (id) => gone.push(id),
-      findJob: (pid) => Promise.resolve(pid === 101 ? 'sleep' : null),
+      onRest: (id, on) => rested.push([id, on]),
+      recall: (number) => (number === 3 ? { shell: '/bin/bash', folder: '/srv' } : null),
+      canStart: (kind, path) => {
+        checks.push([kind, path])
+        return check(path)
+      },
+      findJob: (pid) => (pid === 102 ? Promise.reject(new Error('no ps')) : Promise.resolve(pid === 101 ? 'sleep' : null)),
     })
   })
   afterEach(() => {
@@ -68,7 +81,68 @@ describe('PtyManager', () => {
   it('SHELL-09 tells the launcher the id of the session and where it is to start', () => {
     const { id } = manager.spawn({ cols: 80, rows: 24, cwd: '/tmp' })
     const other = start()
-    expect(requests).toEqual([{ id, cwd: '/tmp' }, { id: other.id, cwd: null }])
+    expect(requests).toEqual([{ id, cwd: '/tmp', shell: null }, { id: other.id, cwd: null, shell: null }])
+  })
+
+  it('APP-17 a channel from before the restart gets its shell and its folder, any other number what it asks for', async () => {
+    const { id } = await manager.open({ cols: 80, rows: 24, remembered: 3 })
+    const other = await manager.open({ cols: 80, rows: 24, cwd: '/tmp', remembered: 4 })
+    const plain = await manager.open({ cols: 80, rows: 24 })
+    expect(requests).toEqual([{ id, cwd: '/srv', shell: '/bin/bash' }, { id: other.id, cwd: '/tmp', shell: null }, { id: plain.id, cwd: null, shell: null }])
+    expect(checks).toEqual([['folder', '/srv'], ['program', '/bin/bash'], ['folder', '/tmp']])
+  })
+
+  it('APP-17 what does not answer, or is gone, is left out before anything of this process waits for it', async () => {
+    check = (path) => Promise.resolve(path !== '/srv')
+    const folder = await manager.open({ cols: 80, rows: 24, remembered: 3 })
+    check = (path) => Promise.resolve(path !== '/bin/bash')
+    const shell = await manager.open({ cols: 80, rows: 24, remembered: 3 })
+    expect(requests).toEqual([{ id: folder.id, cwd: null, shell: '/bin/bash' }, { id: shell.id, cwd: '/srv', shell: null }])
+  })
+
+  it('APP-06 a page that is gone before its shell has started gets none', async () => {
+    let answer: (can: boolean) => void = () => undefined
+    check = () => new Promise((resolve) => { answer = resolve })
+    const late = manager.open({ cols: 80, rows: 24, cwd: '/tmp' })
+    await manager.killAll()
+    answer(true)
+    await expect(late).rejects.toThrow('gone')
+    expect(spawned).toEqual([])
+    check = () => Promise.resolve(true)
+    await manager.open({ cols: 80, rows: 24, cwd: '/tmp' })
+    expect(spawned).toHaveLength(1)
+  })
+
+  it('APP-17 knows with what a shell was started for as long as it runs', () => {
+    const [ended, killed] = [start(), start()]
+    expect(manager.startedAs(ended.id)).toEqual({ shell: '/bin/zsh', folder: '/Users/me' })
+    ended.pty.exit({ exitCode: 0 })
+    manager.kill(killed.id)
+    for (const id of [ended.id, killed.id, 'nobody']) expect(manager.startedAs(id)).toBeNull()
+  })
+
+  it('CHAN-10 nobody is asked about the job of a closed channel, until it is back', async () => {
+    const [, busy] = [start(), start()]
+    manager.rest(busy.id, true)
+    expect(await manager.jobs()).toEqual([])
+    // Its shell goes on as before.
+    busy.pty.print('still here')
+    vi.advanceTimersByTime(FLUSH_INTERVAL_MS)
+    expect(data).toEqual([{ id: busy.id, data: 'still here' }])
+    manager.rest(busy.id, false)
+    expect(await manager.jobs()).toEqual(['sleep'])
+    expect(rested).toEqual([[busy.id, true], [busy.id, false]])
+  })
+
+  it('CHAN-10 tells of a rest once, and never of a shell that is gone', () => {
+    const { id } = start()
+    manager.rest(id, false)
+    manager.rest(id, true)
+    manager.rest(id, true)
+    manager.kill(id)
+    manager.rest(id, false)
+    manager.rest('nobody', true)
+    expect(rested).toEqual([[id, true]])
   })
 
   it('API-02 tells once when nothing belongs to a session any more', () => {
@@ -86,6 +160,20 @@ describe('PtyManager', () => {
     expect(await manager.job(busy.id)).toBe('sleep')
     expect(await manager.job('nobody')).toBeNull()
     expect(await manager.jobs()).toEqual(['sleep'])
+  })
+
+  it('APP-11 one shell whose job cannot be found does not hide those of the others', async () => {
+    const [, , unknown] = [start(), start(), start()]
+    await expect(manager.job(unknown.id)).rejects.toThrow('no ps')
+    expect(await manager.jobs()).toEqual(['sleep'])
+  })
+
+  it('SEC-01 knows the terminal device of a shell for as long as it runs', () => {
+    const { id, pty } = start()
+    expect(manager.terminalOf(id)).toBe(pty.terminal)
+    expect(manager.terminalOf('nobody')).toBeNull()
+    manager.kill(id)
+    expect(manager.terminalOf(id)).toBeNull()
   })
 
   it('gives every session its own id', () => {
@@ -106,6 +194,8 @@ describe('PtyManager', () => {
       onData: () => undefined,
       onExit: () => undefined,
       onGone: (id) => gone.push(id),
+      onRest: () => undefined,
+      recall: () => null, canStart: () => Promise.resolve(true),
       findJob: () => Promise.resolve(null),
     })
     expect(() => broken.spawn({ cols: 80, rows: 24 })).toThrow('Could not start /bin/zsh: posix_spawnp failed.')

@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -77,6 +77,14 @@ describe('SET-03 JsonFile', () => {
     file.flush()
     expect(saved()).toEqual({ value: 1 })
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('APP-18 keeps others from reading a private file, even one that was open to them', () => {
+    writeFileSync(path, '{}', { mode: 0o644 })
+    const file = new JsonFile(path, 0o600)
+    file.save({ value: 1 })
+    file.flush()
+    expect(statSync(path).mode & 0o777).toBe(0o600)
   })
 
   it('survives a disk it cannot write to', () => {

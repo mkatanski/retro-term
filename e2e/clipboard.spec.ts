@@ -114,6 +114,9 @@ test('INPUT-07 200 KB pasted into cat arrives whole', async ({ term }) => {
   await term.start('stty -echo; print -r -- READY; cat > pasted.txt; stty echo')
   await term.waitForText(/^READY$/m)
   await term.paste(text)
+  // cat takes lines as they come, so it is asked about first (INPUT-14).
+  await expect(term.osd).toHaveText('2560 LINES RUN AT ONCE. PASTE AGAIN?')
+  await term.shortcut('Cmd+V')
   await expect.poll(() => (existsSync(file) ? readFileSync(file).length : 0), { timeout: 20_000 }).toBe(text.length)
   await term.press('Control+d')
   await term.waitForPrompt()

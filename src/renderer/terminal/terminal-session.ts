@@ -1,30 +1,40 @@
 import type { Unsubscribe } from '@shared/ipc'
-import { DEFAULT_SETTINGS, type PhosphorId } from '@shared/settings'
+import type { PhosphorId } from '@shared/settings'
 import type { IBufferCell } from '@xterm/headless'
 import { Terminal } from '@xterm/headless/lib-headless/xterm-headless.mjs'
 import type { CellGrid, CursorState } from '../contracts/cell-grid'
-import type { CellArrays } from './cells'
+import type { TextSpan } from './buffer-text'
+import { answerCapabilityQueries } from './capability-queries'
+import type { CellPosition } from './cell-position'
+import { cellsInColors, type CellArrays } from './cells'
 import { parseClipboardRequest } from './clipboard-request'
-import { answerColorQuery } from './color-query'
+import { stepsTo } from './command-click'
+import { watchErasing, watchRemoving } from './erase-watch'
 import { FlashBudget } from './flash-budget'
+import { setHistoryLength } from './history-length'
 import { KeyboardProtocol } from './keyboard-protocol'
 import { LinkStore } from './link-store'
 import { Listeners } from './listeners'
 import type { MouseMode, TerminalModes } from './modes'
 import { keepLinksIn } from './osc-links'
+import type { Palette } from './palette'
+import { keepUnderlineColors } from './placeholder'
+import { PointerShapes, type PointerShape } from './pointer-shapes'
 import { drawPreedit } from './preedit'
 import { PrivateModes } from './private-modes'
 import { PromptHistory } from './prompt-history'
 import { PromptStart } from './prompt-start'
 import { QueryTerminators } from './query-terminators'
+import type { Recoloring } from './recolor-gate'
 import { limitRepeats } from './repeat-limit'
 import { parseFolder, type ReportedFolder } from './reported-folder'
 import { ScreenCapture, type CaptureOptions } from './screen-capture'
 import { Selection } from './selection'
+import { SessionColors } from './session-colors'
 import { ShellMarks } from './shell-marks'
 import { SoftWraps } from './soft-wraps'
 import { plainTitle } from './title'
-import { useUnicode11 } from './unicode'
+import { useClusters } from './unicode'
 import { repairXterm } from './xterm-repairs'
 
 export interface TerminalSessionOptions {
@@ -36,11 +46,14 @@ export interface TerminalSessionOptions {
   readonly now: () => number
   /** Asked before a larger piece of fresh text flashes (NFR-08). */
   readonly mayFlash: (time: number) => boolean
+  /** When new colours of the palette may be seen (COLOR-08); without it at once. */
+  readonly recoloring?: Recoloring
 }
 
 export type TerminalEngine = Pick<Terminal, 'parser' | 'buffer' | 'registerMarker' | 'cols' | 'rows' | 'options' | 'onWriteParsed'>
 
 const DEFAULT_SCROLLBACK = 10_000
+const AT_ONCE: Recoloring = { mayChange: () => true, freeCells: () => 0 }
 /** xterm cannot place a wide character in fewer columns. */
 const MIN_COLS = 2
 /**
@@ -63,13 +76,17 @@ export class TerminalSession {
   private readonly resizeTerminal: (cols: number, rows: number) => void
   private readonly privateModes: PrivateModes
   private readonly keyboard: KeyboardProtocol
+  private readonly pointerShapes: PointerShapes
   private readonly queryTerminators = new QueryTerminators()
+  private readonly colors: SessionColors
   private readonly softWraps = new SoftWraps()
   private readonly promptStart: PromptStart
   private readonly prompts: PromptHistory
+  private readonly marks: ShellMarks
   private readonly flashBudget: FlashBudget
   private readonly workCell: IBufferCell
   private readonly captureHooks: Pick<CaptureOptions, 'overlay' | 'selectedColumns'>
+  private readonly cellsInColors = (isAmong: Uint8Array): number => cellsInColors(this.terminal.buffer.active, this.grid, this.workCell, isAmong)
   private readonly input$ = new Listeners<string>()
   private readonly bell$ = new Listeners()
   private readonly title$ = new Listeners<string>()
@@ -80,7 +97,6 @@ export class TerminalSession {
   private reportedFolder: ReportedFolder | null = null
   private currentCursor: CursorState = { col: 0, row: 0, visible: true, style: 'block', blink: true, focused: true, movedAt: 0 }
   private focused = true
-  private phosphor: PhosphorId = DEFAULT_SETTINGS.phosphor
   private preedit = ''
   /** Cell behind the text in composition. */
   private preeditEnd = 0
@@ -95,12 +111,12 @@ export class TerminalSession {
   /** A picture was already saved from a synchronized update since the last sync(). */
   private savedFromUpdate = false
 
-  constructor({ cols, rows, scrollback = DEFAULT_SCROLLBACK, now, mayFlash }: TerminalSessionOptions) {
+  constructor({ cols, rows, scrollback = DEFAULT_SCROLLBACK, now, mayFlash, recoloring = AT_ONCE }: TerminalSessionOptions) {
     this.now = now
     this.flashBudget = new FlashBudget(mayFlash)
     this.terminal = new Terminal({ cols, rows, scrollback, allowProposedApi: true })
     this.resizeTerminal = repairXterm(this.terminal)
-    useUnicode11(this.terminal)
+    useClusters(this.terminal)
     this.workCell = this.terminal.buffer.active.getNullCell()
     this.screen = new ScreenCapture(this.terminal.cols, this.terminal.rows, 0, this.flashBudget)
     this.selection = new Selection(this.terminal, () => { this.dirty = true })
@@ -119,16 +135,26 @@ export class TerminalSession {
       },
       onReply: (reply) => { this.send(reply) },
     })
+    this.colors = new SessionColors(this.terminal.parser, {
+      reply: (answer) => { this.send(answer) },
+      terminator: () => this.queryTerminators.next(),
+      recoloring,
+    })
     this.keyboard = new KeyboardProtocol(this.terminal, (reply) => { this.send(reply) })
+    this.pointerShapes = new PointerShapes(this.terminal, (reply) => { this.send(reply) })
+    answerCapabilityQueries(this.terminal, (reply) => { this.send(reply) })
     limitRepeats(this.terminal)
     keepLinksIn(this.links, this.terminal)
+    keepUnderlineColors(this.terminal)
     this.prompts = new PromptHistory(this.terminal)
-    this.promptStart = new PromptStart(this.terminal, (line) => { this.prompts.add(line) })
+    this.promptStart = new PromptStart(this.terminal, (prompt, commandEnd) => { this.prompts.add(prompt, commandEnd) })
+    watchErasing(this.terminal, { before: (how) => { this.prompts.erasing(how) }, after: () => { this.prompts.erased() } })
+    watchRemoving(this.terminal, { before: () => { this.prompts.removing() }, after: () => { this.prompts.removed() } })
     this.terminal.buffer.onBufferChange(() => { this.startOver() })
     this.terminal.onData((data) => { this.input$.emit(data) })
     this.terminal.onBell(() => { this.bell$.emit() })
     this.terminal.onTitleChange((title) => { this.title$.emit(plainTitle(title)) })
-    this.followOscSequences()
+    this.marks = this.followOscSequences()
   }
 
   /**
@@ -142,6 +168,16 @@ export class TerminalSession {
   /** Replaced on resize. */
   get grid(): CellGrid {
     return this.screen.grid
+  }
+
+  /** The pointer over the terminal as its program wants it, by its name in CSS; null for the usual one. */
+  get pointerShape(): PointerShape | null {
+    return this.pointerShapes.current
+  }
+
+  /** The 256 colours in which `grid` shows the text. */
+  get palette(): Palette {
+    return this.colors.palette
   }
 
   get cursor(): CursorState {
@@ -173,7 +209,7 @@ export class TerminalSession {
 
   /** True while sync() still has something to show, possibly later: keep calling it. */
   get pending(): boolean {
-    return this.dirty || this.changed || this.clearing
+    return this.dirty || this.changed || this.clearing || this.colors.isWaiting
   }
 
   /** Parses output of the PTY. `parsed` runs once all of `data` has been processed. */
@@ -185,6 +221,7 @@ export class TerminalSession {
     for (; from + MOST_AT_ONCE < text.length; from += MOST_AT_ONCE) this.terminal.write(text.slice(from, from + MOST_AT_ONCE), parsedPart)
     this.terminal.write(text.slice(from), () => {
       parsedPart()
+      this.queryTerminators.parsed()
       parsed?.()
     })
   }
@@ -193,6 +230,8 @@ export class TerminalSession {
   input(data: string): void {
     const { baseY, viewportY } = this.terminal.buffer.active
     if (viewportY !== baseY) this.markScrolled()
+    // Whoever types is done with what was selected (SEL-07).
+    this.selection.clear()
     this.promptStart.typed(data)
     this.terminal.input(data)
   }
@@ -204,7 +243,7 @@ export class TerminalSession {
 
   /** Brings `grid` and `cursor` up to date. Call once per frame; true when anything visible changed. */
   sync(): boolean {
-    if (this.dirty && !this.privateModes.isUpdating()) this.capture()
+    if ((this.dirty || this.colors.isWaiting) && !this.privateModes.isUpdating()) this.capture()
     const { changed } = this
     this.changed = false
     this.savedFromUpdate = false
@@ -223,6 +262,18 @@ export class TerminalSession {
     this.changed = true
   }
 
+  /** Rows kept above the screen. */
+  get history(): number {
+    return this.terminal.options.scrollback ?? 0
+  }
+
+  /** Keeps this many from now on: more keeps what is there, less drops the oldest ones (TERM-16). */
+  setHistory(lines: number): void {
+    if (lines === this.history) return
+    setHistoryLength(this.terminal, lines)
+    this.markScrolled()
+  }
+
   setFocused(focused: boolean): void {
     if (focused === this.focused) return
     this.focused = focused
@@ -232,7 +283,14 @@ export class TerminalSession {
 
   /** The preset whose colours the terminal reports to applications that ask. */
   setPhosphor(phosphor: PhosphorId): void {
-    this.phosphor = phosphor
+    this.colors.setPhosphor(phosphor)
+  }
+
+  /** The tube comes to this terminal from something else: whatever its colours are by now, it is no change of colours (COLOR-08). */
+  comeUp(): void {
+    if (!this.colors.comeUp()) return
+    this.dirty = true
+    this.quiet = true
   }
 
   /** Text in composition: drawn at the cursor, never part of the buffer. '' ends it. */
@@ -255,6 +313,13 @@ export class TerminalSession {
     this.scrollLines(baseY - viewportY)
   }
 
+  /** Where the prompts of the shell begin, in lines of the buffer; none in a full-screen program. */
+  get promptLines(): readonly number[] {
+    if (this.isAlternateScreen) return []
+    const { marked } = this.promptStart
+    return [...this.prompts.lines, ...(marked === null ? [] : [marked.line])]
+  }
+
   /**
    * Brings the prompt before or after the top row to the top row (SHELL-09). Behind the last prompt comes the bottom.
    * Nothing happens before the first one, nor in a full-screen program.
@@ -262,8 +327,7 @@ export class TerminalSession {
   jumpToPrompt(direction: 1 | -1): void {
     if (this.isAlternateScreen) return
     const { viewportY } = this.terminal.buffer.active
-    const { markedLine } = this.promptStart
-    const beyond = [...this.prompts.lines, ...(markedLine === null ? [] : [markedLine])].filter((line) => (line - viewportY) * direction > 0)
+    const beyond = this.promptLines.filter((line) => (line - viewportY) * direction > 0)
     if (beyond.length > 0) this.scrollLines((direction === 1 ? Math.min(...beyond) : Math.max(...beyond)) - viewportY)
     else if (direction === 1) this.scrollToBottom()
   }
@@ -291,6 +355,51 @@ export class TerminalSession {
     this.selection.all()
   }
 
+  /**
+   * All that the command at a line of the buffer has printed, or the last command (INPUT-19); null where the shell has
+   * not marked any, or it printed nothing.
+   */
+  outputSpan(line: number | null): TextSpan | null {
+    return this.isAlternateScreen ? null : this.prompts.output(line, this.promptStart.marked)
+  }
+
+  /** Whether the last command has printed anything, as far as that is known at once. */
+  get hasOutput(): boolean {
+    return !this.isAlternateScreen && this.prompts.hasOutput(this.promptStart.marked)
+  }
+
+  /** Selects it: that of the command under a cell of the screen, by default of the last one. Without marks nothing happens. */
+  selectOutput(cell: CellPosition | null = null): void {
+    const span = this.outputSpan(cell === null ? null : this.terminal.buffer.active.viewportY + cell.row)
+    if (span === null) return
+    this.selection.lines(span)
+    if (cell !== null) this.selection.freshen()
+    else if (!this.selection.isInView) this.scrollToBottom()
+  }
+
+  /**
+   * A click on a cell of the screen, which moves the cursor of the shell if it is in the command that is being typed
+   * (INPUT-16). It never changes the command (INPUT-17).
+   */
+  clickCommand({ row, col }: CellPosition): void {
+    const { marked, clickWay, commandStart: start } = this.promptStart
+    if (marked === null || clickWay === null || this.isAlternateScreen) return
+    const buffer = this.terminal.buffer.active
+    const { baseY, viewportY, cursorX, cursorY } = buffer
+    const clicked = { line: viewportY + row, col }
+    if (clickWay.kind === 'report') {
+      const y = clicked.line - (clickWay.rows === 'screen' ? baseY : marked.line)
+      if (y >= 0 && clicked.line >= marked.line) this.send(`\x1b[<0;${col + 1};${y + 1}M`)
+      return
+    }
+    const steps = stepsTo({ buffer, clicked, cursor: { line: baseY + cursorY, col: cursorX }, start }, clickWay)
+    if (steps === null || steps === 0) return
+    const count = Math.abs(steps)
+    if (clickWay.kind === 'move') this.send(`\x1b[1337;${steps < 0 ? 0 : 1};${count}~`)
+    // One click never sends more keys than there are characters on a screen (NFR-09).
+    else if (count <= this.terminal.cols * this.terminal.rows) this.send(`\x1b${this.modes.applicationCursor ? 'O' : '['}${steps < 0 ? 'D' : 'C'}`.repeat(count))
+  }
+
   /** Everything that must go to the PTY: typed text and the terminal's own replies. */
   onInput(listener: (data: string) => void): Unsubscribe {
     return this.input$.add(listener)
@@ -310,6 +419,11 @@ export class TerminalSession {
     return this.clipboard$.add(listener)
   }
 
+  /** The shell has said that it carries out a command. Never of a shell that says nothing. */
+  get isCommandRunning(): boolean {
+    return this.marks.running
+  }
+
   onCommandStart(listener: () => void): Unsubscribe {
     return this.commandStart$.add(listener)
   }
@@ -327,17 +441,25 @@ export class TerminalSession {
     return this.terminal.buffer.active.type === 'alternate'
   }
 
-  private followOscSequences(): void {
+  private followOscSequences(): ShellMarks {
     const { parser } = this.terminal
     const marks = new ShellMarks({
-      onPrompt: () => { this.promptStart.begin() },
-      onStart: () => {
+      onPrompt: (options) => {
+        this.prompts.finished()
+        this.promptStart.begin(options)
+        this.pointerShapes.forget()
+      },
+      onPromptEnd: (options) => { this.promptStart.promptEnds(options) },
+      onStart: (isLate) => {
         this.promptStart.end()
+        this.prompts.started(isLate)
         this.commandStart$.emit()
       },
       onFinished: (exitCode) => {
+        this.prompts.finished()
         // A program that died did not take its flags along, and the shell would get keys it cannot read.
         this.keyboard.forget()
+        this.pointerShapes.forget()
         this.commandFinished$.emit(exitCode)
       },
     })
@@ -354,12 +476,7 @@ export class TerminalSession {
       if (encoded !== null) this.clipboard$.emit(encoded)
       return true
     })
-    for (const number of [10, 11]) {
-      parser.registerOscHandler(number, (data) => {
-        this.send(answerColorQuery(number, data, this.phosphor, this.queryTerminators.next()))
-        return true
-      })
-    }
+    return marks
   }
 
   private markScrolled(): void {
@@ -386,7 +503,10 @@ export class TerminalSession {
   private capture(): void {
     const time = this.now()
     this.selection.validate()
-    const screenChanged = this.screen.capture(this.terminal.buffer.active, this.workCell, { time, quiet: this.quiet, ...this.captureHooks })
+    // Old text in new colours has not just been written.
+    if (this.colors.look(time, this.cellsInColors)) this.quiet = true
+    const { quiet, palette } = this
+    const screenChanged = this.screen.capture(this.terminal.buffer.active, this.workCell, { time, quiet, palette, ...this.captureHooks })
     const cursorChanged = this.updateCursor(time)
     if (cursorChanged && !screenChanged) this.grid.revision += 1
     if (cursorChanged || screenChanged) this.changed = true

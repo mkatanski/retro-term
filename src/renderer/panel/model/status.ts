@@ -5,7 +5,7 @@ import { capsText } from '../catalog/caps'
 import { entriesOf, isShellGone } from '../catalog/lists'
 import { rowOf, rowsOfPage, type PageId, type Row } from '../catalog/rows'
 import { baseName, changesOf, choiceIndex, idleReason, isChanged, sliderValue, uptimeText, type Machine } from '../catalog/values'
-import { BUTTON_HELP, IDLE_HELP, KEY_STATE_HELP, RECORDER_HELP, SHELL_HELP } from '../catalog/words'
+import { BUTTON_HELP, IDLE_HELP, KEY_STATE_HELP, RECORDER_HELP, SCRIPTING_HELP, SHELL_HELP } from '../catalog/words'
 import { findResults, focusedRow } from '../layout'
 import type { PanelState, PickerState, RecorderState } from './state'
 
@@ -18,6 +18,7 @@ export function helpOf(row: Row, state: PanelState): string {
   if (row.id === 'key-state') return KEY_STATE_HELP[state.dropDown]
   if (row.id === 'drop-down-key' && state.dropDown === 'taken') return TAKEN
   if (row.id === 'shell' && isShellGone(state.settings, state.shells)) return SHELL_HELP.gone
+  if (row.id === 'scripting' && !state.hasScripting) return SCRIPTING_HELP.missing
   if (row.id === 'restore' && changesOf(state.settings).length === 0) return 'Nothing differs from the factory.'
   return row.help
 }
@@ -41,6 +42,7 @@ export function pageSummary(page: PageId, state: PanelState, machine: Machine): 
   const words: Readonly<Record<PageId, () => string>> = {
     picture: () => `${stopName('phosphor', state)}, ${brightness?.kind === 'slider' ? sliderValue(brightness, settings) : ''}.`,
     behaviour: () => (settings.idleMinutes === 0 ? 'The radar never starts.' : `Radar after ${stopName('idleMinutes', state)}.`),
+    typing: () => (settings.optionAsAlt === 'off' ? 'Option types what the layout gives.' : `Option as Alt: ${stopName('optionAsAlt', state)}.`),
     sound: () => (settings.sound ? `Sound on, ${Math.round(settings.volume * 100)}.` : 'Sound off.'),
     calls: () => (settings.callAfter === 0 ? 'Commands never call.' : `Calls after ${stopName('callAfter', state)}.`),
     window: () => KEY_STATE_HELP[state.dropDown],

@@ -2,6 +2,7 @@ import { isTyped } from '@shared/is-typed'
 import type { IBuffer, IDisposable } from '@xterm/headless'
 import { continuation } from './buffer-text'
 import { LineNumbers } from './line-numbers'
+import { withoutPlaceholders } from './placeholder'
 import type { TerminalSession } from './terminal-session'
 
 /** What was printed since the last time somebody asked. */
@@ -208,7 +209,7 @@ function readLine(buffer: IBuffer, first: number, end: number): { readonly text:
   let goesOn = true
   while (goesOn) {
     goesOn = continuation(buffer, row) !== null
-    if (text.length <= LONGEST_LINE) text += buffer.getLine(row)?.translateToString(!goesOn) ?? ''
+    if (text.length <= LONGEST_LINE) text += withoutPlaceholders(buffer.getLine(row)?.translateToString(!goesOn) ?? '')
     row += 1
     goesOn &&= row < end
   }

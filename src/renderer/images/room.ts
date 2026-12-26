@@ -1,5 +1,6 @@
 import type { IBufferCell, IDisposable } from '@xterm/headless'
-import type { TerminalEngine } from '../terminal'
+import { UNDERLINE_STYLES } from '../contracts/cell-grid'
+import { underlineOf, type TerminalEngine } from '../terminal'
 import { TAGGED_CELL, tagText } from './row-tags'
 import type { StreamMarks } from './stream-marks'
 
@@ -51,18 +52,21 @@ interface Work {
   row: number
 }
 
-/** What even a blank shows, or what tags are made of: the picture must not get it, and the text behind it must. */
+/** What even a blank shows, and what tags are made of: the picture must not get it, and the text behind it must. */
 interface Line {
-  readonly on: number
+  /** The SGR; of several kinds the one with its number. */
+  readonly on: string
   readonly off: number
   readonly isOn: (cell: IBufferCell) => boolean
 }
 
 const LINES: readonly Line[] = [
-  { on: 4, off: 24, isOn: (cell) => cell.isUnderline() !== 0 },
-  { on: 7, off: 27, isOn: (cell) => cell.isInverse() !== 0 },
-  { on: 9, off: 29, isOn: (cell) => cell.isStrikethrough() !== 0 },
-  { on: 53, off: 55, isOn: (cell) => cell.isOverline() !== 0 },
+  // Its colour stays all the while: that is no line yet.
+  ...UNDERLINE_STYLES.map((style, index): Line => ({ on: `4:${index + 1}`, off: 24, isOn: (cell) => underlineOf(cell) === style })),
+  { on: '7', off: 27, isOn: (cell) => cell.isInverse() !== 0 },
+  { on: '8', off: 28, isOn: (cell) => cell.isInvisible() !== 0 },
+  { on: '9', off: 29, isOn: (cell) => cell.isStrikethrough() !== 0 },
+  { on: '53', off: 55, isOn: (cell) => cell.isOverline() !== 0 },
 ]
 
 const ESC = '\x1b'
@@ -75,7 +79,7 @@ const LEFT = `${CSI}D`
 /** One column to the right in other words. Only let through where it keeps the cursor from waiting behind the last column. */
 const SETTLE = `${CSI}a`
 const WRAP_MODE = 7
-const LINES_OFF = LINES.map(({ off }) => `${CSI}${off}m`).join('')
+const LINES_OFF = [...new Set(LINES.map(({ off }) => `${CSI}${off}m`))].join('')
 /** Every line, though few may be needed. Nothing else in the text for the room is written with two numbers. */
 const LINES_ON = LINES.map(({ on, off }) => `${CSI}${off};${on}m`).join('')
 
@@ -188,7 +192,7 @@ export class RoomMaker {
       const cell = active.getLine(active.baseY + cursor.y)?.getCell(cursor.x, this.cell)
       const lines = LINES.filter(({ isOn }) => cell !== undefined && isOn(cell)).map(({ on }) => on)
       this.lineHandler?.dispose()
-      this.lineHandler = parser.registerCsiHandler({ final: 'm' }, ([, on]) => typeof on === 'number' && !lines.includes(on))
+      this.lineHandler = parser.registerCsiHandler({ final: 'm' }, ([, ...on]) => on.length > 0 && !lines.includes(on.flat().join(':')))
     }) + LINES_OFF
   }
 

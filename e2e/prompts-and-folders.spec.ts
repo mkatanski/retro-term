@@ -1,6 +1,6 @@
 import { mkdir, realpath, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { openChannel, showChannel } from './support/channels'
+import { holdShortcut, openChannel, showChannel } from './support/channels'
 import { expect, test } from './support/fixtures'
 import type { Terminal } from './support/terminal'
 
@@ -33,6 +33,16 @@ test('SHELL-09 a folder that is gone or on another machine gives the home direct
   await term.waitForText(/^there$/m)
   await openChannel(term, 4)
   expect(await folder(term)).toBe(home)
+})
+
+test('SHELL-09 NFR-08 a held key goes to three prompts a second at most', async ({ term }) => {
+  await term.run('repeat 40 echo; for i in {1..60}; do print -r -- $i; done')
+  for (let index = 0; index < 20; index += 1) await term.run(`echo p${index}`)
+  await term.run('repeat 60 echo')
+  expect(await holdShortcut(term, ['Meta', 'ArrowUp'], 1.2)).toBeGreaterThan(10)
+  const first = await term.waitForFirstRow((row) => row.startsWith('ready> echo p'))
+  // The first press goes to the command just before; then come at most four within 1.2 seconds.
+  expect(Number(first.slice('ready> echo p'.length))).toBeGreaterThanOrEqual(15)
 })
 
 test('SHELL-09 Cmd+Up and Cmd+Down go from prompt to prompt', async ({ term }) => {

@@ -36,7 +36,7 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
   layer.className = 'rt-panel-mouse'
   layer.hidden = true
 
-  let state: PanelState = initialState(options.settings.current)
+  let state: PanelState = { ...initialState(options.settings.current), hasScripting: options.hasScripting ?? true }
   let metrics = FIRST_METRICS
   let fontSize = 25
   let dialog: HTMLElement | null = null
@@ -240,6 +240,10 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
       layer.hidden = false
       dispatch({ type: 'resize', cols: metrics.cols, rows: metrics.rows, t })
       dispatch({ type: 'open', settings: options.settings.current, t })
+    },
+    goTo(row, t) {
+      heard(t)
+      dispatch({ type: 'go-to', row, t })
     },
     close(t) {
       heard(t)

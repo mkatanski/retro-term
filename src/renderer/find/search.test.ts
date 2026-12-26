@@ -68,6 +68,40 @@ describe('FIND-01 searching the text', () => {
     expect(places(searchWide('字漢')), 'the empty cell before the wrap is no blank').toEqual(['0:2-1:2'])
   })
 
+  it('TEXT-10 finds an emoji by itself, however many characters it has', async () => {
+    const { feed, search } = setup(30)
+    await feed('\u{1f468}\u200d\u{1f469}\u200d\u{1f467} \u{1f1f5}\u{1f1f1}\u{1f1f1}\u{1f1fa} \u{1f44d}\u{1f3fd} \u{1f44d} \u2764\ufe0f \u2764 1\ufe0f\u20e3 1')
+    expect(places(search('\u{1f468}\u200d\u{1f469}\u200d\u{1f467}'))).toEqual(['0:0-2'])
+    expect(places(search('\u{1f1f5}\u{1f1f1}'))).toEqual(['0:3-5'])
+    expect(places(search('\u{1f1f1}\u{1f1fa}'))).toEqual(['0:5-7'])
+    expect(places(search('\u{1f44d}\u{1f3fd} \u{1f44d}'))).toEqual(['0:8-13'])
+    // Some programs write U+FE0F behind a heart, some do not.
+    expect([search('\u2764'), search('\u2764\ufe0f')].map(places)).toEqual([['0:14-16', '0:17-18'], ['0:14-16', '0:17-18']])
+  })
+
+  it('TEXT-10 does not find a part of an emoji', async () => {
+    const { feed, search } = setup(30)
+    await feed('\u{1f468}\u200d\u{1f469}\u200d\u{1f467} \u{1f1f5}\u{1f1f1}\u{1f1fa}\u{1f1e6} \u{1f44d}\u{1f3fd} 1\ufe0f\u20e3 1')
+    // The two halves in the middle belong to two flags.
+    for (const part of ['\u{1f468}', '\u{1f469}', '\u{1f467}', '\u{1f1f1}\u{1f1fa}', '\u{1f1f1}', '\u{1f44d}', '\u{1f3fd}']) expect(places(search(part)), part).toEqual([])
+    expect(places(search('1'))).toEqual(['0:14-15'])
+  })
+
+  it('TEXT-10 finds the letters of a script that writes several in one place', async () => {
+    const { feed, search } = setup(30)
+    await feed('\u0e01\u0e33 \u0915\u094d\u0937\u093f')
+    expect(places(search('\u0e01'))).toEqual(['0:0-2'])
+    expect(places(search('\u0937'))).toEqual(['0:3-5'])
+  })
+
+  it('TEXT-10 knows emoji at a wrap', async () => {
+    const { feed, search } = setup(5)
+    await feed('abcd\u{1f468}\u200d\u{1f469}xyz\u{1f468}\u200d\u{1f469}x')
+    expect(places(search('d\u{1f468}\u200d\u{1f469}x'))).toEqual(['0:3-1:3'])
+    expect(places(search('\u{1f469}x'))).toEqual([])
+    expect(places(search('\u{1f468}\u200d\u{1f469}x'))).toEqual(['1:0-3', '2:0-3'])
+  })
+
   it('reads blanks that were never written, but not after the end', async () => {
     const { feed, search } = setup()
     await feed('a\x1b[4Gb')

@@ -11,7 +11,9 @@ function setup(actions: readonly ButtonAction[] = []) {
     t: 10,
     shown: 'terminal' as ScreenKind,
     findOpen: false,
+    listOpen: false,
     fullScreen: false,
+    secureByHand: false,
     settings: { ...DEFAULT_SETTINGS, buttons: [0, 1, 2, 3, 4].map((index) => actions[index] ?? null) } as Settings,
   }
   const board = createButtonBoard({
@@ -19,10 +21,12 @@ function setup(actions: readonly ButtonAction[] = []) {
     settings: () => state.settings,
     shown: () => state.shown,
     isFullScreen: () => state.fullScreen,
+    isSecureByHand: () => state.secureByHand,
     find: {
-      get isOpen() { return state.findOpen },
+      get mode() { return state.findOpen ? 'field' as const : null },
       close: () => { log.push('close find') },
     },
+    palette: { get isOpen() { return state.listOpen } },
     command: (command) => { log.push(`page ${command}`) },
     windowCommand: (command) => { log.push(`window ${command}`) },
     type: (text) => { log.push(`type ${JSON.stringify(text)}`) },
@@ -76,6 +80,15 @@ describe('createButtonBoard', () => {
     expect(on()).toEqual([true, true])
   })
 
+  it('SEC-03 is lit for as long as secure keyboard entry is on by hand', () => {
+    const { log, state, board, click } = setup([{ command: 'secure-input' }])
+    expect(board.faces(state.t)[0]).toMatchObject({ on: false, light: 0 })
+    click(1)
+    expect(log).toEqual(['page secure-input'])
+    state.secureByHand = true
+    expect(board.faces(state.t)[0]).toMatchObject({ on: true, light: 1 })
+  })
+
   it('CTRL-09 a switch says whether it is on, and lights its key', () => {
     const { state, board } = setup([{ command: 'radar' }, { command: 'toggle-sound' }, { command: 'phosphor-ice' }, { command: 'find' }, { command: 'channel-new' }])
     const on = (): (boolean | null)[] => board.faces(state.t).map((face) => face.on)
@@ -91,6 +104,22 @@ describe('createButtonBoard', () => {
     state.findOpen = true
     click(1)
     expect(log).toEqual(['page find', 'close find'])
+  })
+
+  it('PAL-01 the key of the list is lit while that is open, and closes it as its shortcut does', () => {
+    const { state, log, board, click } = setup([{ command: 'palette' }])
+    expect(board.faces(state.t)[0]).toMatchObject({ legend: 'LIST', light: 0, on: false })
+    state.listOpen = true
+    expect(board.faces(state.t)[0]).toMatchObject({ light: 1, on: true })
+    click(1)
+    expect(log).toEqual(['page palette'])
+  })
+
+  it('PAL-03 knows which key does nothing', () => {
+    const { board, claim } = setup([{ command: 'radar' }, null])
+    expect([1, 2].map(board.isIdle)).toEqual([false, true])
+    board.setClaims(new Map([[2, claim('SCAN')]]))
+    expect(board.isIdle(2)).toBe(false)
   })
 
   it('CTRL-10 shows the letters and the name of every key', () => {

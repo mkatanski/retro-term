@@ -53,6 +53,17 @@ describe('OSD (FX-06)', () => {
     expect(osd.text(21.9)).toBe('')
   })
 
+  it('INPUT-14 takes back a question that has been answered, and shows the text under it again', () => {
+    const osd = createOsd()
+    const grid = filled(40, 10)
+    osd.notice('2 LINES RUN AT ONCE. PASTE AGAIN?', 10, 4)
+    const { revision } = osd.apply(grid, BELOW, 10)
+    osd.clear()
+    expect(osd.text(10)).toBe('')
+    expect(osd.apply(grid, BELOW, 10)).toBe(grid)
+    expect(grid.revision).toBeGreaterThan(revision)
+  })
+
   it('draws a bar panel in three rows of the upper right without touching the source', () => {
     const osd = createOsd()
     const grid = filled(40, 10)

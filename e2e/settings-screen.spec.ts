@@ -1,10 +1,12 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { DEFAULT_SETTINGS, type Settings } from '../src/shared/settings'
 import { PROMPT } from './support/app'
 import { pressKeys, strike } from './support/chord'
 import { expect, test } from './support/fixtures'
 import { SMALLEST } from './support/geometry'
 import { difference, luminance, meanColor } from './support/pixels'
-import { commandRow, PAGES, SettingsScreen, type PageName } from './support/settings-screen'
+import { commandRow, pageId, PAGES, SettingsScreen, type PageName } from './support/settings-screen'
 import { pretendShells, SOME_SHELLS } from './support/shells'
 import type { Terminal } from './support/terminal'
 
@@ -33,6 +35,13 @@ const TURNS: Readonly<Record<SettingKey, Turn>> = {
   loadReaction: { page: 'Behaviour', keys: ['ArrowLeft'], to: false },
   slowScan: { page: 'Behaviour', keys: ['ArrowLeft'], to: false },
   idleMinutes: { page: 'Behaviour', keys: ['ArrowRight'], to: 10 },
+  restoreChannels: { page: 'Behaviour', keys: ['ArrowLeft'], to: false },
+  selectionKeys: { page: 'Text & Keys', keys: ['ArrowLeft'], to: false },
+  copyOnSelect: { page: 'Text & Keys', keys: ['ArrowRight'], to: true },
+  confirmPaste: { page: 'Text & Keys', keys: ['ArrowLeft'], to: false },
+  secureInput: { page: 'Text & Keys', keys: ['ArrowLeft'], to: false },
+  optionAsAlt: { page: 'Text & Keys', keys: ['ArrowRight'], to: 'left' },
+  historyLines: { page: 'Text & Keys', keys: ['ArrowRight'], to: 25_000 },
   sound: { page: 'Sound', keys: ['ArrowRight'], to: true },
   volume: { page: 'Sound', keys: ['ArrowRight'], to: 0.75 },
   hum: { page: 'Sound', keys: ['ArrowRight'], to: 0.55 },
@@ -47,6 +56,8 @@ const TURNS: Readonly<Record<SettingKey, Turn>> = {
   ligatures: { page: 'Picture', keys: ['ArrowRight'], to: true },
   api: { page: 'Programs', keys: ['ArrowLeft'], to: false },
   clipboardWrite: { page: 'Programs', keys: ['ArrowLeft'], to: false },
+  pictureFiles: { page: 'Programs', keys: ['ArrowLeft'], to: false },
+  scripting: { page: 'Programs', keys: ['ArrowRight'], to: true },
   // From the first entry, SYSTEM, to the one below it; from NEW CHANNEL to CLOSE CHANNEL.
   shell: { page: 'Programs', keys: ['Enter', 'ArrowDown', 'Enter'], to: '/bin/zsh' },
   buttons: { page: 'Buttons', row: 'button-1', keys: ['Enter', 'ArrowDown', 'Enter'], to: [{ command: 'channel-close' }, ...DEFAULT_SETTINGS.buttons.slice(1)] },
@@ -258,7 +269,7 @@ test('PANEL-04 a keyboard reaches every page and row, types a value, records a s
   for (const page of PAGES.slice(1)) {
     await term.press('ArrowRight')
     await expect(settings.tab(page)).toBeFocused()
-    await expect(settings.dialog).toHaveAttribute('data-page', page.toLowerCase())
+    await expect(settings.dialog).toHaveAttribute('data-page', pageId(page))
     // Tab goes round once, over every row and back to the dial.
     const rows = await settings.rows()
     const seen: string[] = []
@@ -359,7 +370,7 @@ for (const size of SIZES) {
     // curvature, the inner end of the outer ones would be the name next to it.
     for (const page of [...PAGES].reverse()) {
       await settings.clickOn(settings.tab(page), page === 'Service' ? 0.02 : page === 'Picture' ? 0.98 : 0.5)
-      await expect(settings.dialog, page).toHaveAttribute('data-page', page.toLowerCase())
+      await expect(settings.dialog, page).toHaveAttribute('data-page', pageId(page))
     }
     await settings.clickOn(settings.dialog.getByRole('radio', { name: 'Green' }))
     await expect(term.root).toHaveAttribute('data-phosphor', 'green')
@@ -456,7 +467,7 @@ test('PANEL-06 the shell runs on behind the settings and hears no key, paste, cl
   await term.writeHome('listen.zsh', [
     // Every byte that arrives is shown at once. All mouse moves and changes of the focus are asked for.
     'stty raw -echo', "printf '\\e[?1003h\\e[?1006h\\e[?1004h\\e[2J\\e[Hlistening\\r\\n'",
-    '(until [[ -e go ]]; do sleep 0.02; done; seq 1 400 | tr "\\n" ","; printf "\\r\\nall there\\r\\n") &',
+    '(until [[ -e go ]]; do sleep 0.02; done; seq 1 400 | tr "\\n" ","; printf "\\r\\nall there\\r\\n"; : > done) &',
     'exec cat -v',
   ].join('\n'))
   await term.setClipboard('pasted')
@@ -475,6 +486,8 @@ test('PANEL-06 the shell runs on behind the settings and hears no key, paste, cl
   await term.page.mouse.wheel(0, 200)
   await term.page.mouse.click(x, y, { button: 'right' })
   await expect(settings.dialog).toBeVisible()
+  // On a busy machine the job may need longer than all of this.
+  await expect.poll(() => existsSync(join(term.dirs.home, 'done'))).toBe(true)
   await settings.close()
 
   await term.waitForText(/^all there$/m)

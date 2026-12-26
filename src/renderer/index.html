@@ -38,8 +38,33 @@
       />
       <div data-testid="find-count" id="find-count" role="status"></div>
     </div>
+    <!-- The tube draws it as a line of light above the text. -->
+    <div data-testid="progress" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" hidden></div>
+    <!-- Has the keyboard in copy mode. What it does is drawn on the tube, and told below it. -->
+    <div data-testid="copy-mode" role="application" aria-label="Copy mode" tabindex="-1" hidden></div>
+    <div data-testid="copy-line" role="status"></div>
+    <!-- The command palette: a field with the list of what it finds. The tube draws both. -->
+    <div data-testid="palette" hidden>
+      <input
+        data-testid="palette-field"
+        type="text"
+        role="combobox"
+        aria-label="Command palette"
+        aria-autocomplete="list"
+        aria-expanded="true"
+        aria-controls="palette-list"
+        autocapitalize="off"
+        autocomplete="off"
+        autocorrect="off"
+        spellcheck="false"
+      />
+      <div data-testid="palette-list" id="palette-list" role="listbox" aria-label="Commands, channels and settings"></div>
+      <div data-testid="palette-count" role="status"></div>
+    </div>
     <div data-testid="osd" role="status"></div>
     <div data-testid="radar" role="status" tabindex="-1"></div>
+    <!-- The padlock on the tube, in words. -->
+    <div data-testid="secure-input" role="status"></div>
     <div data-testid="message" role="alert"></div>
     <script type="module" src="./main.ts"></script>
   </body>

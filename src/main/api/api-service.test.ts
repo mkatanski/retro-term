@@ -66,6 +66,30 @@ describe('the interface on a real socket', () => {
     expect(api.page.gone).toEqual([])
   })
 
+  it('CHAN-10 a closed channel is none for programs: they are let go, and only when it is back they may return', async () => {
+    const { socket, token } = api.shell('one')
+    const client = connect(socket)
+    client.call(1, 'hello', { token })
+    await client.receive(1)
+    api.service.rest('one', true)
+    await client.closed
+    expect(api.page.gone).toEqual([1])
+
+    const early = connect(socket)
+    early.call(1, 'hello', { token })
+    expect(await early.receive(1)).toMatchObject([{ id: 1, error: { code: API_ERRORS.token } }])
+    await early.closed
+    // Another shell has nothing to do with it.
+    const other = connect(socket)
+    other.call(1, 'hello', { token: api.shell('two').token })
+    expect(await other.receive(1)).toMatchObject([{ id: 1, result: { protocol: 1 } }])
+
+    api.service.rest('one', false)
+    const back = connect(socket)
+    back.call(1, 'hello', { token })
+    expect(await back.receive(1)).toMatchObject([{ id: 1, result: { protocol: 1 } }])
+  })
+
   it('API-02 a shell that has ended takes its programs and its token along', async () => {
     const { socket, token } = api.shell('one')
     const client = connect(socket)

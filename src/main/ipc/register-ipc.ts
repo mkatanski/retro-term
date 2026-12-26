@@ -1,10 +1,15 @@
 import type { ApiAnswer, ApiNotice } from '@shared/api'
-import { IPC, type AppInfo, type DropDownState, type LinkOutcome, type PopUpContext, type ShellList, type WindowCommand } from '@shared/ipc'
+import { IPC, type AppInfo, type DockProgress, type DropDownState, type LinkOutcome, type OpenChannels, type PopUpContext, type RestoredChannels, type ShellList, type WindowCommand } from '@shared/ipc'
+import type { ScriptAnswer } from '@shared/scripting'
 import type { TextClipboard } from '../clipboard/clipboard'
 import type { PtyManager } from '../pty/pty-manager'
+import type { ReadPictureFile } from '../pictures/read-picture-file'
+import { parseScriptAnswer } from '../scripting/parse-answer'
+import type { SecureInput } from '../secure-input/secure-input'
 import type { SettingsStore } from '../settings/settings-store'
 import {
-  isCallCount, isCharCount, isId, isLink, isText, parseApiAnswer, parseApiNotice, parsePopUp, parseSize, parseSpawnOptions, parseWindowCommand,
+  isCallCount, isCharCount, isDockProgress, isId, isLink, isText, parseApiAnswer, parseApiNotice, parseOpenChannels, parsePictureRequest, parsePopUp, parseSize, parseSpawnOptions,
+  parseWindowCommand,
 } from './validate'
 
 /** The part of `ipcMain` this app uses. */
@@ -15,22 +20,29 @@ export interface IpcEndpoint<Event> {
 
 export interface IpcServices {
   readonly info: AppInfo
-  readonly ptys: Pick<PtyManager, 'spawn' | 'write' | 'resize' | 'ack' | 'kill' | 'job'>
+  readonly ptys: Pick<PtyManager, 'open' | 'write' | 'resize' | 'ack' | 'kill' | 'job' | 'rest'>
+  /** Those that come back after a restart (APP-17). */
+  readonly channels: { readonly restored: () => RestoredChannels | null; readonly remember: (channels: OpenChannels) => void }
   readonly settings: Pick<SettingsStore, 'get' | 'set'>
   readonly clipboard: TextClipboard
   readonly onWindowCommand: (command: WindowCommand) => void
   /** How many channels are calling. */
   readonly onCallsWaiting: (count: number) => void
+  /** How far the program in the channel shown is. */
+  readonly onDockProgress: (progress: DockProgress) => void
   readonly watchProcesses: (on: boolean) => void
   /** The page records a shortcut: nothing else may react to the keyboard meanwhile. */
   readonly captureShortcut: (on: boolean) => void
   readonly dropDownState: () => DropDownState
   readonly listShells: () => ShellList
   readonly openLink: (target: string) => Promise<LinkOutcome>
+  readonly readPicture: ReadPictureFile
   readonly popUpMenu: (context: PopUpContext) => void
   /** The page has drawn the monitor in another size. */
   readonly onWindowDrawn: () => void
+  readonly secureInput: Pick<SecureInput, 'show' | 'touched' | 'toggle'>
   readonly api: { readonly answer: (answer: ApiAnswer) => void; readonly notify: (notice: ApiNotice) => void }
+  readonly onScriptAnswer: (answer: ScriptAnswer) => void
 }
 
 /**
@@ -38,7 +50,7 @@ export interface IpcServices {
  * not trusted: every sender and every argument is checked. Bad requests fail, bad messages are dropped.
  */
 export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: Event) => boolean, services: IpcServices): void {
-  const { info, ptys, settings, clipboard, onWindowCommand, onCallsWaiting, watchProcesses, captureShortcut, dropDownState, api } = services
+  const { info, ptys, channels, settings, clipboard, onWindowCommand, onCallsWaiting, watchProcesses, captureShortcut, dropDownState, secureInput, api } = services
 
   const answer = (channel: string, run: (argument: unknown) => unknown): void => {
     ipc.handle(channel, (event, argument) => {
@@ -58,12 +70,18 @@ export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: E
   answer(IPC.ptySpawn, (options) => {
     const size = parseSpawnOptions(options)
     if (size === null) throw new TypeError(`${IPC.ptySpawn}: malformed size`)
-    return ptys.spawn(size)
+    return ptys.open(size)
   })
   answer(IPC.ptyJob, (id) => (isId(id) ? ptys.job(id) : null))
+  answer(IPC.channelsRestored, () => channels.restored())
   answer(IPC.shells, () => services.listShells())
   answer(IPC.linkOpen, (target) => (isLink(target) ? services.openLink(target) : 'refused'))
+  answer(IPC.pictureRead, (value) => {
+    const request = parsePictureRequest(value)
+    return request === null ? null : services.readPicture(request)
+  })
   answer(IPC.dropDownState, () => dropDownState())
+  answer(IPC.secureInputToggle, () => secureInput.toggle())
   answer(IPC.settingsGet, () => settings.get())
   answer(IPC.settingsSet, (patch) => settings.set(patch))
   answer(IPC.clipboardRead, () => clipboard.readText())
@@ -75,6 +93,7 @@ export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: E
   receive(IPC.ptyWrite, (id, data) => {
     if (!isId(id) || !isText(data)) return false
     ptys.write(id, data)
+    secureInput.touched(id)
     return true
   })
   receive(IPC.ptyResize, (id, cols, rows) => {
@@ -93,9 +112,24 @@ export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: E
     ptys.kill(id)
     return true
   })
+  receive(IPC.secureInputShow, (id) => {
+    if (id !== null && !isId(id)) return false
+    secureInput.show(id)
+    return true
+  })
+  receive(IPC.ptyRest, (id, on) => {
+    if (!isId(id) || typeof on !== 'boolean') return false
+    ptys.rest(id, on)
+    return true
+  })
   receive(IPC.callsWaiting, (count) => {
     if (!isCallCount(count)) return false
     onCallsWaiting(count)
+    return true
+  })
+  receive(IPC.dockProgress, (progress) => {
+    if (!isDockProgress(progress)) return false
+    services.onDockProgress(progress)
     return true
   })
   for (const [channel, run] of [[IPC.watchProcesses, watchProcesses], [IPC.captureShortcut, captureShortcut]] as const) {
@@ -114,9 +148,11 @@ export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: E
       return true
     })
   }
+  deliver(IPC.channelsOpen, parseOpenChannels, channels.remember)
   deliver(IPC.menuPopUp, parsePopUp, services.popUpMenu)
   deliver(IPC.apiAnswer, parseApiAnswer, api.answer)
   deliver(IPC.apiNotice, parseApiNotice, api.notify)
+  deliver(IPC.scriptAnswer, parseScriptAnswer, services.onScriptAnswer)
   receive(IPC.windowDrawn, () => {
     services.onWindowDrawn()
     return true

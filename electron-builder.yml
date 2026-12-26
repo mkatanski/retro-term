@@ -15,6 +15,10 @@ files:
   - '!node_modules/node-pty/**/*.test.js*'
 asarUnpack:
   - node_modules/node-pty/**
+  # Made by scripts/build-native.mjs.
+  - out/native/**
+# The scripting dictionary, when there is an addon that answers.
+afterPack: ./scripts/after-pack.mjs
 mac:
   category: public.app-category.developer-tools
   # Made by scripts/make-icon.mjs.

@@ -1,4 +1,4 @@
-import { PAGE_IDS, PAGE_LABELS, PAGE_STAMPS, type PageId } from '../catalog/rows'
+import { PAGE_IDS, PAGE_SHORT, PAGE_STAMPS, PAGE_STATIONS, type PageId } from '../catalog/rows'
 import { changedOnPage, pageIsWrong } from '../model/status'
 import { placeStops, spreadStops, stopsEnd, type Stop } from './stops'
 import type { Surface } from './surface'
@@ -18,10 +18,10 @@ export interface Dial {
  * else as short as on a front panel. All pages are in sight at every size, and none moves when another one opens.
  */
 export function dialStops(cols: number): Dial {
-  const plain = PAGE_IDS.map((page) => PAGE_LABELS[page])
-  const numbered = plain.map((name, index) => `${index + 1} ${name}`)
-  const stamps = PAGE_IDS.map((page) => PAGE_STAMPS[page])
-  for (const names of [numbered, plain, stamps]) {
+  const [plain, short, stamps] = [PAGE_STATIONS, PAGE_SHORT, PAGE_STAMPS].map((names) => PAGE_IDS.map((page) => names[page])) as [string[], string[], string[]]
+  // The tenth is on the digit 0, as on every keyboard.
+  const numbered = plain.map((name, index) => `${(index + 1) % 10} ${name}`)
+  for (const names of [numbered, plain, short, stamps]) {
     const stops = spreadStops(names, 1, cols - 2)
     if (stops !== null) return { names, stops }
     // Short of two columns, the first name starts in the first one: its frame stands in the margin then.

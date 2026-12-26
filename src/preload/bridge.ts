@@ -1,4 +1,5 @@
 import { IPC, type RetroTermBridge, type Unsubscribe, type WindowPlace } from '@shared/ipc'
+import type { ScriptRequest } from '@shared/scripting'
 
 type IpcListener = (event: unknown, ...args: unknown[]) => void
 
@@ -50,12 +51,16 @@ export function createBridge(ipc: RendererIpc, files: FilePaths): RetroTermBridg
   const onPlace = listenFromTheStart<WindowPlace>(IPC.windowPlace)
   const onFullScreen = listenFromTheStart<boolean>(IPC.windowFullScreen)
   const onLoad = listenFromTheStart<number>(IPC.systemLoad)
+  const onScript = listenFromTheStart<ScriptRequest>(IPC.scriptRequest)
 
   return {
     app: {
       info: () => ask(IPC.appInfo),
       setCallsWaiting: (count) => {
         ipc.send(IPC.callsWaiting, count)
+      },
+      setDockProgress: (progress) => {
+        ipc.send(IPC.dockProgress, progress)
       },
     },
     pty: {
@@ -73,12 +78,21 @@ export function createBridge(ipc: RendererIpc, files: FilePaths): RetroTermBridg
         ipc.send(IPC.ptyKill, id)
       },
       job: (id) => ask(IPC.ptyJob, id),
+      rest: (id, on) => {
+        ipc.send(IPC.ptyRest, id, on)
+      },
       onData: (listener) => listen(IPC.ptyData, listener),
       onExit: (listener) => listen(IPC.ptyExit, listener),
     },
+    channels: {
+      restored: () => ask(IPC.channelsRestored),
+      remember: (channels) => {
+        ipc.send(IPC.channelsOpen, channels)
+      },
+    },
     shells: { list: () => ask(IPC.shells) },
     links: { open: (target) => ask(IPC.linkOpen, target) },
-    files: { pathOf: (file) => files.getPathForFile(file) },
+    files: { pathOf: (file) => files.getPathForFile(file), readPicture: (request) => ask(IPC.pictureRead, request) },
     settings: {
       get: () => ask(IPC.settingsGet),
       set: (patch) => ask(IPC.settingsSet, patch),
@@ -93,6 +107,7 @@ export function createBridge(ipc: RendererIpc, files: FilePaths): RetroTermBridg
       popUp: (context) => {
         ipc.send(IPC.menuPopUp, context)
       },
+      onClosed: (listener) => listen(IPC.menuClosed, () => { listener() }),
     },
     window: {
       command: (command) => {
@@ -119,6 +134,13 @@ export function createBridge(ipc: RendererIpc, files: FilePaths): RetroTermBridg
       dropDownState: () => ask(IPC.dropDownState),
       onDropDownState: (listener) => listen(IPC.dropDownChanged, listener),
     },
+    secureInput: {
+      show: (id) => {
+        ipc.send(IPC.secureInputShow, id)
+      },
+      toggle: () => ask(IPC.secureInputToggle),
+      onChange: (listener) => listen(IPC.secureInputChanged, listener),
+    },
     api: {
       onRequest: (listener) => listen(IPC.apiRequest, listener),
       answer: (answer) => {
@@ -128,6 +150,12 @@ export function createBridge(ipc: RendererIpc, files: FilePaths): RetroTermBridg
         ipc.send(IPC.apiNotice, notice)
       },
       onGone: (listener) => listen(IPC.apiGone, listener),
+    },
+    script: {
+      onRequest: onScript,
+      answer: (answer) => {
+        ipc.send(IPC.scriptAnswer, answer)
+      },
     },
   }
 }

@@ -5,8 +5,8 @@ describe('parseKittyControl (IMG-01)', () => {
   it('has the defaults of the protocol', () => {
     expect(parseKittyControl('')).toEqual({
       action: 't', quiet: 0, format: 32, medium: 'd', compression: '', more: false, image: 0, number: 0, placement: 0,
-      width: 0, height: 0, x: 0, y: 0, cropWidth: 0, cropHeight: 0, cols: 0, rows: 0, offsetX: 0, offsetY: 0,
-      staysPut: false, z: 0, target: 'a', isVirtual: false, isRelative: false, keys: new Set(),
+      width: 0, height: 0, x: 0, y: 0, cropWidth: 0, cropHeight: 0, size: 0, offset: 0, cols: 0, rows: 0, offsetX: 0, offsetY: 0,
+      staysPut: false, z: 0, target: 'a', isVirtual: false, parent: 0, parentPlacement: 0, right: 0, down: 0, asks: '', values: new Map(),
     })
   })
 
@@ -17,7 +17,9 @@ describe('parseKittyControl (IMG-01)', () => {
     })
     expect(parseKittyControl('a=d,d=I,I=5')).toMatchObject({ action: 'd', target: 'I', number: 5 })
     expect(parseKittyControl('a=p,U=1')).toMatchObject({ isVirtual: true })
-    expect(parseKittyControl('a=p,P=4')).toMatchObject({ isRelative: true })
+    expect(parseKittyControl('a=p,P=4,Q=2,H=-3,V=5')).toMatchObject({ parent: 4, parentPlacement: 2, right: -3, down: 5 })
+    expect(parseKittyControl('a=t,t=f,S=100,O=20')).toMatchObject({ medium: 'f', size: 100, offset: 20 })
+    expect(parseKittyControl('a=q,e=f')).toMatchObject({ action: 'q', asks: 'f' })
   })
 
   it('ignores what it does not know and numbers that are none', () => {

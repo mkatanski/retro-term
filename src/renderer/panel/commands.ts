@@ -12,6 +12,6 @@ export const worksWithSettingsOpen = (command: CommandId): boolean => COMMANDS[c
  */
 export function worksWhileWriting(command: CommandId): boolean {
   if (command === 'channel-close') return true
-  if (command === 'radar' || command === 'focus-controls' || command.startsWith('button-')) return false
+  if (command === 'radar' || command === 'focus-controls' || command === 'palette' || command.startsWith('button-')) return false
   return worksWithSettingsOpen(command) && COMMANDS[command].group !== 'CHANNELS'
 }

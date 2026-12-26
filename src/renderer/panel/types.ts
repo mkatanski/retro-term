@@ -29,6 +29,8 @@ export interface SettingsPanelOptions {
   /** Receives the dialog and the layer that takes the mouse. */
   readonly root: HTMLElement
   readonly settings: { readonly current: Settings; set(patch: Partial<Settings>): void }
+  /** False where no script can reach the app; its row says so. */
+  readonly hasScripting?: boolean
   run(action: PanelAction): void
   captureShortcut(on: boolean): void
   copy(text: string): void
@@ -62,6 +64,8 @@ export interface SettingsPanel {
   readonly isOpen: boolean
   /** Takes the keyboard focus. Called while open, it only takes the focus back. */
   open(t: number): void
+  /** The row of this id gets the focus, on whatever page it is; while closed, as soon as the screen opens. */
+  goTo(row: string, t: number): void
   close(t: number): void
   setView(layout: ChassisLayout, dpr: number): void
   /** Its own, PANEL-07. */

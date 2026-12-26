@@ -1,4 +1,5 @@
 import type { Figure, FigureInput, Plot } from './plot'
+import { questionMark } from './shapes'
 
 /** Share of the running job that is done: the question comes in the middle of it. */
 const DONE = 0.62
@@ -27,10 +28,7 @@ function draw(plot: Plot, asks: boolean): void {
   plot.clear(qx, qy, qx + w, qy + h)
   s.strokes.rect(qx, qy, w, h, { width: 2.5, light: 1.7 })
   // A question mark, and an answer that is chosen beside one that is not.
-  const [mx, my, r] = [qx + u * 1.9, qy + u * 1.75, u * 0.75]
-  s.strokes.arc(mx, my, r, -Math.PI * 0.5, Math.PI * 0.85, { width: 2.5, light: 1.7 })
-  s.strokes.line(mx, my + r * 0.9, mx, my + r * 1.7, { width: 2.5, light: 1.7 })
-  s.strokes.dot(mx, my + r * 2.5, { width: s.exact(u * 0.35), light: 1.8 })
+  questionMark(s, qx + u * 1.9, qy + u * 1.75, u * 0.75)
   for (const [index, words] of [6.6, 4.6].entries()) s.strokes.line(qx + u * 3.6, qy + u * (1.3 + index * 1.1), qx + u * (3.6 + words), qy + u * (1.3 + index * 1.1), { width: 1.5, light: 0.7 })
   s.strokes.rect(qx + u * 3.6, qy + u * 3.6, u * 3, u * 1.2, { width: 2.5, light: 1.7 })
   s.strokes.rect(qx + u * 7.2, qy + u * 3.6, u * 3, u * 1.2, { width: 1.5, light: 0.6 })

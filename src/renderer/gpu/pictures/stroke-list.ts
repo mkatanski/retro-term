@@ -36,14 +36,18 @@ export class StrokeList implements VectorScene {
   }
 
   line(x0: number, y0: number, x1: number, y1: number, { width, light }: Pen): this {
-    const offset = this.#count * STROKE_FLOATS
-    if (offset === this.#strokes.length) {
-      const larger = new Float32Array(this.#strokes.length * 2)
-      larger.set(this.#strokes)
-      this.#strokes = larger
-    }
-    this.#strokes.set([x0, y0, x1, y1, width, light, 0, 0], offset)
+    this.#makeRoomFor(1)
+    this.#strokes.set([x0, y0, x1, y1, width, light, 0, 0], this.#count * STROKE_FLOATS)
     this.#count += 1
+    this.#revision += 1
+    return this
+  }
+
+  /** Everything from another drawing, as it is now. */
+  add({ strokes, count }: VectorScene): this {
+    this.#makeRoomFor(count)
+    this.#strokes.set(strokes.subarray(0, count * STROKE_FLOATS), this.#count * STROKE_FLOATS)
+    this.#count += count
     this.#revision += 1
     return this
   }
@@ -76,5 +80,15 @@ export class StrokeList implements VectorScene {
 
   circle(cx: number, cy: number, radius: number, pen: Pen): this {
     return this.arc(cx, cy, radius, 0, 2 * Math.PI, pen)
+  }
+
+  #makeRoomFor(more: number): void {
+    const needed = (this.#count + more) * STROKE_FLOATS
+    let { length } = this.#strokes
+    if (needed <= length) return
+    while (length < needed) length *= 2
+    const larger = new Float32Array(length)
+    larger.set(this.#strokes)
+    this.#strokes = larger
   }
 }

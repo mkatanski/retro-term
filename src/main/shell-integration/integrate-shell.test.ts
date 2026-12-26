@@ -18,7 +18,7 @@ describe('SHELL-06 integrateShell', () => {
 
   it('starts a plain login shell when it does not know the shell', () => {
     const installed = installShellIntegration(dir)
-    for (const shell of ['/opt/homebrew/bin/elvish', '/bin/sh', '/bin/tcsh']) expect(integrateShell(shell, { HOME: '/x' }, installed)).toEqual(PLAIN)
+    for (const shell of ['/opt/homebrew/bin/xonsh', '/bin/sh', '/bin/tcsh']) expect(integrateShell(shell, { HOME: '/x' }, installed)).toEqual(PLAIN)
   })
 
   it('starts a plain login shell when the scripts could not be written', () => {
@@ -38,9 +38,12 @@ describe('SHELL-06 integrateShell', () => {
     chmodSync(zshEnvFile(installed), 0o000)
     rmSync(installed.bashInit)
     rmSync(installed.fishInit)
+    rmSync(installed.elvishInit)
     expect(integrateShell('/bin/zsh', { HOME: '/x' }, installed)).toEqual(PLAIN)
     expect(integrateShell('/bin/bash', { HOME: '/x' }, installed)).toEqual(PLAIN)
     expect(integrateShell('/opt/homebrew/bin/fish', { HOME: '/x' }, installed)).toEqual(PLAIN)
+    // An older elvish would not start with -l.
+    for (const integration of [installed, null]) expect(integrateShell('/opt/homebrew/bin/elvish', { HOME: '/x' }, integration)).toEqual({ ...PLAIN, args: [] })
   })
 })
 
@@ -81,6 +84,16 @@ describe('SHELL-12 integrateShell', () => {
       expect(script.split(sequence)).toHaveLength(2)
     }
     expect(before).not.toContain('printf')
+  })
+
+  it('SHELL-13 has elvish read our file, which knows our commands and runs that of the user', () => {
+    const installed = install("elvish's")
+    const env = { HOME: '/x', XDG_CONFIG_HOME: '/x/config' }
+    expect(integrateShell('/opt/homebrew/bin/elvish', env, installed)).toEqual({ args: ['-rc', `${root}/elvish's/elvish-init.elv`], env, integrated: true })
+    const script = readFileSync(installed.elvishInit, 'utf8')
+    expect(script).toMatch(/^var commands = \[imgcat retro\]\n/)
+    expect(script).toContain(`\nvar script = '${root}/elvish''s/commands.sh'\n`)
+    expect(script).toContain('$runtime:rc-path')
   })
 
   it('starts nushell as a login shell, which reports by itself', () => {

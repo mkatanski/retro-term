@@ -2,6 +2,7 @@ import { continuation, type LineNumbers, type TerminalEngine, type TextSpan } fr
 import { LineScan } from './line-scan'
 import { MatchList } from './match-list'
 import { readRow } from './row-text'
+import { comparable } from './whole-signs'
 
 /** Seconds of work in one go: keys and frames must not wait for it (FIND-04). */
 const PIECE = 0.008
@@ -31,7 +32,7 @@ export class Search {
     this.engine = engine
     this.numbers = numbers
     this.ignoresCase = needle === needle.toLowerCase()
-    this.needle = needle.normalize('NFC')
+    this.needle = comparable(needle)
     this.settledScan = new LineScan(this.needle)
     this.settledRow = numbers.dropped
   }

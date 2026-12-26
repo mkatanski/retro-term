@@ -2,6 +2,7 @@ import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { describe, expect, it, vi } from 'vitest'
 import type { Channel } from '../channels'
 import type { ScenePlace } from '@shared/api'
+import type { Progress } from '../progress'
 import { createFakeStage, scene as sceneOf, type FakeStage } from '../api/testing'
 import { computeLayout, HOUSING } from '../chassis/layout'
 import { createTestSession } from '../terminal/testing'
@@ -14,7 +15,7 @@ const NEVER = Number.POSITIVE_INFINITY
 function setup(patch: Partial<Settings> = {}, reducedMotion = false) {
   const shell = createTestSession(20, 5)
   const boot = createTestSession(20, 5)
-  const scene = { isBooting: false, presentAt: 0, isSearching: false }
+  const scene = { isBooting: false, presentAt: 0, isSearching: false, progress: null as Progress | null }
   const stages: Partial<Record<ScenePlace, FakeStage>> = {}
   const show = (place: ScenePlace, next?: number): FakeStage => {
     const stage = createFakeStage(next === undefined ? {} : { next })
@@ -24,27 +25,29 @@ function setup(patch: Partial<Settings> = {}, reducedMotion = false) {
   }
   const covered = { col: -1 }
   const linked: unknown[] = []
-  const images = { visible: vi.fn(() => []), isAnimating: () => true }
+  const lying: unknown[] = []
+  const film = { next: NEVER }
+  const images = { visible: vi.fn(() => []), isAnimating: () => true, nextChange: () => film.next }
   const frame = { grid: boot.session.grid, vectors: null }
   const radarFrame = vi.fn(() => ({ ...frame, vectors: { strokes: new Float32Array(), count: 0, revision: 0 } }))
   const pictureOf = createScreenPictures({
     bootSession: () => (scene.isBooting ? boot.session : null),
     // Nothing else is asked of the pictures.
-    channel: () => ({ session: shell.session, images: images as unknown as Channel['images'] }),
+    channel: () => ({ session: shell.session, images: images as unknown as Channel['images'], progress: { at: () => scene.progress, nextChange: () => NEVER } }),
     panel: {
       frame: () => ({ ...frame, cursor: shell.session.cursor, highlighted: 'knob-glow' }),
       fontSize: 18.75, metrics: PANEL, isAnimating: () => false, nextChange: (t) => t + 1,
     },
     radar: { frame: radarFrame, nextChange: (t) => t + 1 / 30 },
     programs: { stage: (place) => stages[place] ?? null, get covered() { return [{ left: covered.col, top: 0, right: covered.col + 1, bottom: 5 }] } },
-    links: { draw: (grid, session) => { linked.push(session); return grid } },
+    links: { draw: (grid, session, over) => { linked.push(session); if (over !== undefined) lying.push(over.images); return grid } },
     isSearching: () => scene.isSearching,
     view: () => ({ layout: computeLayout({ width: 1283, height: 861 }), form: HOUSING, dpr: 2, fontSize: 25, metrics: TERMINAL }),
     settings: () => ({ ...DEFAULT_SETTINGS, ...patch }),
     reducedMotion: () => reducedMotion,
     presentAt: () => scene.presentAt,
   })
-  return { pictureOf, shell, boot, scene, images, radarFrame, show, covered, linked }
+  return { pictureOf, shell, boot, scene, images, film, radarFrame, show, covered, linked, lying }
 }
 
 describe('createScreenPictures', () => {
@@ -89,7 +92,22 @@ describe('createScreenPictures', () => {
   ] as const)('%s', (_, patch, reducedMotion, instantly) => {
     const { pictureOf, images } = setup(patch, reducedMotion)
     pictureOf('terminal', 3)
-    expect(images.visible).toHaveBeenCalledWith(3, TERMINAL, instantly)
+    expect(images.visible).toHaveBeenCalledWith(3, TERMINAL, { instantly, still: reducedMotion, isMonochrome: true })
+  })
+
+  it('IMG-07 looks again when a film has its next picture, and keeps to the idle rate while nothing else happens (NFR-03)', async () => {
+    const { pictureOf, shell, film, show } = setup()
+    film.next = 10.04
+    expect(pictureOf('terminal', 10)).toMatchObject({ next: 10.04, calm: false })
+    expect(pictureOf('terminal', 12)).toMatchObject({ next: 10.04, calm: true })
+    await shell.feed('x')
+    expect(pictureOf('terminal', 12.1).calm).toBe(false)
+    show('terminal', 7)
+    expect(pictureOf('terminal', 14)).toMatchObject({ next: 7, calm: true })
+    show('terminal', 20)
+    expect(pictureOf('terminal', 14).next).toBe(10.04)
+    film.next = NEVER
+    expect(setup().pictureOf('terminal', 99)).toMatchObject({ next: NEVER, calm: false })
   })
 
   it('RADAR-05 stands still with the effects off or reduced motion', () => {
@@ -101,6 +119,41 @@ describe('createScreenPictures', () => {
     expect(still({}, false)).toMatchObject([0, { still: false }])
     expect(still({ effects: 'off' }, false)).toMatchObject([0, { still: true }])
     expect(still({}, true)).toMatchObject([0, { still: true }])
+  })
+
+  it('TERM-13 draws progress above the text, and only on the terminal', () => {
+    const { pictureOf, scene } = setup()
+    scene.progress = { state: 'value', value: 40 }
+    expect(pictureOf('terminal', 0)).toMatchObject({ next: NEVER, metrics: TERMINAL })
+    expect(pictureOf('terminal', 0).vectors?.count).toBeGreaterThan(0)
+    expect(pictureOf('settings', 0).vectors).toBeNull()
+    scene.progress = null
+    expect(pictureOf('terminal', 0).vectors).toBeNull()
+  })
+
+  it('TERM-13 draws progress together with the scenes of programs, and goes on while the user searches', () => {
+    const { pictureOf, scene, show } = setup()
+    scene.progress = { state: 'value', value: 40 }
+    const alone = pictureOf('terminal', 0).vectors?.count ?? 0
+    show('terminal', 7)
+    expect(pictureOf('terminal', 0)).toMatchObject({ vectors: { count: alone + 1 }, next: 7 })
+    scene.isSearching = true
+    expect(pictureOf('terminal', 0).vectors?.count).toBe(alone)
+  })
+
+  it('TERM-13 NFR-03 the unknown moves at the idle rate while nobody does anything, and not at all where nothing may move', () => {
+    const { pictureOf, scene } = setup()
+    scene.progress = { state: 'unknown', value: null }
+    pictureOf('terminal', 0)
+    const later = pictureOf('terminal', 5)
+    expect(later.calm).toBe(true)
+    expect(later.next).toBeLessThanOrEqual(5 + 1 / 30)
+    scene.presentAt = 5
+    expect(pictureOf('terminal', 5.5).calm).toBe(false)
+    for (const { pictureOf: stillPictureOf, scene: stillScene } of [setup({ effects: 'off' }), setup({}, true)]) {
+      stillScene.progress = scene.progress
+      expect(stillPictureOf('terminal', 5).next).toBe(NEVER)
+    }
   })
 
   it('SCENE-02 lays scenes over the terminal, which stays as it is', async () => {
@@ -164,6 +217,16 @@ describe('createScreenPictures', () => {
     pictureOf('radar', 1)
     pictureOf('settings', 2)
     expect(linked).toEqual([shell.session, null, null])
+  })
+
+  it('LINK-03 tells the links which pictures lie over the text', () => {
+    const { pictureOf, images, lying } = setup()
+    const shown: never[] = []
+    images.visible.mockReturnValue(shown)
+    pictureOf('terminal', 0)
+    pictureOf('radar', 1)
+    expect(lying).toHaveLength(1)
+    expect(lying[0]).toBe(shown)
   })
 
   it('SCENE-02 FIND-01 nothing stands in front of the text while the user searches it', () => {

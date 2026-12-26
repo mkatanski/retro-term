@@ -1,4 +1,4 @@
-/** Twice what the scrollback keeps: pictures that take up more rows within a second have gone before anybody saw them. */
+/** Twice what a history of the usual length keeps: pictures that take up more rows within a second have gone before anybody saw them. */
 export const MOST_ROWS = 20_000
 
 export interface RowBudget {

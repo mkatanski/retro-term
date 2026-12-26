@@ -1,6 +1,6 @@
 import type { IBufferCell, IBufferLine } from '@xterm/headless'
 import { MAX_LINK_LENGTH } from '@shared/links'
-import { backColor, continuation, textColor, type TerminalEngine } from '../terminal'
+import { backColor, continuation, isPlaceholder, textColor, textContrast, type Palette, type TerminalEngine } from '../terminal'
 
 /** What is read of a terminal. */
 export interface ReadableTerminal extends Pick<TerminalEngine, 'cols' | 'rows'> {
@@ -13,7 +13,7 @@ export interface PlacedCharacter {
   readonly line: number
   readonly col: number
   readonly width: number
-  /** Differs where the text changes its colour. */
+  /** Differs where the text is drawn in another way, so that part of it may be harder to see. */
   readonly look: number
 }
 
@@ -30,7 +30,7 @@ const LONGEST_CHARACTER = 16
  * The text of the line around a row of the buffer, however often it is wrapped, but only as much of it as one address
  * can cover: a program may print a line of a million characters (LINK-05).
  */
-export function readAround({ buffer: { active: buffer }, cols }: ReadableTerminal, around: number): LinkText {
+export function readAround({ buffer: { active: buffer }, cols }: ReadableTerminal, around: number, palette: Palette): LinkText {
   const reach = Math.ceil(MAX_LINK_LENGTH / cols) + 1
   let first = around
   let last = around
@@ -47,8 +47,8 @@ export function readAround({ buffer: { active: buffer }, cols }: ReadableTermina
       const cell = content.getCell(col)
       const width = cell?.getWidth() ?? 1
       if (width === 0) continue
-      const chars = cell === undefined || isUnseen(cell) ? '' : cell.getChars()
-      characters.push({ at: text.length, line, col, width, look: cell === undefined ? 0 : lookOf(cell) })
+      const chars = cell === undefined || isUnseen(cell, palette) ? '' : cell.getChars()
+      characters.push({ at: text.length, line, col, width, look: cell === undefined ? 0 : lookOf(cell, palette) })
       text += chars === '' || chars.length > LONGEST_CHARACTER ? ' ' : chars
     }
   }
@@ -64,8 +64,18 @@ const PLAIN = 0x1000000
 const DARK = 0
 
 /** Written so that nobody sees it. An address must not go on in there, for it would lead elsewhere than it says (LINK-03). */
-const isUnseen = (cell: IBufferCell): boolean => cell.isInvisible() !== 0 || textColor(cell) === (backColor(cell) ?? DARK)
+function isUnseen(cell: IBufferCell, palette: Palette): boolean {
+  if (cell.isInvisible() !== 0 || isPlaceholder(cell)) return true
+  const field = backColor(cell, palette)
+  // On the bare glass a changed ANSI colour is made as light as it takes, even black. On a field of its own colour it stays hidden.
+  if (field === null && textContrast(cell, palette) !== null) return false
+  return textColor(cell, palette) === (field ?? DARK)
+}
 
-/** The same number for all text that looks the same. */
-const lookOf = (cell: IBufferCell): number =>
-  ((textColor(cell) ?? PLAIN) * 2 * PLAIN + (backColor(cell) ?? DARK)) * 2 + (cell.isDim() === 0 ? 0 : 1)
+const CONTRASTS: readonly ReturnType<typeof textContrast>[] = [null, 'visible', 'readable']
+
+/** The same number for all text that is drawn the same. It stays below 2 ** 52. */
+const lookOf = (cell: IBufferCell, palette: Palette): number => {
+  const colors = (textColor(cell, palette) ?? PLAIN) * 2 * PLAIN + (backColor(cell, palette) ?? DARK)
+  return (colors * CONTRASTS.length + CONTRASTS.indexOf(textContrast(cell, palette))) * 2 + (cell.isDim() === 0 ? 0 : 1)
+}

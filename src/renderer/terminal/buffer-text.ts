@@ -1,4 +1,5 @@
 import type { IBuffer, IBufferLine } from '@xterm/headless'
+import { withoutPlaceholders } from './placeholder'
 
 /** A run of text from one cell to another; lines count from the top of the scrollback, `endCol` is exclusive. */
 export interface TextSpan {
@@ -8,13 +9,14 @@ export interface TextSpan {
   readonly endCol: number
 }
 
-interface BufferPosition {
+export interface BufferPosition {
   readonly line: number
   readonly col: number
 }
 
 const WORD_SEPARATORS = new Set('()[]{}\'",;')
 
+const textOf = (line: IBufferLine, from?: number, to?: number): string => withoutPlaceholders(line.translateToString(false, from, to))
 const isBlank = (chars: string): boolean => chars.trim() === ''
 const isWordPart = (chars: string): boolean => !isBlank(chars) && !WORD_SEPARATORS.has(chars)
 
@@ -30,7 +32,7 @@ export function continuation(buffer: Pick<IBuffer, 'getLine' | 'length'>, line: 
 const isContinued = (buffer: IBuffer, line: number): boolean => continuation(buffer, line) !== null
 
 /** Columns of a line that hold text. A wide character that did not fit leaves an unwritten cell before the wrap. */
-function textColumns(buffer: IBuffer, line: number): number {
+export function textColumns(buffer: IBuffer, line: number): number {
   const cols = buffer.getLine(line)?.length ?? 0
   const gap = isContinued(buffer, line)
     && buffer.getLine(line)?.getCell(cols - 1)?.getChars() === ''
@@ -42,7 +44,7 @@ function textColumns(buffer: IBuffer, line: number): number {
 function characterAt(buffer: IBuffer, { line, col }: BufferPosition): BufferPosition & { chars: string; width: number } {
   const cell = buffer.getLine(line)?.getCell(col)
   if (cell?.getWidth() === 0 && col > 0) return characterAt(buffer, { line, col: col - 1 })
-  return { line, col, chars: cell?.getChars() ?? '', width: Math.max(1, cell?.getWidth() ?? 1) }
+  return { line, col, chars: withoutPlaceholders(cell?.getChars() ?? ''), width: Math.max(1, cell?.getWidth() ?? 1) }
 }
 
 function previousPosition(buffer: IBuffer, { line, col }: BufferPosition): BufferPosition | null {
@@ -94,11 +96,20 @@ export function logicalLineSpan(buffer: IBuffer, line: number): TextSpan {
 export function contentSpan(buffer: IBuffer): TextSpan | null {
   for (let line = buffer.length - 1; line >= 0; line -= 1) {
     const content = buffer.getLine(line)
-    if (content !== undefined && !isBlank(content.translateToString(true))) {
+    if (content !== undefined && !isBlank(textOf(content))) {
       return { startLine: 0, startCol: 0, endLine: line, endCol: content.length }
     }
   }
   return null
+}
+
+const isBefore = (lineA: number, colA: number, lineB: number, colB: number): boolean => lineA < lineB || (lineA === lineB && colA < colB)
+
+/** From the beginning of the first to the end of the last. */
+export function joinSpans(a: TextSpan, b: TextSpan): TextSpan {
+  const first = isBefore(b.startLine, b.startCol, a.startLine, a.startCol) ? b : a
+  const last = isBefore(a.endLine, a.endCol, b.endLine, b.endCol) ? b : a
+  return { startLine: first.startLine, startCol: first.startCol, endLine: last.endLine, endCol: last.endCol }
 }
 
 /** Columns of a line inside the span: `[from, to)`. */
@@ -107,12 +118,12 @@ export function spanColumns(span: TextSpan, line: number, cols: number): readonl
   return [line === span.startLine ? span.startCol : 0, line === span.endLine ? span.endCol : cols]
 }
 
-/** The part of one line inside the span exactly as it stands in the buffer. */
+/** The part of one line inside the span as it stands in the buffer, with a blank for each part of a picture. */
 export function lineText(buffer: IBuffer, span: TextSpan, line: number): string {
   const content = buffer.getLine(line)
   if (content === undefined) return ''
   const [from, to] = spanColumns(span, line, content.length)
-  return content.translateToString(false, from, to)
+  return textOf(content, from, to)
 }
 
 /** Text as it should be copied: wrapped lines joined, blanks at the end of a line dropped. */
@@ -123,11 +134,11 @@ export function spanText(buffer: IBuffer, span: TextSpan): string {
     if (content === undefined) continue
     const [from, to] = spanColumns(span, line, content.length)
     if (line < span.endLine && isContinued(buffer, line)) {
-      text += content.translateToString(false, from, Math.min(to, textColumns(buffer, line)))
+      text += textOf(content, from, Math.min(to, textColumns(buffer, line)))
       continue
     }
-    const part = content.translateToString(false, from, to)
-    text += isBlank(content.translateToString(true, to)) ? part.replace(/ +$/, '') : part
+    const part = textOf(content, from, to)
+    text += isBlank(textOf(content, to)) ? part.replace(/ +$/, '') : part
     if (line < span.endLine) text += '\n'
   }
   return text

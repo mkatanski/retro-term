@@ -43,16 +43,24 @@ function recorder(allowance = 1_000): Recorder {
   return { scanner, log }
 }
 
+/** What goes on to the terminal, when nothing has to wait. */
+function pass(scanner: StreamScanner, data: string): string {
+  const out: string[] = []
+  scanner.scan(data, (text) => { out.push(text) })
+  expect(out).toHaveLength(1)
+  return out[0] ?? ''
+}
+
 const scan = (data: string, allowance?: number): { out: string; log: string[] } => {
   const { scanner, log } = recorder(allowance)
-  return { out: scanner.scan(data), log }
+  return { out: pass(scanner, data), log }
 }
 
 describe('StreamScanner', () => {
   it('returns ordinary output as it is, the very same string', () => {
     const { scanner } = recorder()
     for (const data of ['ls -l\r\n', `${ESC}[1;34mdir${ESC}[0m\r\n`, 'zażółć 🙂', '', `${ESC}[?25l${ESC}[2J${ESC}[H`]) {
-      expect(scanner.scan(data)).toBe(data)
+      expect(pass(scanner, data)).toBe(data)
     }
   })
 
@@ -116,13 +124,13 @@ describe('StreamScanner', () => {
     ].join(''))
     for (let cut = 0; cut <= stream.length; cut += 1) {
       const { scanner, log } = recorder()
-      expect(scanner.scan(stream.slice(0, cut)) + scanner.scan(stream.slice(cut)), `cut at ${cut}`).toBe(whole.out)
+      expect(pass(scanner, stream.slice(0, cut)) + pass(scanner, stream.slice(cut)), `cut at ${cut}`).toBe(whole.out)
       expect(log).toEqual(whole.log)
     }
     for (const size of [1, 2, 3, 7]) {
       const { scanner, log } = recorder()
       let out = ''
-      for (let at = 0; at < stream.length; at += size) out += scanner.scan(stream.slice(at, at + size))
+      for (let at = 0; at < stream.length; at += size) out += pass(scanner, stream.slice(at, at + size))
       expect(out).toBe(whole.out)
       expect(log).toEqual(whole.log)
     }
@@ -158,7 +166,7 @@ describe('StreamScanner', () => {
       const text = start + data
       for (let cut = start.length; cut <= text.length; cut += 1) {
         const { scanner, log } = recorder()
-        expect(scanner.scan(text.slice(0, cut)) + scanner.scan(text.slice(cut)), `${data} cut at ${cut}`).toBe(`<!file>${rest}`)
+        expect(pass(scanner, text.slice(0, cut)) + pass(scanner, text.slice(cut)), `${data} cut at ${cut}`).toBe(`<!file>${rest}`)
         expect(log).toEqual(['dropped file'])
       }
     }
@@ -175,7 +183,7 @@ describe('StreamScanner', () => {
       const text = start + data
       for (let cut = 0; cut <= text.length; cut += 1) {
         const { scanner } = recorder()
-        expect(scanner.scan(text.slice(0, cut)) + scanner.scan(text.slice(cut)), `cut at ${cut}`).toBe(`<!file>${rest}`)
+        expect(pass(scanner, text.slice(0, cut)) + pass(scanner, text.slice(cut)), `cut at ${cut}`).toBe(`<!file>${rest}`)
       }
     }
   })
@@ -227,10 +235,65 @@ describe('StreamScanner', () => {
     const { scanner } = recorder()
     let same = true
     const started = performance.now()
-    for (let sent = 0; sent < 50_000_000; sent += chunk.length) same = scanner.scan(chunk) === chunk && same
+    for (let sent = 0; sent < 50_000_000; sent += chunk.length) same = pass(scanner, chunk) === chunk && same
     const elapsed = performance.now() - started
     expect(same).toBe(true)
     // About 20 ms on the machine this was written on; xterm needs well over a second for the same text.
     expect(elapsed).toBeLessThan(500)
+  })
+})
+
+describe('sequences that have to be waited for (IMG-08, IMG-11)', () => {
+  const settle = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 0) })
+
+  function waiting() {
+    const [out, answers]: [string[], ((text: string) => void)[]] = [[], []]
+    const scanner = new StreamScanner({
+      open: () => ({
+        allowance: { left: 1_000 },
+        read: (text, from, to) => {
+          LETTERS.lastIndex = from
+          return Math.min(to, from + (LETTERS.exec(text)?.[0].length ?? 0))
+        },
+        end: () => new Promise((resolve) => { answers.push(resolve) }),
+        drop: () => '',
+      }),
+      setMode: () => undefined, answerSize: () => '', reset: () => undefined,
+    })
+    return { scanner, out, answers, send: (data: string) => { scanner.scan(data, (text) => { out.push(text) }) } }
+  }
+  const picture = `${ESC}_Ga=T;AAAA${ST}`
+
+  it('keeps everything behind them back, in order, and passes on one piece for each that came', async () => {
+    const { out, answers, send } = waiting()
+    for (const data of [`a${picture}b`, 'c', `d${picture}`, '', 'e']) send(data)
+    expect(out).toEqual([])
+    answers[0]?.('<1>')
+    await settle()
+    expect(out).toEqual(['a<1>b', 'c'])
+    answers[1]?.('<2>')
+    await settle()
+    expect(out).toEqual(['a<1>b', 'c', 'd<2>', '', 'e'])
+  })
+
+  it('waits for several in one piece, one after the other', async () => {
+    const { out, answers, send } = waiting()
+    send(`${picture}${picture}x`)
+    expect(answers).toHaveLength(1)
+    answers[0]?.('<1>')
+    await settle()
+    answers[1]?.('<2>')
+    await settle()
+    expect(out).toEqual(['<1><2>x'])
+  })
+
+  it('passes on nothing more once it is closed', async () => {
+    const { scanner, out, answers, send } = waiting()
+    send(picture)
+    send('a')
+    scanner.dispose()
+    answers[0]?.('<1>')
+    await settle()
+    expect(out).toEqual([])
   })
 })

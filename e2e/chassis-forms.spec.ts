@@ -3,6 +3,7 @@ import type { Rect } from '../src/renderer/chassis/layout'
 import { openChannel, skipTime, startJob } from './support/channels'
 import { expect, test } from './support/fixtures'
 import { difference, meanColor, pixelAt } from './support/pixels'
+import { SettingsScreen } from './support/settings-screen'
 import type { Terminal } from './support/terminal'
 
 // The full screen of macOS is a double in main: a real one would take the whole display of whoever runs the tests.
@@ -79,7 +80,7 @@ test('APP-02 CHASSIS-09 a window that is too small for its new chassis grows', a
   await term.resizeWindow(802, 631)
   await term.shortcut('Cmd+,')
   await term.expectScreen('settings')
-  await term.press('5')
+  await new SettingsScreen(term).page('Window')
   const sizes = term.settingsPanel.getByRole('radiogroup', { name: 'Chassis size' })
   for (let step = 0; step < 3; step += 1) await term.press('ArrowDown')
   await expect(sizes.getByRole('radio', { name: '100 %' })).toBeFocused()

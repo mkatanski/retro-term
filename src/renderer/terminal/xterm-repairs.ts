@@ -1,4 +1,7 @@
 import type { Terminal } from '@xterm/headless'
+import { repairColors } from './color-repairs'
+import { repairPrint } from './print-repairs'
+import { repairRows } from './row-repairs'
 
 /** What is used here of the inside of @xterm/headless 6.0.0. */
 interface Lines {
@@ -22,7 +25,7 @@ interface ScreenBuffer {
 interface Internals {
   readonly _bufferService: { readonly buffers: { readonly normal: ScreenBuffer, readonly alt: ScreenBuffer } }
   readonly _inputHandler: {
-    readonly _parser: { reset(): void }
+    readonly _parser: { precedingJoinState: number, reset(): void }
     parse(data: string | Uint8Array, promiseResult?: boolean): Promise<boolean> | undefined
     eraseInDisplay(params: { readonly params: readonly number[] }, keepProtected: boolean): boolean
   }
@@ -37,11 +40,16 @@ const ALL = 2
  * - https://github.com/xtermjs/xterm.js/issues/6063 (rows without a line after a resize).
  * Any other exception while parsing costs the rest of that piece of output, not the terminal.
  *
+ * What else is wrong, `repairRows` and `repairPrint` say for whole signs, and `repairColors` for colours.
+ *
  * Returns what has to be called to resize it, which works around one more: see `reflowRight`. Drop this once a release
  * has the repairs.
  */
 export function repairXterm(terminal: Terminal): (cols: number, rows: number) => void {
   const { _bufferService: { buffers }, _inputHandler: handler } = internals(terminal)
+  repairRows(terminal)
+  repairPrint(terminal)
+  repairColors(terminal)
   const fillRows = (): void => {
     fill(buffers.normal, terminal.rows)
     fill(buffers.alt, terminal.rows)
@@ -75,6 +83,8 @@ export function repairXterm(terminal: Terminal): (cols: number, rows: number) =>
       restore()
     }
     fillRows()
+    // The cursor may stand behind another character now, which must not get the rest of a sign (TEXT-10).
+    handler._parser.precedingJoinState = 0
   }
 }
 

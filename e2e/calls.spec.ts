@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { closeBusyChannel, expectLamps, openChannel, showChannel, skipTime, startJob, startWire } from './support/channels'
+import { dock, setInFront } from './support/dock'
 import { expect, test } from './support/fixtures'
 import type { Terminal } from './support/terminal'
 
@@ -16,13 +17,6 @@ async function answer(term: Terminal, number: number): Promise<void> {
   await term.press('Shift')
   await expectCallLamp(term, false)
 }
-
-/** What the Dock has been asked for; in a test it is a double. */
-const dock = (term: Terminal): Promise<string[]> => term.app.evaluate(() => [...(globalThis.retroTermMain?.dock.calls ?? ['no double'])])
-
-/** As if the user had gone to another app, or come back. The window of a test never has the focus of the machine. */
-const setInFront = (term: Terminal, inFront: boolean): Promise<void> =>
-  term.app.evaluate((_, active) => { globalThis.retroTermMain?.dropDown.onActiveChange(active) }, inFront)
 
 /** Whether the page believes that its window has the keyboard. */
 const setWindowFocus = (page: Page, focused: boolean): Promise<void> =>

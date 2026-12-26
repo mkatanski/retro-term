@@ -11,6 +11,17 @@ export interface PointerLinks {
   open(target: string): void
 }
 
+/** What a click selects: nothing yet, and what stands around it. `output`: all that a command has printed (INPUT-19). */
+export type PressedUnit = 'character' | 'word' | 'line' | 'output'
+
+/** Somebody who reads the text with the mouse instead of the terminal: copy mode (SEL-05). Cells are those of the screen. */
+export interface PointerReader {
+  press(cell: CellPosition, unit: PressedUnit): void
+  extend(cell: CellPosition): void
+  /** Negative numbers towards older lines. */
+  scroll(lines: number): void
+}
+
 export interface PointerInputOptions {
   readonly surface: HTMLElement
   readonly session: TerminalSession
@@ -18,9 +29,18 @@ export interface PointerInputOptions {
   readonly onActivity: (kind: 'pointer') => void
   readonly focus: () => void
   readonly links: PointerLinks
+  /** Null while the mouse is for the terminal and its program. */
+  readonly reader: () => PointerReader | null
   readonly onMenu: (event: MouseEvent) => void
+  /** A selection of the terminal was made, and the button let go. */
+  readonly onSelected: () => void
   /** Aborting it removes every listener and stops scrolling. */
   readonly signal: AbortSignal
+}
+
+export interface AttachedPointer {
+  /** A button is held, and the program gets it all. */
+  readonly isReporting: boolean
 }
 
 type Button = Exclude<MouseLike['button'], null>
@@ -43,10 +63,16 @@ const arrowKey = (key: 'ArrowUp' | 'ArrowDown'): KeyLike => ({
 
 const isSameCell = (a: CellPosition | null, b: CellPosition): boolean => a?.col === b.col && a.row === b.row
 
+/** By the number of clicks. */
+const UNITS: readonly PressedUnit[] = ['character', 'word', 'line']
+
+const isPlainClick = (event: MouseEvent): boolean =>
+  event.type !== 'mousemove' && event.detail <= 1 && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey
+
 const isButton = (button: number): button is Button => button === 0 || button === 1 || button === 2
 
-/** Selecting, mouse reports, links, the menu and the wheel (INPUT-05, INPUT-08, INPUT-09, INPUT-12, LINK-02). */
-export function attachPointer({ surface, session, geometry, onActivity, focus, links, onMenu, signal }: PointerInputOptions): void {
+/** Selecting, mouse reports, links, the menu and the wheel (INPUT-05, INPUT-08, INPUT-09, INPUT-12, INPUT-16, LINK-02). */
+export function attachPointer({ surface, session, geometry, onActivity, focus, links, reader, onMenu, onSelected, signal }: PointerInputOptions): AttachedPointer {
   const wheelSteps = new WheelSteps()
   let gesture: Gesture | null = null
   let reportedCell: CellPosition | null = null
@@ -69,14 +95,28 @@ export function attachPointer({ surface, session, geometry, onActivity, focus, l
   }
 
   /** A program that asked for the mouse gets it, unless Shift is held. */
-  const isForProgram = (event: MouseEvent): boolean => session.modes.mouse !== 'none' && !event.shiftKey
+  const isForProgram = (event: MouseEvent): boolean => reader() === null && session.modes.mouse !== 'none' && !event.shiftKey
+
+  const press = (cell: CellPosition, unit: PressedUnit): void => {
+    const reading = reader()
+    const { selection } = session
+    if (reading !== null) reading.press(cell, unit)
+    else if (unit === 'character') selection.start(cell)
+    else if (unit === 'word') selection.word(cell)
+    else if (unit === 'line') selection.line(cell)
+    else session.selectOutput(cell)
+  }
+  const extend = (cell: CellPosition): void => { (reader() ?? session.selection).extend(cell) }
+  const scroll = (lines: number): void => {
+    const reading = reader()
+    if (reading === null) session.scrollLines(lines)
+    else reading.scroll(lines)
+  }
 
   const startSelection = (event: MouseEvent): void => {
     const cell = cellAt(event)
-    const clicks = (Math.max(1, event.detail) - 1) % 3
-    if (clicks === 0) session.selection.start(cell)
-    else if (clicks === 1) session.selection.word(cell)
-    else session.selection.line(cell)
+    const unit = UNITS[(Math.max(1, event.detail) - 1) % UNITS.length] ?? 'character'
+    press(cell, unit === 'line' && event.metaKey ? 'output' : unit)
     gesture = { kind: 'select', from: cell, moved: false, lastEvent: event }
   }
 
@@ -97,8 +137,8 @@ export function attachPointer({ surface, session, geometry, onActivity, focus, l
 
   const scrollSelection = (): void => {
     if (gesture?.kind !== 'select') return
-    session.scrollLines(autoScrollLines(gesture.lastEvent))
-    session.selection.extend(cellAt(gesture.lastEvent))
+    scroll(autoScrollLines(gesture.lastEvent))
+    extend(cellAt(gesture.lastEvent))
   }
 
   const dragSelection = (event: MouseEvent, selecting: Extract<Gesture, { kind: 'select' }>): void => {
@@ -106,14 +146,14 @@ export function attachPointer({ surface, session, geometry, onActivity, focus, l
     selecting.lastEvent = event
     if (!selecting.moved && isSameCell(selecting.from, cell) && autoScrollLines(event) === 0) return
     selecting.moved = true
-    session.selection.extend(cell)
+    extend(cell)
     if (autoScrollLines(event) === 0) stopAutoScroll()
     else autoScrollTimer ??= setInterval(scrollSelection, AUTO_SCROLL_INTERVAL)
   }
 
   const dragFromLink = (event: MouseEvent, from: CellPosition): void => {
     if (isSameCell(from, cellAt(event))) return
-    session.selection.start(from)
+    press(from, 'character')
     const selecting = { kind: 'select' as const, from, moved: false, lastEvent: event }
     gesture = selecting
     dragSelection(event, selecting)
@@ -122,6 +162,14 @@ export function attachPointer({ surface, session, geometry, onActivity, focus, l
   const endGesture = (): void => {
     gesture = null
     stopAutoScroll()
+  }
+
+  const letGo = (event: MouseEvent): void => {
+    const selecting = gesture?.kind === 'select' && reader() === null ? gesture : null
+    endGesture()
+    if (selecting === null) return
+    if (!session.selection.isEmpty) onSelected()
+    else if (!selecting.moved && isPlainClick(event) && isPlainClick(selecting.lastEvent) && session.modes.mouse === 'none') session.clickCommand(selecting.from)
   }
 
   surface.addEventListener('mousedown', (event) => {
@@ -147,7 +195,7 @@ export function attachPointer({ surface, session, geometry, onActivity, focus, l
     if (gesture === null) return
     if (event.buttons === 0) {
       if (gesture.kind === 'report') report(event, 'release', gesture.button)
-      endGesture()
+      letGo(event)
     } else if (gesture.kind === 'report') {
       report(event, 'move', gesture.button)
     } else if (gesture.kind === 'link') {
@@ -163,11 +211,11 @@ export function attachPointer({ surface, session, geometry, onActivity, focus, l
     else if (event.button !== 0) return
     // The second click of a double click would only open it twice.
     if (gesture.kind === 'link' && event.detail <= 1) links.open(gesture.target)
-    if (gesture.kind !== 'report' || event.buttons === 0) endGesture()
+    if (gesture.kind !== 'report' || event.buttons === 0) letGo(event)
   }, { signal })
 
   surface.addEventListener('mousemove', (event) => {
-    if (gesture === null && event.buttons === 0 && !event.shiftKey && session.modes.mouse === 'any') report(event, 'move', null)
+    if (gesture === null && event.buttons === 0 && isForProgram(event) && session.modes.mouse === 'any') report(event, 'move', null)
   }, { signal })
 
   surface.addEventListener('contextmenu', (event) => {
@@ -183,13 +231,23 @@ export function attachPointer({ surface, session, geometry, onActivity, focus, l
     const lines = wheelSteps.add(event, metrics.cellHeight, metrics.rows)
     if (lines === 0) return
     onActivity('pointer')
+    if (reader() !== null) {
+      scroll(lines)
+      return
+    }
     const { modes } = session
     const count = Math.abs(lines)
     const wheelReport = event.shiftKey ? '' : encode(event, lines < 0 ? 'wheel-up' : 'wheel-down', null)
     if (wheelReport !== '') session.send(wheelReport.repeat(count))
-    else if (modes.alternateScreen) session.input((encodeKey(arrowKey(lines < 0 ? 'ArrowUp' : 'ArrowDown'), modes) ?? '').repeat(count))
-    else session.scrollLines(lines)
+    else if (modes.alternateScreen) session.send((encodeKey(arrowKey(lines < 0 ? 'ArrowUp' : 'ArrowDown'), modes) ?? '').repeat(count))
+    else scroll(lines)
   }, { signal, passive: false })
 
   signal.addEventListener('abort', endGesture)
+
+  return {
+    get isReporting() {
+      return gesture?.kind === 'report'
+    },
+  }
 }

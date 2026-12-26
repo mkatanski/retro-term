@@ -5,8 +5,15 @@ const CURSOR_VISIBLE = 25
 const SGR_MOUSE = 1006
 const SGR_PIXEL_MOUSE = 1016
 const SYNCHRONIZED_OUTPUT = 2026
+const CLUSTERS = 2027
 /** An application that never ends its update must not freeze the picture (TERM-07). */
 const UPDATE_TIMEOUT = 1
+
+/**
+ * What DECRQM is told where xterm would be wrong. It would claim to know mouse reports in pixels, which we cannot send
+ * (0: unknown), and does not know that whole clusters are one sign, which nobody can turn off (3: always set, TEXT-09).
+ */
+const MODE_ANSWERS: ReadonlyMap<unknown, number> = new Map([[SGR_PIXEL_MOUSE, 0], [CLUSTERS, 3]])
 
 const CURSOR_STYLES: readonly CursorStyle[] = ['block', 'underline', 'bar']
 
@@ -61,10 +68,10 @@ export class PrivateModes {
     return false
   }
 
-  /** xterm would claim to know mouse reports in pixels, which we cannot send. */
   private answerModeQuery(mode: number | number[] | undefined): boolean {
-    if (mode !== SGR_PIXEL_MOUSE) return false
-    this.hooks.onReply(`\x1b[?${SGR_PIXEL_MOUSE};0$y`)
+    const answer = MODE_ANSWERS.get(mode)
+    if (answer === undefined) return false
+    this.hooks.onReply(`\x1b[?${String(mode)};${answer}$y`)
     return true
   }
 

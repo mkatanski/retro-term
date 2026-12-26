@@ -1,15 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import type { Channel } from '../channels'
+import type { Channel, UndoOutcome } from '../channels'
 import { createTuner } from './tuner'
 
-function setup({ free = true, open = 8, calls = true, boots = false } = {}) {
+interface Setup {
+  readonly free?: boolean
+  readonly open?: number
+  readonly calls?: boolean
+  readonly boots?: boolean
+  readonly undo?: UndoOutcome
+}
+
+function setup({ free = true, open = 8, calls = true, boots = false, undo = 'done' }: Setup = {}) {
   const log: string[] = []
   const keys = { t: 0, isRepeating: false }
   const tuner = createTuner({
     bank: {
       open: Array.from({ length: open }, (_, index) => ({ number: index + 1 }) as Channel),
-      openNew: () => {
-        log.push('open')
+      openNew: (folder) => {
+        log.push(folder === undefined ? 'open' : `open in ${folder ?? ''}`)
         return free
       },
       show: (number) => { log.push(`show ${number}`) },
@@ -18,6 +26,10 @@ function setup({ free = true, open = 8, calls = true, boots = false } = {}) {
         log.push('answer')
         return calls
       },
+      undoClose: () => {
+        log.push('undo')
+        return undo
+      },
     },
     screens: { uncover: () => { log.push('uncover') } },
     skipBoot: () => { if (boots) log.push('skip boot') },
@@ -25,6 +37,7 @@ function setup({ free = true, open = 8, calls = true, boots = false } = {}) {
     isRepeating: () => keys.isRepeating,
     onFull: () => { log.push('full') },
     closeShown: () => { log.push('close') },
+    onNoneClosed: () => { log.push('none') },
   })
   return { tuner, log, keys }
 }
@@ -62,6 +75,20 @@ describe('createTuner', () => {
     expect(log).toEqual(['uncover', 'open'])
   })
 
+  it('CHAN-09 brings a closed channel back to where it can be seen', () => {
+    const { tuner, log } = setup()
+    tuner.undoClose()
+    expect(log).toEqual(['uncover', 'undo'])
+  })
+
+  it('CHAN-10 says why none comes back', () => {
+    for (const [undo, reason] of [['full', 'full'], ['none', 'none']] as const) {
+      const { tuner, log } = setup({ undo })
+      tuner.undoClose()
+      expect(log).toEqual(['uncover', 'undo', reason])
+    }
+  })
+
   it('CALL-04 leaves everything as it is when nobody calls', () => {
     const some = setup()
     some.tuner.answer()
@@ -97,5 +124,12 @@ describe('createTuner', () => {
     const { tuner, log } = setup()
     for (let click = 0; click < 5; click += 1) tuner.step(1, 'press')
     expect(log.filter((entry) => entry === 'step 1')).toHaveLength(5)
+  })
+
+  it('SCRIPT-02 opens one in a certain folder, and says whether it could', () => {
+    const { tuner, log } = setup()
+    expect(tuner.openNew('/tmp')).toBe(true)
+    expect(log).toEqual(['uncover', 'open in /tmp'])
+    expect(setup({ free: false }).tuner.openNew('/tmp')).toBe(false)
   })
 })

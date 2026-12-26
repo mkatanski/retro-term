@@ -8,6 +8,7 @@ import { CloseGuard } from './close/close-guard'
 import { electronCloseDialog } from './close/electron-close-dialog'
 import { FakeCloseDialog } from './close/fake-close-dialog'
 import { CallBadge } from './dock/call-badge'
+import { DockProgressBar } from './dock/dock-progress'
 import { electronDock, electronDockPresence, useDevelopmentIcon } from './dock/electron-dock'
 import { RecordingDock } from './dock/recording-dock'
 import { DropDown } from './drop-down/drop-down'
@@ -16,8 +17,15 @@ import { FakeDropDownWindow } from './drop-down/fake-drop-down-window'
 import type { IpcServices } from './ipc/register-ipc'
 import { connectLinks } from './links/connect-links'
 import { RecordingDesk } from './links/recording-desk'
+import { RecordingLookUp } from './look-up/recording-look-up'
 import { RecordingPopUp } from './menu/recording-pop-up'
 import type { RunMode } from './run-mode'
+import { connectSecureInput } from './secure-input/connect-secure-input'
+import { RecordingSecureSwitch } from './secure-input/recording-secure-switch'
+import type { SecureInput } from './secure-input/secure-input'
+import type { AppleEvents } from './scripting/apple-events'
+import { connectScripting, type Scripting } from './scripting/connect-scripting'
+import { FakeAppleEvents } from './scripting/fake-apple-events'
 import type { SettingsStore } from './settings/settings-store'
 import { FakeRegistrar } from './shortcuts/fake-registrar'
 import { GlobalKey } from './shortcuts/global-key'
@@ -40,18 +48,29 @@ export interface ConnectWindowOptions {
   /** The programs that end with the window. */
   readonly jobs: () => Promise<readonly string[]>
   readonly clipboard: TextClipboard
+  /** The terminal device of a shell. */
+  readonly terminalOf: (id: string) => string | null
+  /** WindowServices.secureInput has another state. */
+  readonly onSecureInput: () => void
+  /** What the names of files are looked up with (APP-16). */
+  readonly home: string
+  readonly jobOf: (session: string) => Promise<string | null>
+  /** Scripts of the user (SCRIPT-01). */
+  readonly appleEvents: AppleEvents
 }
 
 export interface WindowServices
-  extends Pick<IpcServices, 'onCallsWaiting' | 'watchProcesses' | 'captureShortcut' | 'dropDownState' | 'onWindowCommand' | 'openLink' | 'popUpMenu'> {
+  extends Pick<IpcServices, 'onCallsWaiting' | 'onDockProgress' | 'watchProcesses' | 'captureShortcut' | 'dropDownState' | 'onWindowCommand' | 'openLink' | 'popUpMenu'> {
   /** While true the bounds of the window are not to be remembered. */
   readonly isAway: () => boolean
+  readonly secureInput: Pick<SecureInput, 'state' | 'show' | 'touched' | 'gone' | 'toggle'>
+  readonly scripting: Pick<Scripting, 'isThere' | 'answer'>
   /** The page was loaded anew or has crashed, and with it everything it had asked for. */
   readonly onPageLost: () => void
 }
 
 /** Connects the services that live and die with the window. In an e2e run doubles stand in for all that others could notice. */
-export function connectWindow({ window, mode, settings, send, jobs, clipboard }: ConnectWindowOptions): WindowServices {
+export function connectWindow({ window, mode, settings, send, jobs, clipboard, terminalOf, onSecureInput, home, jobOf, appleEvents }: ConnectWindowOptions): WindowServices {
   const contents = window.webContents
   const doubles = mode.e2e
     ? {
@@ -61,15 +80,25 @@ export function connectWindow({ window, mode, settings, send, jobs, clipboard }:
         closeDialog: new FakeCloseDialog(),
         fullScreen: new FakeFullScreen(),
         desk: new RecordingDesk(),
+        lookUp: new RecordingLookUp(),
         popUp: new RecordingPopUp(),
+        secureInput: new RecordingSecureSwitch(),
+        appleEvents: new FakeAppleEvents(appleEvents),
       }
     : null
 
-  const badge = new CallBadge(doubles?.dock ?? electronDock(app), { inFront: app.isActive(), enabled: settings.get().callDock })
+  const dock = doubles?.dock ?? electronDock(app, window)
+  const dockState = { inFront: app.isActive(), enabled: settings.get().callDock }
+  const badge = new CallBadge(dock, dockState)
+  const progress = new DockProgressBar(dock, dockState)
+  const refreshDock = (): void => {
+    badge.refresh()
+    progress.refresh()
+  }
   const form = (): ReturnType<typeof formOf> => formOf(settings.get())
   const isFullScreen = (): boolean => doubles?.fullScreen.isOn ?? window.isFullScreen()
   const dropDown = new DropDown({
-    window: doubles?.dropDown ?? electronDropDownWindow(app, window, electronDockPresence(app, badge)),
+    window: doubles?.dropDown ?? electronDropDownWindow(app, window, electronDockPresence(app, refreshDock)),
     displays: { all: listDisplays, underPointer: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) },
     form,
     hidesOnLeave: () => settings.get().dropDownHides && !closeGuard.isAsking,
@@ -134,9 +163,18 @@ export function connectWindow({ window, mode, settings, send, jobs, clipboard }:
   })
   const windowForm = new WindowForm({ window, form, workAreaOf, isAway: () => isFullScreen() || dropDown.holdsWindow })
 
+  const { secureInput, setInUse: useSecureInput } = connectSecureInput({
+    window, settings, terminalOf, double: doubles?.secureInput ?? null,
+    onChange: (state) => {
+      send(IPC.secureInputChanged, state)
+      onSecureInput()
+    },
+  })
+
   const applySettings = (): void => {
     const current = settings.get()
     badge.setEnabled(current.callDock)
+    progress.setEnabled(current.callDock)
     globalKey.set(resolveShortcuts(current.shortcuts)['drop-down'])
     windowForm.update()
   }
@@ -145,6 +183,8 @@ export function connectWindow({ window, mode, settings, send, jobs, clipboard }:
 
   const setInUse = (inUse: boolean): void => {
     badge.setInFront(inUse)
+    progress.setInFront(inUse)
+    useSecureInput(inUse)
     if (!inUse) {
       dropDown.appLeft()
       return
@@ -183,6 +223,7 @@ export function connectWindow({ window, mode, settings, send, jobs, clipboard }:
   contents.on('dom-ready', () => {
     place.announce()
     fullScreen.announce()
+    scripting.pageReady()
     const known = mode.load ?? load.load
     if (known !== null) send(IPC.systemLoad, known)
   })
@@ -238,18 +279,28 @@ export function connectWindow({ window, mode, settings, send, jobs, clipboard }:
     else window.maximize()
   }
 
+  const scripting = connectScripting({
+    events: doubles?.appleEvents ?? appleEvents, settings, about: { name: app.name, version: app.getVersion() }, home, jobOf, terminalOf, send, onWindowCommand,
+  })
+
   return {
-    ...connectLinks({ window, send, clipboard, doubles }),
+    ...connectLinks({ window, send, clipboard, home, jobOf, doubles }),
     onCallsWaiting: (count) => { badge.setCalls(count) },
+    onDockProgress: (value) => { progress.set(value) },
     watchProcesses: (on) => { processes.setWatched(on) },
     captureShortcut: (on) => { capture.set(on) },
     dropDownState: () => globalKey.state,
     onWindowCommand,
     isAway: () => dropDown.holdsWindow,
+    secureInput,
+    scripting,
     onPageLost: () => {
+      scripting.pageLost()
       capture.end()
+      secureInput.letGo()
       processes.setWatched(false)
       badge.setCalls(0)
+      progress.set(null)
     },
   }
 }

@@ -111,13 +111,42 @@ afterEach(() => {
   }
 })
 
+describe('PAL-03 opening it on a row', () => {
+  const focusedRow = (): string | null => {
+    const focused = document.activeElement
+    const row = document.getElementById(focused?.getAttribute('aria-activedescendant') ?? '') ?? focused?.closest('[data-row]')
+    return row?.getAttribute('data-row') ?? null
+  }
+
+  it('has any row focused that was asked for while it was closed', () => {
+    const made = bench()
+    for (const { id } of ROWS) {
+      made.panel.goTo(id, made.t)
+      expect(made.panel.isOpen).toBe(false)
+      made.panel.open(made.t)
+      expect(focusedRow()).toBe(id)
+      made.panel.close(made.t)
+    }
+  })
+
+  it('remembers the page as if somebody had gone there, and stays where it is without such a row', () => {
+    const made = bench()
+    made.panel.goTo('volume', made.t)
+    made.panel.goTo('no such row', made.t)
+    made.panel.open(made.t)
+    expect(focusedRow()).toBe('volume')
+    made.panel.goTo('glow', made.t)
+    expect(focusedRow()).toBe('glow')
+  })
+})
+
 describe('PANEL-11 the hidden page', () => {
   it('is a modal dialog called Settings that says which page is open', () => {
     const made = opened()
     const element = dialog(made)
     expect([element.getAttribute('role'), element.getAttribute('aria-label'), element.getAttribute('aria-modal'), element.dataset.page]).toEqual(['dialog', 'Settings', 'true', 'picture'])
     expect(made.panel.isOpen).toBe(true)
-    press(made, 'Digit3')
+    press(made, pageKey('sound'))
     expect(dialog(made).dataset.page).toBe('sound')
   })
 
@@ -125,7 +154,7 @@ describe('PANEL-11 the hidden page', () => {
     const made = opened()
     expect(byRole(made, 'tablist', 'Pages')).toHaveLength(1)
     const tabs = byRole(made, 'tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Picture', 'Behaviour', 'Sound', 'Calls', 'Window', 'Programs', 'Buttons', 'Keys', 'Service'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Picture', 'Behaviour', 'Text & Keys', 'Sound', 'Calls', 'Window', 'Programs', 'Buttons', 'Keys', 'Service'])
     expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(PAGE_IDS.map((page) => String(page === 'picture')))
     const [panel] = byRole(made, 'tabpanel')
     expect(panel?.getAttribute('aria-labelledby')).toBe(tabs[0]?.id)
@@ -282,7 +311,7 @@ describe('PANEL-04 real focus is the drawn focus', () => {
 
   it('follows a click that assistive technology makes on an element', () => {
     const made = opened()
-    byRole(made, 'tab')[2]?.click()
+    byRole(made, 'tab')[3]?.click()
     expect([dialog(made).dataset.page, focusedName()]).toEqual(['sound', 'tab Sound'])
     byRole(made, 'switch', 'Sound')[0]?.click()
     expect([made.settings.sound, focusedName()]).toEqual([true, 'switch Sound'])
@@ -313,7 +342,7 @@ describe('PANEL-06 keys stay in the screen', () => {
 
   it('asks the app to close with Esc, and reopens on the last page and row', () => {
     const made = opened()
-    press(made, 'Digit4', 'ArrowDown', 'Escape')
+    press(made, pageKey('calls'), 'ArrowDown', 'Escape')
     expect([made.closes, made.panel.isOpen]).toEqual([1, false])
     made.panel.open(made.t)
     expect([dialog(made).dataset.page, focusedName()]).toEqual(['calls', 'switch Programs may call'])

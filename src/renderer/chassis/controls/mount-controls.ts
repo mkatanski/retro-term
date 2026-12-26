@@ -55,6 +55,8 @@ export interface ControlOptions {
   readonly drawer: { readonly isOpen: boolean; readonly out: number }
   /** Numbers of the calling channels: their lamps blink, so the light alone does not tell. */
   readonly calling: readonly number[]
+  /** Numbers of the channels with progress (TERM-15). */
+  readonly busy: readonly number[]
   readonly settingsOpen: boolean
   readonly keys: readonly ButtonFace[]
 }
@@ -219,7 +221,7 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
   }
 
   return {
-    update(layout, settings, leds, channels, { calling, settingsOpen, keys: faces, drawer }) {
+    update(layout, settings, leds, channels, { calling, busy, settingsOpen, keys: faces, drawer }) {
       if (layout !== placedFor) {
         arrange(layout)
         placedFor = layout
@@ -231,7 +233,7 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
       })
       keys.show(faces)
       phosphorSwitch.show(settings.phosphor)
-      channelSwitch.show(channels, calling)
+      channelSwitch.show(channels, { calling, busy })
       speaker.show(settings.sound)
       plate.show(settingsOpen)
       lamps.show(leds)

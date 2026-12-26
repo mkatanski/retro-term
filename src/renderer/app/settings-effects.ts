@@ -17,6 +17,8 @@ export interface SettingsEffectsOptions {
   readonly panel: Pick<SettingsPanel, 'settingsChanged'>
   /** The size of the text may be another one. */
   readonly fitView: () => void
+  /** The length of the history may be another one. */
+  readonly fitHistory: () => void
 }
 
 /**
@@ -36,7 +38,7 @@ export interface SettingsEffects {
   readonly load: number
 }
 
-export function createSettingsEffects({ now, page, channels, director, audio, osd, panel, fitView }: SettingsEffectsOptions): SettingsEffects {
+export function createSettingsEffects({ now, page, channels, director, audio, osd, panel, fitView, fitHistory }: SettingsEffectsOptions): SettingsEffects {
   let load = 0
   let pretended: number | null = null
 
@@ -53,6 +55,7 @@ export function createSettingsEffects({ now, page, channels, director, audio, os
     void audio.setEnabled(settings.sound)
     feelLoad(settings)
     fitView()
+    fitHistory()
   }
 
   return {

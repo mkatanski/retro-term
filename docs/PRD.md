@@ -1,7 +1,7 @@
 # retro-term: product requirements
 
-Status: the prototype (P0) and the second monitor (V2) are finished; this version (V3) adds the backlog, more shells and the programming interface, 2026-12-25. Look target: [`reference/target-look.png`](reference/target-look.png). Settings screen: [`design/settings-screen.md`](design/settings-screen.md). Interface for programs: [`api.md`](api.md). Planned next (V5), not built yet: [`PRD-V5.md`](PRD-V5.md).
-Priorities: **P0** = in the prototype, **V2** = in the second version (sections 4.14 to 4.24), **V3** = in the third (sections 4.25 to 4.30 and rows elsewhere), **P1** = later. IDs are stable: never renumber or reuse one.
+Status, 2026-12-26: everything up to the fifth version (V5) is built. What is still to be tried by hand stands in section 8. Look target: [`reference/target-look.png`](reference/target-look.png). Settings screen: [`design/settings-screen.md`](design/settings-screen.md). Interface for programs: [`api.md`](api.md). What V5 left out, and why: [`PRD-V5.md`](PRD-V5.md).
+Priorities: **P0** = in the prototype, **V2** = in the second version (sections 4.14 to 4.24), **V3** = in the third (sections 4.25 to 4.30 and rows elsewhere), **V4** = in the fourth (forms of the chassis), **V5** = in the fifth (sections 4.31 to 4.34 and rows elsewhere), **P1** = later. IDs are stable: never renumber or reuse one.
 
 ## 1. Problem and vision
 
@@ -22,11 +22,12 @@ retro-term is a real macOS terminal emulator (Electron). The whole window **is**
 5. The monitor is alive (V2): the tube ages and can be degaussed, feels the machine it is connected to, has channels, receives pictures, calls when something is ready, and watches over the processes when nobody is there.
 6. Everything the user can change, every shortcut included, is changed on the monitor's own screen, by keyboard or mouse (V2).
 7. The monitor can be programmed (V3): programs in it draw on the tube and use its lamps, keys and effects through an open interface, the same one that the app's own graphics go through.
-8. Regressions are caught by unit tests, Playwright e2e tests and lab screenshots.
+8. Everything can be done from the keyboard, and the usual comforts of a Mac terminal are there (V5): search, copy mode, a command palette, emoji, films, progress, passwords that nobody else hears.
+9. Regressions are caught by unit tests, Playwright e2e tests and lab screenshots.
 
 **Platform:** macOS on arm64 and x64 only. Stack: Electron 45, TypeScript 6 strict, node-pty 1.1, `@xterm/headless` 6, WebGPU + WGSL.
 
-**Non-goals (P1 or never):** splits, multiple windows, Windows and Linux builds, themes beyond the presets, plugins, signing and auto-update, animated pictures.
+**Non-goals (P1 or never):** splits, multiple windows, Windows and Linux builds, themes beyond the presets, plugins, signing and auto-update. Animated pictures were one until V5 (IMG-07).
 
 **Anti-goals**
 
@@ -104,6 +105,9 @@ Painted metal, matt, old. Vertical rust and dirt streaks of varying width run do
 | APP-12 | V2 | An error in the main process that nobody has caught stops nothing | It is written to `errors.log` in the user-data directory (the first 20 of a run); no dialog opens, and shells, window and shortcut go on | U |
 | APP-14 | V4 | Compact monitor (Cmd+Shift+M, setting, menu item with a tick): the window is only the tube with its surround | Tube, text and grid stay in their place on the display, and the shell hears of no other size; the same again gives the window back its old bounds. The surround drags and resizes the window. The app starts in the form it was left in | U E |
 | APP-15 | V4 | In native full screen (a space of macOS of its own) there is no housing either; the surround reaches the edges of the display. A window that merely fills the desktop is an ordinary window with its housing | A window with the bounds of the work area keeps its housing; only what macOS reports as full screen changes the form. Leaving it brings back the form from before, or the one chosen meanwhile | U E M |
+| APP-16 | V5 | Look Up: a word under the pointer in the dictionary of macOS, a file that exists in Quick Look; by the context menu; the word also by force click or a tap with three fingers. Quick Look by force click is postponed: see section 10 | The menu names it only where there is a word or a file. Only on the user's own hand; only local files, relative ones from the folder of OSC 7; never a file on another host | U M |
+| APP-17 | V5 | Channels come back after a restart (setting `restoreChannels`, on): their numbers, their shells, their folders, and which one was shown | Three channels in three folders, quit, start: the same three. A folder that is gone gives the home folder, a shell that is gone the next choice (SHELL-10). Also after a crash | U E |
+| APP-18 | V5 | Only that is stored: no text, no title, no command, no environment. The file belongs to the user alone (0600), is written atomically, and a damaged one gives one ordinary channel | As stated. No program is started again: what comes back is a fresh shell | U E |
 
 The default shortcuts are listed in `src/shared/commands.ts` and can be changed (4.15). Clear keeps the prompt, all its lines, and the command being typed. V2 moved closing the window from Cmd+W to Cmd+Shift+W, because Cmd+W closes a channel; closing the last channel closes the window.
 
@@ -115,8 +119,8 @@ Builder note, measured on Electron 45.8.2: after a second GPU process crash `req
 |---|---|---|---|---|
 | TERM-01 | P0 | `@xterm/headless` parses and holds state; our code only reads snapshots | vim opens, edits and saves a file; less pages a file; tmux splits; htop, ssh and Claude Code draw correctly and take input. Tests skip a tool that is not installed | E M |
 | TERM-02 | P0 | Attributes: bold, dim, italic, underline, strikethrough, inverse, hidden, and their combinations. Blink runs at 1 Hz, steady under reduced motion (builder's call) | Lab scene `attributes` shows each one distinctly in all four presets | U L |
-| TERM-03 | P0 | Unicode 11 widths, combining marks, wide cells | `ł`, `é` as e + U+0301, `漢` and an emoji take 1, 1, 2 and 2 columns, and the cursor lands after them | U E |
-| TERM-04 | P0 | 10,000 lines of scrollback. Output does not move a scrolled-up view; typing returns to the bottom | After `seq 1 12000` line 2,500 is reachable and line 100 is gone; a scrolled view stays put while output arrives | U E |
+| TERM-03 | P0 | Unicode 11 widths, combining marks, wide cells. V5: characters that belong together are one (TEXT-08) | `ł`, `é` as e + U+0301, `漢` and an emoji take 1, 1, 2 and 2 columns, and the cursor lands after them | U E |
+| TERM-04 | P0 | 10,000 lines of scrollback, since V5 the default of a setting (TERM-16). Output does not move a scrolled-up view; typing returns to the bottom | After `seq 1 12000` line 2,500 is reachable and line 100 is gone; a scrolled view stays put while output arrives | U E |
 | TERM-05 | P0 | Alternate screen | Leaving vim or less restores the previous screen and scrollback exactly | E |
 | TERM-06 | P0 | Cursor: block, bar, underline, hidden, blinking as the app asks; hollow when the window is not focused | DECSCUSR 1-6 and DECTCEM each change the drawn cursor; blur turns it hollow | U L |
 | TERM-07 | P0 | Synchronized output (mode 2026) | No frame shows a half-applied update between begin and end; an unfinished one is released after 1 s | U |
@@ -124,6 +128,11 @@ Builder note, measured on Electron 45.8.2: after a second GPU process crash `req
 | TERM-09 | P0 | OSC 0/2 set the window title as plain text | Control characters are stripped and length is capped at 256 | U E |
 | TERM-11 | P0 | Resizing, also while output streams. Long lines rewrap, the alternate screen does not. PTY resizes are sent at most every 50 ms and the final size always (builder's call) | Resizing 20 times during `seq 1 200000`, down to the minimum size, leaves the last 1,000 lines complete and in order, with `stty size` equal to the grid | U E |
 | TERM-10 | V3 | Find in scrollback, OSC 8 links, OSC 52 clipboard write, kitty keyboard protocol (inline images: 4.20) | See 4.25 (LINK), 4.26 (FIND) and 4.27 (KBD, CLIP) | - |
+| TERM-12 | V5 | Programs find out about this without configuration: DECRQSS for SGR gives the attributes that are really set, and XTGETTCAP answers for `Smulx`, `Setulc`, `RGB`, `TN` and `Co` | `CSI 4:3 m` followed by DECRQSS says `4:3`. Neovim with its default settings draws curly lines under spelling mistakes and coloured ones under diagnostics (skip if it is not installed) | U E |
+| TERM-13 | V5 | OSC 9;4 shows progress as a thin line of light at the top edge of the raster, drawn by the tube: states 0 none, 1 value, 2 error, 3 unknown, 4 paused | Values are clamped to 0 to 100; damaged sequences are ignored; it covers no text; error and pause differ from the rest without blinking; `off` and reduced motion show state 3 without movement | U E L |
+| TERM-14 | V5 | It ends with state 0, with the command (133;D), a reset or the shell; without shell integration also 60 s after the last word of the program | A program that is killed leaves no line behind | U E |
+| TERM-15 | V5 | Other channels: the lamp of a channel with progress glows steadily between open and shown; the Dock icon shows the progress of the channel shown while another app is in front (follows `callDock`) | Progress still raises no call (CALL-02). Dock: a double | U E M |
+| TERM-16 | V5 | The length of the history can be set (setting `historyLines`: 1,000, 5,000, 10,000, 25,000, 50,000, 100,000; default 10,000), for all channels at once | More keeps what is there; less drops the oldest rows. The settings say what it may cost. FIND-04 and NFR-01 hold with 100,000 rows | U E |
 
 Builder note: in `@xterm/headless` 6.0.0 the public `modes` object has no field for mouse encoding (1006) or cursor visibility (25). Track these with parser handlers.
 
@@ -138,6 +147,11 @@ Builder note: in `@xterm/headless` 6.0.0 the public `modes` object has no field 
 | TEXT-05 | P0 | Cmd+= / Cmd+- / Cmd+0 zoom through the sizes in TEXT-01. At DPR 1 a step that would look the same is skipped | Each step changes the grid and `stty size`; Cmd+0 returns to the default; the size survives a restart | U E |
 | TEXT-06 | P0 | The glyph atlas grows or evicts safely | After 5,000 distinct glyphs have scrolled by, a full screen of mixed glyphs has none missing or wrong | U L |
 | TEXT-07 | V3 | Ligatures, off by default: `->` `=>` `<-` `<=` `>=` `==` `===` `!=` `!==` `|>` `<|` `::` `&&` `||` `//` and the longer arrows are drawn as one sign on the pixel grid of VT323 | The grid, the buffer, a copy and the width of the text do not change; the cell under the cursor and selected cells show their own letters; strokes join without a gap at every zoom step | U L |
+| TEXT-08 | V5 | Characters that belong together are one sign in one place (grapheme clusters, UAX #29): emoji joined by ZWJ, flags, skin tones, and U+FE0F, which makes an emoji two columns wide | Columns: family `👨‍👩‍👧` 2, flag `🇵🇱` 2 as one picture, `👍🏽` 2, `❤️` 2. `ł`, `é` as two code points, `漢` as before (TERM-03) | U E L |
+| TEXT-09 | V5 | Mode 2027 is answered as always on, so that programs count as we do | `CSI ? 2027 $ p` gives `CSI ? 2027 ; 3 $ y` | U |
+| TEXT-10 | V5 | Selecting, copying, finding, the mirror, the cursor and rewrapping treat a cluster as one character | It is copied whole, is never cut at the edge of the screen, and is found by the emoji itself | U E |
+| TEXT-11 | V5 | Underlines: straight, double, curly, dotted, dashed (`SGR 4:0` to `4:5`, 21, 24), and overline (53, 55) | Lab scene `attributes` tells them apart at every zoom step, through the CRT at default knobs; at 12.5 px they may fall back to straight | U L |
+| TEXT-12 | V5 | Underlines have a colour of their own (`SGR 58`, `59`), in all notations of 38 | COLOR shows it as given; a monochrome tube turns it into light of its phosphor (COLOR-02) that differs from the text; without one it follows the text | U L |
 
 ### 4.4 COLOR: phosphor presets
 
@@ -159,6 +173,8 @@ Starting values: amber is sampled from the finished picture, the rest are to be 
 | COLOR-04 | P0 | Text is always readable | Before CRT effects at default knobs: ANSI 1-7, 9-15 and default text reach 4.5:1 on the raster centre; ANSI 0, 8 and dim text 3:1; any ANSI pair with text colour different from background 3:1 (adjust the text per background) | U |
 | COLOR-05 | P0 | COLOR shows the ANSI palette, 256 colours and truecolor as given; only the 16 ANSI colours are subject to COLOR-04 | A truecolor cell equals its requested sRGB value before CRT effects | U L |
 | COLOR-06 | V2 | P7 behaves like the two-layer tube of old radar screens and counts as a monochrome preset for COLOR-02 to COLOR-04 | A new glyph peaks bluer than steady text. After text is erased the blue share of the trail falls first: 150 ms later the trail is yellow-green (OKLCH hue 100-150). It is below 5 % of text light after 1.5 s, and scrolling text stays readable | U L |
+| COLOR-07 | V5 | OSC 4 answers and sets the 256 colours, OSC 104 sets them back; per channel, until reset or closed, never stored | A query gives what the tube shows, ended the way the question was. A monochrome tube shows a set colour as light (COLOR-02); 0 to 15 keep their contrast (COLOR-04) | U E |
+| COLOR-08 | V5 | A change of colours that lights or darkens much of the screen counts as a flash (NFR-08) | A program that turns the palette over 50 times a second changes the picture at most 3 times; the last state is always shown | U |
 
 ### 4.5 CRT: the screen
 
@@ -214,18 +230,27 @@ Controls are invisible DOM elements placed over the drawn ones. Knob values are 
 | ID | P | Requirement | Acceptance criterion | V |
 |---|---|---|---|---|
 | INPUT-01 | P0 | xterm-compatible keys: arrows (normal and application mode), Home/End, PageUp/Down, Delete, F1-F12, Shift+Tab, Esc, Ctrl+letter, Ctrl+Space and Ctrl+[ \\ ] ^ _, modified arrows; Backspace sends 0x7F. Cmd+Left / Right / Backspace move to the line's start, its end, and delete to its start, as in every macOS text field: they send ^A / ^E / ^U. No other Cmd combination reaches the shell | A table-driven test covers every key and modifier listed | U |
-| INPUT-02 | P0 | Option is not Meta: Option+letter types what the layout gives | With the Polish layout ą ć ę ł ń ó ś ź ż and their capitals reach the shell as UTF-8, with no ESC before them. E: CDP `Input.dispatchKeyEvent` with Alt, key and text `ą`; M: a real layout | U E M |
+| INPUT-02 | P0 | Option is not Meta: Option+letter types what the layout gives, unless the user chooses otherwise (V5, INPUT-21) | With the Polish layout ą ć ę ł ń ó ś ź ż and their capitals reach the shell as UTF-8, with no ESC before them. E: CDP `Input.dispatchKeyEvent` with Alt, key and text `ą`; M: a real layout | U E M |
 | INPUT-03 | P0 | Dead keys and IME go through a hidden textarea; text in composition is shown at the cursor | Option+e, then e, sends one `é`; a Japanese IME commits once, with no doubled characters; Enter, Backspace and arrows during composition do not reach the shell. E: CDP `Input.imeSetComposition`; M: real input | E M |
 | INPUT-04 | P0 | Option+Left/Right send ESC b / ESC f, Option+Backspace sends ESC 0x7F, Option+Enter sends ESC CR | Word movement works in stock zsh; Option+Enter adds a line in Claude Code | U M |
-| INPUT-05 | P0 | Selection: drag, double-click word (ends at blanks and `()[]{}'",;`), triple-click line; dragging past the edge scrolls. It stays on its text while output scrolls and is cleared when that text changes or the grid is resized (builder's call) | Selected text equals the text in the buffer; wrapped lines join; trailing blanks are dropped | U E |
+| INPUT-05 | P0 | Selection: drag, double-click word (ends at blanks and `()[]{}'",;`), triple-click line; dragging past the edge scrolls. It stays on its text while output scrolls and is cleared when that text changes, the grid is resized (builder's call) or the user types (V5, SEL-07) | Selected text equals the text in the buffer; wrapped lines join; trailing blanks are dropped | U E |
 | INPUT-06 | P0 | Cmd+C copies the selection; with none it does nothing | Clipboard is exact; Ctrl+C still sends 0x03 | E |
-| INPUT-07 | P0 | Cmd+V pastes, bracketed when the app asked for it; line ends become CR; control characters except Tab and line ends are dropped. Without bracketed paste (`cat`, bash 3.2) lines run as they arrive (builder's call) | A paste of two lines at a zsh prompt runs nothing until Enter; an embedded `ESC [201~` cannot end the paste; 200 KB pasted into `cat > file` arrives whole | U E |
+| INPUT-07 | P0 | Cmd+V pastes, bracketed when the app asked for it; line ends become CR; control characters except Tab and line ends are dropped. Without bracketed paste (`cat`, bash 3.2) lines run as they arrive (builder's call), since V5 after a question (INPUT-14) | A paste of two lines at a zsh prompt runs nothing until Enter; an embedded `ESC [201~` cannot end the paste; 200 KB pasted into `cat > file` arrives whole | U E |
 | INPUT-08 | P0 | Wheel: scrollback, or mouse reports in mouse mode, or arrow keys in the alternate screen. Trackpad deltas add up to one line per cell height | Checked at the prompt, in `vim` with `mouse=a`, and in `less` | U E |
 | INPUT-09 | P0 | Mouse reporting: X10, normal, button and any-motion tracking, with SGR encoding, or the legacy one up to column 223 when 1006 is off. Shift+drag selects instead | A click in vim with `mouse=a` moves the cursor to the clicked cell | U E |
 | INPUT-10 | P0 | Mouse positions pass through the same curvature function as the shader; outside the grid they clamp to the nearest cell | At full curvature a click on the drawn centre of all four corner cells and the middle cell hits that cell | U E |
 | INPUT-11 | P0 | Focus reports (mode 1004) when asked | Blur and focus send `CSI O` and `CSI I` only while enabled | U |
 | INPUT-13 | P0 | A held key repeats: the macOS accent popup is off for this app (`ApplePressAndHoldEnabled` = false) | Holding `l` in vim keeps moving the cursor | M |
 | INPUT-12 | V3 | Files dropped on the glass insert their quoted paths, with a blank behind each. Context menu: Copy, Paste, Select All, Find, Clear, and for a link Open Link and Copy Link. A program that asked for the mouse gets the right button itself, unless Shift is held | A path with blanks, quotes and `$` arrives so that the shell reads it as one word; nothing runs; a name with control characters is refused | U E |
+| INPUT-14 | V5 | A paste that would run at once asks first, on the tube, unless turned off (setting `confirmPaste`, on): the program shown has not asked for bracketed paste, is not on the alternate screen, and the text holds a line end. The same paste again within 4 s goes in, as with Cmd+W (APP-11) | In `cat`, two lines, Cmd+V: nothing arrives and the OSD says `2 LINES RUN AT ONCE. PASTE AGAIN?`; the second Cmd+V pastes. At a zsh prompt, in vim and with a single line nothing asks | U E |
+| INPUT-15 | V5 | The question belongs to its text and its channel | Another clipboard, another channel or 4 s later it is asked anew; the menu and the context menu ask as well; the text that goes in is the one that was asked about | U E |
+| INPUT-16 | V5 | A click into the command being typed moves the shell's cursor there. Only at a prompt with shell integration, on the main screen, without a drag, a modifier or a mouse mode | Click into the third word of a command, also in a wrapped row and before `ł` and an emoji: a letter typed lands there. A click on output does what it does today | U E |
+| INPUT-17 | V5 | It never changes the command: a click behind its end goes to its end, and suggestions of the shell (zsh-autosuggestions, fish) are not accepted by it | With a suggestion shown, a click into it leaves the command line as it was | E |
+| INPUT-18 | V5 | A shell that wants the clicks gets them (`click_events=1` and `2` in OSC 133;A), in SGR notation | With `=2` rows count from the first row of the prompt | U E |
+| INPUT-19 | V5 | Cmd+triple click selects the whole output of the command under the pointer; on a link Cmd+click stays what it is (LINK-02). Command `select-output` (Cmd+Shift+O) does it for the last command, or in copy mode for the one under its cursor | From the row after the command to the row before the next prompt; also with output that is still running; without marks nothing happens | U E |
+| INPUT-20 | V5 | Copy on select (setting `copyOnSelect`, off): letting go of a selection made with the mouse copies it, and says so | A click alone copies nothing; matches and copy mode do not copy by themselves | U E |
+| INPUT-21 | V5 | Option as Alt (setting `optionAsAlt`: off, left, right, both; off). An Option key that is Alt sends ESC and the letter; the other one goes on typing what the layout gives | With `left`: left Option+B sends `ESC b`, right Option+A types `ą`; dead keys of the Alt side do not begin a composition; with the kitty protocol the modifier is reported. With `off` every byte is as today (INPUT-02, KBD-02) | U E M |
+| INPUT-22 | V5 | OSC 22 sets the shape of the pointer: set, push, pop and query, a stack of 16 for each screen buffer, the names of the specification | Our own shapes win: the hand over a link, everything beside the glass, a drag. Reset, and with shell integration the end of the command, bring the usual one back | U E |
 
 ### 4.9 FX: behaviour and effect levels
 
@@ -273,6 +298,7 @@ Chassis, lamps and OSD are the same at every level. In `off`, GLOW and INTERFERE
 | SHELL-10 | V3 | The shell can be chosen in the settings: that of the system, or any that is installed (`/etc/shells` and the usual places of Homebrew, MacPorts, Nix and Cargo). It counts for channels opened from then on | The list shows each shell once, by name and path; a chosen shell that is gone later falls back to the next choice and the settings say so | U E |
 | SHELL-11 | V3 | bash is as good as zsh: everything of SHELL-03 to SHELL-05, OSC 7, `imgcat` and `retro`, for the bash of macOS (3.2) and a current one | The same tests run for zsh and both versions of bash | U E |
 | SHELL-12 | V3 | fish and nushell have marks, exit codes and the working directory; every other shell (sh, dash, ksh, tcsh, ...) starts plain and works | fish through a file of ours that leaves the user's configuration alone, nushell by what it sends itself. Tests skip a shell that is not installed; sh, dash, ksh and tcsh run a command and exit | U E |
+| SHELL-13 | V5 | elvish has marks, exit codes and the working directory, through a file of ours that leaves the user's configuration alone | Like SHELL-12; the test skips when elvish is not installed | U E |
 
 Builder notes. macOS `/etc/zshrc` sets `HISTFILE=${ZDOTDIR:-$HOME}/.zsh_history`, so a naive shim moves the user's history into the shim folder: SHELL-03 checks this. A shim with only `.zshenv` avoids this (tested): it restores ZDOTDIR, sources the user's `.zshenv` and adds the hooks; zsh reads all other files itself. bash ignores `--init-file` in a login shell, so the init file must itself source `/etc/profile` and the first of `.bash_profile`, `.bash_login`, `.profile`. bash before 4.4 has no PS0, and a DEBUG trap would spoil `$_` and `PIPESTATUS` for the user, so there mark C is sent together with D: the fault LED goes out when the next command ends, not when it starts.
 
@@ -327,12 +353,13 @@ The monitor's own service mode, on the tube. Its look, its pages, every state an
 | KEYS-01 | V2 | All commands and their defaults stand in one table, `src/shared/commands.ts`, from which menu and settings are made | Defaults are valid and all different; the menu shows each command once with its shortcut | U E |
 | KEYS-02 | V2 | One spelling: `Cmd+Ctrl+Alt+Shift+Key` | Any order in the settings file is read, anything else dropped | U |
 | KEYS-03 | V2 | A recorded shortcut is the physical key | Cmd+Option+E is recorded although Option+e types ę | U E |
-| KEYS-04 | V2 | A shortcut can never take a key from the shell or from macOS: it holds Cmd, or Ctrl and Option, or is Ctrl+Tab or F13 to F20 | `Ctrl+C`, `Alt+A`, `F5`, `Cmd+Q` and `Cmd+Left` are refused, with the reason on screen | U E |
+| KEYS-04 | V2 | A shortcut can never take a key from the shell or from macOS: it holds Cmd, or Ctrl and Option, or is Ctrl+Tab or F13 to F20. V5: the only key ever taken is one `y`, with a selection made by the mouse (SEL-06); copy mode and the palette have the keyboard as the find line has it | `Ctrl+C`, `Alt+A`, `F5`, `Cmd+Q` and `Cmd+Left` are refused, with the reason on screen | U E |
 | KEYS-05 | V2 | Only differences from the defaults are stored | A default that changes in a later version reaches everyone who did not touch it | U |
 | KEYS-06 | V2 | Two commands never share a shortcut. Recording one that is in use says whose it is, and takes it over only when confirmed | The former owner shows none afterwards; menu and behaviour agree | U E |
 | KEYS-07 | V2 | A damaged list never breaks the app | Unknown commands and invalid entries are ignored one by one | U |
 | KEYS-08 | V2 | A change works at once, without restart | The new shortcut triggers the command and the old one does nothing, in the menu too | U E |
 | KEYS-09 | V2 | While one is being recorded no shortcut acts, the global one included | Pressing Cmd+W while recording closes nothing | U E |
+| KEYS-10 | V5 | New commands: `copy-mode` Cmd+Shift+C, `select-output` Cmd+Shift+O, `palette` Cmd+Shift+P, `channel-undo-close` Cmd+Shift+T, `secure-input` none | A user who has given one of these to another command keeps it (KEYS-05, KEYS-06) | U |
 
 ### 4.16 CHAN: channels
 
@@ -342,10 +369,12 @@ The monitor's own service mode, on the tube. Its look, its pages, every state an
 | CHAN-02 | V2 | New Channel (Cmd+T) takes the lowest free number and shows it. Choosing a free number opens a shell there. With 8 open the OSD says ALL CHANNELS IN USE | As stated; numbers never change while a channel is open | U E |
 | CHAN-03 | V2 | Switching: Cmd+Option+1 to 8, Cmd+Shift+] and [ through the open ones, the switch on the chassis, Cmd+J to one that calls | The mirror, the title, the cursor, the fault lamp and the mouse modes are those of the channel shown | U E |
 | CHAN-04 | V2 | Switching looks like a receiver losing sync: 0.2 s of roll and noise, a relay click, OSD CHANNEL 2 | Keys typed right after the shortcut reach the new channel. Nothing moves with `off` or reduced motion; NFR-08 holds when switching ten times a second | U E |
-| CHAN-05 | V2 | Close Channel (Cmd+W), and a shell that ends, leave the others alone and show the nearest open neighbour. The last one goes as before: collapse, then the window closes | The closed channel's processes are gone within 2 s, others run on. Output still in flight of a shell that ends is not lost in a channel that is shown | U E |
+| CHAN-05 | V2 | Close Channel (Cmd+W), and a shell that ends, leave the others alone and show the nearest open neighbour. The last one goes as before: collapse, then the window closes | The closed channel's processes are gone within 2 s, since V5 after the 10 s in which it can come back (CHAN-09); others run on. Output still in flight of a shell that ends is not lost in a channel that is shown | U E |
 | CHAN-06 | V2 | A channel in the background goes on parsing, answering queries and counting | 50 MB of output in the background neither slow down typing in the shown one (NFR-01) nor get lost | U E |
 | CHAN-07 | V2 | A shell that cannot start, or fails at once, tells its reason in its own channel; a key closes that channel | Other channels are untouched | U E |
 | CHAN-08 | V2 | The channel switch: a rotary knob pointing at the shown channel, 8 lamps around it: dark = free, dim = open, bright = shown, blinking slowly at under 1 Hz = calling (steady bright with reduced motion). Drag, wheel and arrow keys step through the open ones, a click on the knob goes to the next, a click on a lamp to that number | The slider Channel has value and text; every way works | U E L |
+| CHAN-09 | V5 | Undo Close Channel (Cmd+Shift+T): a channel closed with Cmd+W lives on unseen for 10 s and can be brought back, the latest first, with its shell, its program, its scrollback and its number, or the lowest free one | `sleep 100` goes on; output that arrived meanwhile is there. The OSD tells of it when the channel closes. After 10 s its processes end as in CHAN-05 | U E |
+| CHAN-10 | V5 | What waits to be ended is no burden: it raises no calls, is no channel for the API, does not count as open, and ends at once when the window closes or the app quits, without a question | With all 8 numbers taken again the OSD says ALL CHANNELS IN USE. A shell that ended by itself does not come back. Closing the last channel closes the window as before | U E |
 
 ### 4.17 CALL: something is ready
 
@@ -387,8 +416,15 @@ The monitor's own service mode, on the tube. Its look, its pages, every state an
 | IMG-02 | V2 | A picture belongs to its lines: it scrolls with them, comes back from the scrollback, goes when they are erased or overwritten, and never shows on the other screen buffer | As stated, also after a resize | U E |
 | IMG-03 | V2 | On a monochrome tube a picture is its luminance on the phosphor, with contrast fitted to the raster; in COLOR it keeps its colours | COLOR-02 holds for pictures | U L |
 | IMG-04 | V2 | It arrives like a transmission: line by line from the top in 1.2 to 2.5 s depending on its height, the line being written glows. Optional; at once with `off` or reduced motion | Text and input around it are not delayed; scrolling away and back does not start it again | U E L |
-| IMG-05 | V2 | Hostile data does no harm | At most 4096 x 4096 px and 32 MB encoded each; 256 MB decoded per app, the oldest go first; a broken or endless sequence is dropped without eating the text behind it or showing the rest of its data; pictures get at most 20,000 rows a second; no file is ever read or written (kitty file and shared-memory transfer are refused) | U |
+| IMG-05 | V2 | Hostile data does no harm | At most 4096 x 4096 px and 32 MB encoded each; 256 MB decoded per app, the oldest go first; a broken or endless sequence is dropped without eating the text behind it or showing the rest of its data; pictures get at most 20,000 rows a second; no file is ever written, and none was read until V5 (IMG-11) | U |
 | IMG-06 | V2 | `imgcat file…` works in zsh and bash without installing anything, unless the user has a command of that name | A PNG, a JPEG and a GIF show; the user's own `imgcat` wins; a file the terminal would not show is refused with the reason | U E |
+| IMG-07 | V5 | Kitty animations: frames (`a=f`), control (`a=a`: stop, wait, loop, loops, current frame, gaps), composition (`a=c`) with all keys of the specification | The answers and errors of the specification (ENOENT, EINVAL); gapless frames are never shown; default gap 40 ms | U E L |
+| IMG-08 | V5 | They play within our limits: only in the channel shown, at most 30 pictures a second, and never more than 3 flashes a second together with everything else (NFR-08): a frame that would be one too many waits. Reduced motion shows the first frame. Slow scan (IMG-04) applies to the first frame only | A black and white animation at 25 Hz stays under the limit by the meter of the tests; an unseen one costs no frames (NFR-03) | U E |
+| IMG-09 | V5 | Relative placements (`P`, `Q`, `H`, `V`) | They move and go with their parent; chains up to 8, then ETOODEEP; ECYCLE, ENOPARENT; the cursor does not move | U E |
+| IMG-10 | V5 | Unicode placeholders (`U=1`, U+10EEEE with diacritics; image in the text colour, placement in the underline colour) | A picture shows inside tmux and scrolls with its text; rows and columns that are left out follow from the left neighbour | U E L |
+| IMG-11 | V5 | Transfer by file (`t=f`) and temporary file (`t=t`), read by main | Regular files only, checked on the opened file, so that no device or pipe can hold us up; at most 32 MB; every failure gives the same answer. `t=t` is deleted afterwards, only in a temporary folder and only with `tty-graphics-protocol` in its path. Can be turned off (setting `pictureFiles`, on) | U E |
+| IMG-12 | V5 | Transfer by shared memory (`t=s`), read by main once and then unlinked. Needs the native addon, which `pnpm dist` builds; without it a query is refused, and programs fall back to another way | A picture of `shm_open` shows, and its object is gone. As with IMG-11 every failure gives the same answer after the same time, and an object that is no picture for certain stays where it is | U E |
+| IMG-13 | V5 | All delete commands of the specification, small and capital; all frames count towards the 256 MB of IMG-05 | A table of cases. The oldest pictures go first, whole, never single frames | U |
 
 ### 4.21 RADAR: nobody is here
 
@@ -438,9 +474,14 @@ The monitor's own service mode, on the tube. Its look, its pages, every state an
 | ID | P | Requirement | Acceptance criterion | V |
 |---|---|---|---|---|
 | FIND-01 | V3 | Cmd+F opens a line at the bottom of the tube; every match in the text and the scrollback is lit, the current one inverse, with its number and the count | Typing narrows it at once; matches across wrapped rows are found; the text under the line can be scrolled to | U E L |
-| FIND-02 | V3 | Return and Cmd+G go to the next older match, Shift+Return and Cmd+Shift+G to the next newer one, around the ends; Cmd+G works after the line is closed, too | The match is in view; the OSD is not needed | U E |
-| FIND-03 | V3 | Esc closes it and the view is where it was; Return, then Esc stays at the match and selects it. No key reaches the shell while it is open | As stated; output goes on being parsed | U E |
+| FIND-02 | V3 | From match to match by keys, also after the line is closed. Since V5 FIND-05, FIND-06 and FIND-08 say which: Return no longer moves on | The match is in view; the OSD is not needed | U E |
+| FIND-03 | V3 | Esc closes it and the view is where it was (V5: after Return FIND-07 holds). No key reaches the shell while it is open | As stated; output goes on being parsed | U E |
 | FIND-04 | V3 | Case counts only when the search has a capital. It costs no input latency with 10,000 lines | Searching runs in pieces of at most 8 ms | U |
+| FIND-05 | V5 | In the find line Up and Cmd+G go to the next older match, Down and Cmd+Shift+G to the next newer one, around the ends | With 4 matches: Up gives 3 of 4, Down 4 of 4 again. The caret in the field stays where it was. Cmd+C copies the current match when nothing is selected in the field | U E |
+| FIND-06 | V5 | Return accepts the match that is current, without moving on: the field gives the keyboard to copy mode, and the match is selected | After `cat ` and Return the count is still `4 of 4`; Cmd+C and `y` both put `cat ` on the clipboard | U E |
+| FIND-07 | V5 | Esc ends the search at once, from the field and from copy mode: no match is lit and nothing is selected. Without Return the view goes back to where it was; after it, it stays at the match | After one Esc the picture is the terminal's own, Cmd+C copies nothing, and the next key reaches the shell | U E |
+| FIND-08 | V5 | Cmd+G and Cmd+Shift+G without the line open copy mode at the next match of the last search | They never leave a selection behind that Esc does not clear | U E |
+| FIND-09 | V5 | The line says what its keys do, as far as there is room. Where it is short, the hints are left out first, then the count, never the field | At 78 columns: `UP/DOWN MORE  RETURN SELECT  ESC CLOSE`. At 40 columns there are field and count without hints | U L |
 
 ### 4.27 KBD and CLIP: what programs may ask of the keyboard and the clipboard
 
@@ -484,6 +525,66 @@ Every call, field and limit is documented in [`api.md`](api.md); the schema is `
 | PANEL-15 | V3 | A page for the keys: each of the five can be given a command from a list, a text, or nothing, by keyboard and mouse | PANEL-02 to PANEL-09, PANEL-11 and PANEL-13 hold for them | U E L |
 | PANEL-16 | V3 | A page for shell and programs: the shell from the list of those installed, asking before closing, the clipboard, the interface | The same | U E L |
 | PANEL-17 | V4 | Page WINDOW has rows for the size of the chassis and the compact monitor; the figure is a front view of the monitor as set | The same | U E L |
+| PANEL-18 | V5 | Every new setting has a row and every new command a place in the menu, on the keys page and in the palette. New settings: `selectionKeys`, `confirmPaste`, `secureInput`, `copyOnSelect`, `optionAsAlt`, `restoreChannels`, `historyLines`, `pictureFiles`, `scripting` | PANEL-02 holds. BEHAVIOUR would become too long: a page TEXT & KEYS takes what is about selecting, pasting and typing | U E |
+
+### 4.31 SEL: select and copy
+
+**Copy mode**: while it is on, the keyboard belongs to the text on the tube and not to the shell. The search ends in it, a shortcut starts it, and the mouse works in it.
+
+| ID | P | Requirement | Acceptance criterion | V |
+|---|---|---|---|---|
+| SEL-01 | V5 | Copy mode (command `copy-mode`, Cmd+Shift+C): a cursor of its own on the text, at first at the cursor of the terminal, or on the match after a search. A line at the bottom says `COPY`, the count of a search, and the keys | No key reaches the shell while it is on; output goes on being parsed, and the view and the cursor of the mode stay on their text while it arrives | U E L |
+| SEL-02 | V5 | It moves by the keys of vi and of the Mac: see the table below. The view follows | Each row of the table; across wrapped rows, wide characters and whole emoji (TEXT-08); at both ends of the scrollback | U E |
+| SEL-03 | V5 | `v` selects by character, `V` by line, from the cursor on; the same key again drops the selection; Shift with an arrow selects as in any Mac text | Selected text equals the buffer; wrapped lines join; trailing blanks are dropped (INPUT-05) | U E |
+| SEL-04 | V5 | `y` copies the selection, else the word under the cursor, ends the mode and says COPIED; `Y` does so with the whole line, Cmd+C copies and stays | The clipboard is exact, the light is gone after `y`, and the shell got nothing | U E |
+| SEL-05 | V5 | The mouse works in the mode: a click puts the cursor there, a drag, a double and a triple click select; then the keys go on from there | Drag over text, `y`: it is on the clipboard | U E |
+| SEL-06 | V5 | Outside of the mode, too, `y` copies what the **mouse** has selected, once, unless turned off (setting `selectionKeys`, on). It is the only key that is ever taken: not after Cmd+C, not when the selection is out of view, not with a modifier, not while something is being composed | Select with the mouse, `y`: copied, COPIED, selection gone, nothing in the shell. `y` again: it is in the shell. With the setting off, or after Cmd+C, the first `y` is in the shell | U E |
+| SEL-07 | V5 | A selection made with the mouse ends as soon as the user types: the key goes to the shell and the light goes out. Esc does the same | Select, type `ls`: nothing is lit, and `ls` stands at the prompt | U E |
+| SEL-08 | V5 | The mode ends by itself when its channel is left, when the settings, the radar or the find line open, and when its text is erased. Held keys that scroll the view step at most 3 times a second (NFR-08) | Nothing stays lit in the channel that was left; no key meant for the mode reaches a shell | U E |
+| SEL-09 | V5 | A screen reader hears that the mode began and ended, and what was selected | Status region `data-testid=copy-line`; the text of the selection is announced, at most 1000 characters | U E M |
+
+Keys of copy mode. Letters are taken as typed; where the layout has no Latin letters, the physical key counts.
+
+| Keys | |
+|---|---|
+| `h j k l`, arrows | one character or row |
+| `w b e`, Option+Left / Right | words, with the same word ends as a double click |
+| `0 ^ $`, Cmd+Left / Right | first column, first letter, end of the line |
+| `g`, `G` | top, bottom of the scrollback |
+| Ctrl+U, Ctrl+D, PageUp, PageDown | half a page, a page |
+| `[`, `]` | prompt before, after (SHELL-09) |
+| `n`, Return, `N`, Shift+Return | next older, newer match; without a search they do nothing |
+| `/`, Cmd+F | the find line, with the last search |
+| `v`, `V`, `o`, `y`, `Y` | select, select lines, other end of the selection, copy, copy the line |
+| Esc, `q`, Cmd+Shift+C | leave |
+
+### 4.32 SEC: passwords
+
+| ID | P | Requirement | Acceptance criterion | V |
+|---|---|---|---|---|
+| SEC-01 | V5 | While the program in the channel shown reads without an echo, and our window has the keyboard, secure keyboard entry of macOS is on: no other program can listen | On within 300 ms after `read -s`, `sudo` or the password question of `ssh` waits; off within 300 ms after it, and at once when the window loses the keyboard, the channel changes or the app quits | U E M |
+| SEC-02 | V5 | The user sees it: a steady sign on the tube while it is on, in every form of the monitor | It comes and goes without a flash, and it hides no text | E L |
+| SEC-03 | V5 | It can be turned off (setting `secureInput`, on) and switched on by hand (command `secure-input`, no shortcut), for what the app cannot see: a password asked for on another host or inside tmux | By hand it stays on until it is switched off, but still only while our window has the keyboard | U E |
+| SEC-04 | V5 | Automated runs never touch the real switch: it counts for the whole Mac | A double in main, `globalThis.retroTermMain.secureInput`; no test calls the Electron API | U E |
+| SEC-05 | V5 | Looking for it costs nothing that can be felt | Nothing is asked while nothing happens; at most 5 questions a second, only for the channel shown, only after output or a key; NFR-01 and NFR-03 hold | U E |
+
+### 4.33 PAL: the command palette
+
+| ID | P | Requirement | Acceptance criterion | V |
+|---|---|---|---|---|
+| PAL-01 | V5 | Command palette (command `palette`, Cmd+Shift+P): a list on the tube, over the terminal, of every command with its shortcut, every open channel with its number, title and folder, and every row of the settings | It is made from `COMMANDS` and the catalogue of the settings: a new command or setting is in it without further work. Channels, the search and output go on | U E L |
+| PAL-02 | V5 | Typing narrows it: parts of words and initials (`nc` finds New Channel), without regard to case and accents; the ones used last come first while nothing is typed | A table of cases; the order is always the same for the same input | U |
+| PAL-03 | V5 | Up, Down, Return and the mouse choose; Esc closes. A command acts as if its shortcut had been pressed; a setting opens the settings on its row | Commands that mean nothing now are dim and do nothing. No key reaches the shell | U E |
+| PAL-04 | V5 | Screen readers get a `combobox` with a `listbox` | Roles, names and the chosen option agree with the picture | U E |
+
+### 4.34 SCRIPT: AppleScript
+
+| ID | P | Requirement | Acceptance criterion | V |
+|---|---|---|---|---|
+| SCRIPT-01 | V5 | The packaged app has a scripting dictionary: the application with its channels; a channel with number, title, folder, and whether it is shown and busy | Script Editor opens the dictionary; `tell application "Retro-Term" to get number of channels` answers | M, and U behind the interface |
+| SCRIPT-02 | V5 | Commands: new channel (in a folder), show, close (always asks when a program runs in it, and the script gets an error meanwhile), press a command of the menu by its name. Nothing types into a shell | Each has a unit test at the place where an event becomes a command; bad input gives an error, never a crash | U E M |
+| SCRIPT-03 | V5 | Off until the user turns it on (setting `scripting`, off). macOS asks for its permission besides. A program in one of our own channels is refused, also after the user has allowed the app | Off: every order is refused. An event whose sender belongs to us, or whose sender cannot be made out, is refused | U M |
+| SCRIPT-04 | V5 | No event can read the text of a channel or the clipboard | There is no such word in the dictionary, and `press` refuses Copy, Paste and Clear | U |
 
 ## 5. Non-functional requirements
 
@@ -501,6 +602,7 @@ Numbers are targets to measure against on an Apple silicon Mac. The spike has me
 | NFR-08 | P0 | Photosensitivity | Never more than 3 flashes in any second, all our sources combined (bell, glitch, fresh text, flicker, activity LED); no saturated red full-screen flash. A flash is a pair of opposing changes in relative luminance of 10 % or more of the maximum. It counts from an area of a quarter of a 10 degree field of view on, which leaves out the lamps and the cursor (WCAG 2.3.1) | U E |
 | NFR-09 | P0 | Untrusted output | No escape sequence can run a command, read the clipboard or change a setting (writing the clipboard: CLIP-01), or keep the app busy or fill its memory: repeat counts end where the screen does, links are kept in bounds (LINK-05), a flood of pictures, of titles or of questions to the terminal leaves it usable | U E |
 | NFR-10 | P0 | Code rules | `pnpm check` passes: no `any`, no logic in `index.ts`, no inline eslint-disable | - |
+| NFR-11 | V5 | Memory of the history stays what the settings say | Measured in xterm alone at 120 columns: 10,000 rows take 18 MB, 100,000 take 156 MB. The app stays within 1.5 times that for each channel | U M |
 
 ## 6. Verification
 
@@ -512,7 +614,7 @@ Numbers are targets to measure against on an Apple silicon Mac. The spike has me
 | Manual | Checklist before a milestone closes | Finder start, HDR, Polish layout, IME, sound, ssh, Claude Code |
 
 - Test-first: each requirement gets a failing test before code. Its ID is in the test title, so `pnpm test:e2e -g INPUT-10` works.
-- `RETRO_TERM_E2E=1` keeps the window hidden, turns the boot sequence off, freezes time-based noise and keeps the clipboard in memory. `RETRO_TERM_BOOT=1` turns the boot sequence back on, `RETRO_TERM_NO_GPU=1` hides the GPU, `RETRO_TERM_LOAD` is the load of the machine, 0..1, and `RETRO_TERM_TAKEN` names a global shortcut that another app holds. `retroTermTest.passTime(seconds)` ages the burn-in and the radar's idle clock. Noise, flicker and "identical frames" are tested in the lab with running time.
+- `RETRO_TERM_E2E=1` keeps the window hidden, turns the boot sequence off, freezes time-based noise and keeps the clipboard in memory. `RETRO_TERM_BOOT=1` turns the boot sequence back on, `RETRO_TERM_NO_GPU=1` hides the GPU, `RETRO_TERM_LOAD` is the load of the machine, 0..1, and `RETRO_TERM_TAKEN` names a global shortcut that another app holds. `retroTermTest.passTime(seconds)` ages the burn-in, the radar's idle clock, the calls and the 10 seconds of a closed channel. In the main process `globalThis.retroTermMain` stands in for macOS: Dock, global shortcut, drop-down, full screen, dialogs, links, menu, dictionary and Quick Look (`lookUp`), and secure keyboard entry (`secureInput`), which would count for the whole Mac. Noise, flicker and "identical frames" are tested in the lab with running time.
 - e2e runs never show a window or steal focus, and use a temporary home and user-data directory, never the developer's own files.
 - A P0 requirement is done when its criterion passes by every way in its `V` column.
 
@@ -540,8 +642,9 @@ Numbers are targets to measure against on an Apple silicon Mac. The spike has me
 | M6 | V2: settings screen, channels, calls, ageing tube, load, pictures, radar, drop-down, icon | All V2 criteria pass; `pnpm check`, `pnpm test:e2e` and the look review are green |
 | M7 | V3: window without a rim, switches at the right, programmable keys, links and the rest of the backlog, shells, interface for programs | All V3 criteria pass; `pnpm check`, `pnpm test:e2e` and the look review are green |
 | M8 | V4: chassis of a fixed, chosen size, compact monitor, full screen without a housing | All V4 criteria pass; `pnpm check`, `pnpm test:e2e` and the look review are green |
+| M9 | V5: search and copy mode, emoji and underlines, safe pasting and passwords, channels that come back, palette, progress, films, colours and pointer shapes, AppleScript, shared memory | All V5 criteria pass or are postponed with a reason; `pnpm check`, `pnpm test:e2e` and the look review are green |
 
-State on 2026-12-25: everything a test can check is done up to M8, except fish and nushell, which are not installed on the Mac that runs the tests. The checks by hand (method M) of M5 to M8 are open; for M8 that is the native transition to full screen and back, which tests replace by a double.
+State on 2026-12-26: everything a test can check is done up to M9, except fish, nushell and elvish, which are not installed on the Mac that runs the tests. The checks by hand (method M) of M5 to M9 are open. For M8 that is the native transition to full screen and back, which tests replace by a double; for M9 each of them is postponed with its reason in [`PRD-V5.md`](PRD-V5.md), section 4.
 
 M2 and M3 can run in parallel once `computeLayout`, the settings schema and the frame uniforms are fixed.
 
@@ -581,7 +684,7 @@ Second version (V2), decided for the owner, who asked for all of it and for no q
 - The radar is the one screen after the boot log that is neither shell nor settings. It shows real processes, only when nobody is there, and one touch removes it. The key that wakes it is swallowed: whoever pressed it could not see where it would go.
 - Burn-in is faint and heals by itself. Degaussing does not cure burn-in on a real tube; here it does, because the owner wanted the two together.
 - Calls never show a program's text and are not sent to the Notification Centre: the lamp, the chime and the Dock are enough, and it needs no permission.
-- Kitty pictures from files or shared memory are refused, animations show their first frame (IMG-05).
+- Kitty pictures from files or shared memory are refused, animations show their first frame (IMG-05). V5 changed that: IMG-07 to IMG-13.
 - NFR-08 is judged by area, as in WCAG 2.3.1: what covers less than a quarter of a 10 degree field of view is no flash. Channels are the one thing that can turn the whole tube light and dark by a key, so a key held down, in the menu too, and a flick of the trackpad over the switch step through them at most 3 times a second. Presses of their own are not slowed down.
 - A change of the machine's load costs one frame and does not count as activity (NFR-03). A picture on which nothing moves is drawn again every 5 s while burn-in is on, so that ghosts come and go (TUBE-02).
 - Exactly one thing has the tube, the keys and the mouse: boot log, terminal, settings or radar. Settings or radar asked for during the boot log skip it. There are neither while the picture is missing or the monitor goes off, nor a radar over a shell that could not start.
@@ -628,7 +731,7 @@ Links, files and the clipboard:
 
 - An OSC 8 link looks as the program drew it until Cmd is held. Schemes that LINK-01 does not name are no links at all.
 - Addresses with letters outside ASCII are shown in their encoded form, so that a look-alike cannot pass for another host. The panel with the address takes at most half of the screen. Repeated clicks open a link once.
-- LINK-03: a plain address ends before text that cannot be seen (hidden, or in the colour of what is behind it). When it changes its colour on the way, the OSD shows all of it, for the rest may be too faint to read.
+- LINK-03: a plain address ends before text that cannot be seen (hidden, or in the colour of what is behind it). When it changes its colour on the way or a picture lies on part of it, the OSD shows all of it, for the rest may be too faint to read or go on under the picture.
 - LINK-04: scripts, installers, disk images, shortcuts, files with macros and old Office files that may have them, files that cannot be read and folders that are really bundles are only shown in the Finder. `:line:column` behind a file name is dropped.
 - INPUT-12: a dropped file whose name holds control characters is refused in every shell. Quoting them safely differs from shell to shell, and such names do not come about by accident.
 - CLIP-01: at most 10 writes a second, of which the last counts; none behind the settings, the radar or the boot log. An empty or broken one leaves the clipboard alone.
@@ -658,7 +761,7 @@ The interface for programs:
 
 The settings:
 
-- PANEL-15, PANEL-16: the pages are PICTURE, BEHAVIOUR, SOUND, CALLS, WINDOW, PROGRAMS, BUTTONS, KEYS and SERVICE, on 1 to 9.
+- PANEL-15, PANEL-16: the pages are PICTURE, BEHAVIOUR, SOUND, CALLS, WINDOW, PROGRAMS, BUTTONS, KEYS and SERVICE, on 1 to 9. V5 put TEXT & KEYS on 3 and moved the later ones by one, SERVICE to 0 (PANEL-18).
 - The shell is chosen from the list of those installed. The row says so when the chosen one is gone.
 - A list takes with Return, Space or a click and is left with Esc; letters jump in it. Delete gives a key nothing to do, and so does an empty text. A new text ends with Return until that is turned off.
 - The letters above a key are made of A to Z, digits and the hyphen; accents are dropped. A text without any of them is called TEXT.
@@ -671,3 +774,89 @@ The forms of the chassis (V4, design in `docs/superpowers/specs/2026-12-25-chass
 - APP-15: only `isFullScreen` of macOS counts, never a comparison of sizes.
 - CTRL-11: the compact monitor does not open the drawer for the mouse, because its lower surround is there to drag and resize the window. The Dock of macOS may come over the drawer in full screen when the pointer is pushed on against the edge; that is the system's.
 - CTRL-11: in the smallest compact window there is no room for the five keys in the drawer. Ctrl+Option+1 to 5 press them all the same.
+
+Fifth version (V5), decided when it was planned and while it was built (what was postponed: [`PRD-V5.md`](PRD-V5.md)):
+
+Find and copy:
+
+- SEL-06: `y` copies what the mouse has selected without copy mode, because the owner asked for it. It costs the shell one `y` in exactly one case: something is selected with the mouse, in view, and not copied yet. COPIED shows what became of it, the next `y` goes through, and it can be turned off.
+- FIND-06, FIND-07: Return does not move on, because it used to leave the match one was looking at. One Esc ends everything, not first the selection and then the mode.
+- Copy mode has the keys of vi, because the owner named `y`, and those of the Mac beside them. `v`, `V` and the mouse select whole characters at both ends, Shift with an arrow works like a caret between them, as in Mac text. A motion drops a match and a Select All.
+- Copy mode ends with another channel, another screen, the find line, a paste (which goes to the shell), a reset, a resize, and when its text is erased. However it ends, a key that is still held down types nothing into the shell. The cell under its cursor stays dark in a selection, so that it can be seen.
+- `n` without a search and `y` on a blank do nothing. Cmd+C stays in the mode without a word, `y` and `Y` say COPIED.
+- FIND-08: a step that comes before the matches are known counts from where the one before it will end.
+- The command is called Reopen Channel, not Undo Close Channel: that is what is seen.
+
+Emoji and underlines:
+
+- Spike 1: our own provider on `Intl.Segmenter`, no new dependency. The addon `unicode-graphemes` 0.4.0 has wrong widths (`a` + U+FE0F, Thai, U+200B). A sign is at most two columns wide, U+FE0F widens only emoji, U+FE0E narrows nothing, and a cell keeps at most 64 code units (NFR-09).
+- zsh counts a typed family as more columns than we do. Its line editor is off by 2 columns for a skin tone, 1 for an emoji with U+FE0F, 2 for a flag after a long jump (Ctrl+A, Ctrl+E), and right again after Return; the command itself is never wrong. Accepted.
+- Rewrapping in a full scrollback damaged wide signs. That was a fault of xterm (`copyCellsFrom`), repaired in `row-repairs.ts`.
+- A match never begins or ends inside a sign. U+FE0E and U+FE0F do not count, but a skin tone does: a plain thumb does not find a brown one.
+- TEXT-12: on one phosphor a coloured line takes the nearest light that differs from the text (1.5:1) and from the background (3:1) where there is one. Red and yellow look nearly alike on AMBER. Overline and strikethrough have the light of the text.
+- TERM-12: a name that XTGETTCAP does not know is answered as unknown; at most 32 names in one question.
+
+Pasting and passwords:
+
+- INPUT-14: the question says how many lines there are and not what they say. It is answered only while it can be read; a held key neither asks nor answers. The texts of the five keys are the user's own and are not asked about.
+- SEC-01: `stty` tells whether the program shown reads without an echo. Measured under load: on after 37 ms (p50), 77 ms (p95), off after 185 ms (p95); the 300 ms do not hold on a machine that has no time for anything (one round of 3.8 s in 120).
+- SEC-01: macOS tells the window nothing when a panel such as Spotlight takes the keyboard; the page hears of it, so both are listened to.
+- SEC-01 cannot see a program that has the terminal raw and draws its own dots (npm, `sudo` with `pwfeedback`), nor one behind ssh or in tmux. For those there is the command (SEC-03). It is not stored: nobody should wonder weeks later why another app does not work.
+- SEC-02: the sign is a small padlock in the right margin, beside the first row. The top edge belongs to progress (TERM-13).
+
+At the prompt and with the mouse:
+
+- INPUT-16: only a shell that says on its marks what it takes gets anything: `click_events`, `cl=m`, `cl=line`, or a widget of ours in zsh (`retro_term_move=1`), because the arrow keys would accept a suggestion (INPUT-17). Nothing said, nothing sent: fish before 4.1, elvish, bash with ble.sh. Continuation lines (PS2) cannot be clicked into.
+- INPUT-16: a click that would take more arrow keys than there are characters on the screen sends none (NFR-09).
+- INPUT-19: the output is whole rows, from the one after the command to the one before the next prompt. After `clear` it begins where it went on. From the keyboard such a selection does not make `y` special, with the mouse it does.
+- INPUT-21: the side that is Alt sends ESC and the key, with Shift the sign of a US keyboard, because the browser tells no other. Option with an arrow goes on moving by words.
+- APP-16, spike 2: a force click is told to no page and to no program of Electron. Chromium answers it by itself with the page's text under the pointer, so an unseen word lies there. That works for the dictionary and not for Quick Look, which stands in the context menu only. **Postponed** until Electron reports the gesture.
+- APP-16: no file is offered when the prompt is on another host or ssh, mosh, docker or kubectl runs in front.
+
+Channels, progress and history:
+
+- CHAN-09: at most 4 closed channels wait, a fifth ends the oldest. Only one whose shell runs waits. 10 s are long enough to notice the mistake and short enough that nobody wonders why a program still runs. The question for running jobs stays (APP-11).
+- CHAN-10: programs of the interface are cut off at once and what they held is gone; their token counts again when the channel is back.
+- APP-17: whether a folder or a shell from before the restart is still there is asked in a process of its own, for at most a second: a server that is gone must not hold up the start. Folders on other machines that output has named are not stored.
+- APP-17: on by default. Text is not stored, because it may hold secrets. After Cmd+W on the last channel, or `exit`, the next start has one ordinary channel. A channel that was in ssh comes back in its last folder on this Mac.
+- TERM-13: progress is a line of light on the tube and no bar of macOS, so that it is there in the compact monitor and in full screen. Its value changes at most every 0.4 s, for the line, the lamp and the Dock alike: a program that jumps between 0 and 100 made 40 flashes a second. Error is dashed and ends in a cross, pause is dim and ends in two bars.
+- TERM-14: a new prompt ends it, too. The 60 s count only where the shell has never sent a mark.
+- TERM-16: a longer history counts at once, a shorter one when the settings are closed, or stepping through the row would delete lines for good.
+- NFR-11, measured: 15.4 MB for a channel with 10,000 rows of 106 columns, 148 MB with 100,000. A `cat` of 50 MB takes 3.0 s with either; input latency stays at 0.4 ms (p95).
+- SHELL-13: elvish runs the user's `rc.elv` as a module of our file. Plain variables of it are copies at the prompt. When it fails, a plain elvish starts and shows the error.
+
+Pictures:
+
+- IMG-08: a film counts by its area, as NFR-08 says. A large one never passes 3 flashes a second; one that covers less than a quarter of the 10 degree field keeps its own pace. A frame that is held back is asked for again, so the last one always comes. At most about 30 changes a second. Only reduced motion holds a film on its first frame, effect level `off` does not. On a tube that shows colours the light and the red of a film count each for itself, as WCAG 2.3.1 has it: red and teal of the same light would flash as well. What a program does by printing, such as placing a picture and deleting it again, is not held back, as with text.
+- IMG-07 to IMG-13, limits: 256 MB for all pictures with every frame, the oldest go first and whole; 4096 frames a film, 1024 named pictures, 256 placements and 256 virtual ones.
+- IMG-11: files are allowed, against IMG-05, because programs in tmux and file managers send pictures this way. What is read is drawn and never sent back.
+- IMG-11: bare pixels are read only from a file with `tty-graphics-protocol` in its name or in that of its folder. Every file passes for some pixels, so OK would tell that it exists and how large it is; the clients of kitty use that name. Everything else must begin like a PNG before more is read or leaves main. Every failure is `EBADF:Failed to read image file`, after at least 0.1 s. What remains: the answer tells that a readable PNG lies at a path. The setting turns it off.
+- IMG-11: a path is followed one link at a time, and no name is asked for that leads to another machine or a device (`/net`, `/home`, `/dev`, `/.nofollow`, …). The same holds for files under the pointer and in links (LINK-04, APP-16).
+- Not carried over from kitty's specification: compressed PNG and what lets a program read pictures back. Programs get an error and fall back.
+- A picture made of placeholders is copied as blanks, and copy mode steps over it.
+- Measured with a load of 14: a film of 900 x 583 costs nothing that can be told from idling; one of 2120 x 1272 at 30 pictures a second takes the GPU process from 7 to 12 % of a core. An unseen one costs nothing.
+
+Colours and pointer:
+
+- COLOR-07: the answer to OSC 4 is the light of plain text in that colour on the bare raster, from the last colours that were set. Whoever sends an answer back gets the same colour again, which is how programs save and restore it. RIS and OSC 104 reset, DECSTR does not: `tput init` in a start file would undo a theme. The colours stay when the program ends, because programs that set a palette do so and quit.
+- COLOR-07: an ANSI colour that was changed keeps 4.5:1 on the raster (0 and 8: 3:1) and 3:1 on any field, so that even a nearly black palette can be read. Not set nor answered: OSC 5, 12, 105 and 110 to 119, and numbers from 256 on. OSC 10 and 11 only answer. At most 512 pairs in one OSC 4.
+- COLOR-08: a change is free while its cells cover less than a quarter of the 10 degree field. All changes within a second count together, and so does each of red, green and blue. Larger ones wait until the budget of flashes allows them, and the last state always comes. A fade by palette over the whole screen therefore goes in steps, about 2 a second.
+- LINK-03: what cannot be seen is decided by what is drawn, with the contrast that is kept and with colours that were set.
+- INPUT-22: `none` is no known name, so no program can hide the pointer; names of X11 are not known either. A reset, the end of a command and the next prompt empty both stacks. Copy mode, the palette and our own drags show our shape, a drag that the program gets keeps the program's. At most 64 names in one OSC 22.
+
+Palette:
+
+- PAL-02: the last 8 entries that were used are remembered until the app quits and never written. Once something is typed the order does not depend on them.
+- PAL-03: dim means that it would change nothing now. Whether the last command has printed anything is only looked up as far as the screen has rows: blank rows without end count as output (NFR-09). A held key turns pages at most 3 times a second (NFR-08).
+
+Scripts and shared memory:
+
+- SCRIPT-02, spike 3: **scripts cannot type** (`input text` of the plan is postponed). macOS asks once for each app and then allows everything, and a program in a channel can make an app that is already allowed do its typing. That would undo API-06.
+- SCRIPT-02: `press` refuses what comes to the same or belongs to the user alone: Copy, Paste, Clear, Close Channel, Close Window, Secure Keyboard Entry, and a key of the chassis that types a text. `close` asks about a running program even when the user has turned that question off (`confirmClose`).
+- SCRIPT-03: the permission of macOS is the first line, the sender is the second. Let in is only a sender whose responsible app, whose parents up to launchd and whose coalition are not ours. What cannot be made out is refused. Signatures are not checked. So scripts from tmux, cron and launch agents are refused, and so are those from a terminal that has started our app by its binary.
+- SCRIPT-03 asks macOS with calls that are not documented (`responsibility_get_pid_responsible_for_pid`, two kinds of `proc_pidinfo`). If one of them goes away, every script is refused, and nothing else breaks.
+- SCRIPT-03, what stays open: through another app that the user has allowed (Terminal, or Python, which is an app of its own), a program in a channel can still read titles, folders and which channels are busy, open and show channels, close idle ones, and press the commands that are left. The setting is off for that reason.
+- SCRIPT-01: the dictionary is packed only together with the addon. Without our answers those of Cocoa step in, and they end Electron.
+- NFR-08, NFR-09: a script changes something at most 3 times a second, like a held key, because two channels shown in turn would flash. At most 33 orders are taken on at a time, and the addon holds no more than 64. One that has waited 20 s is not carried out any more, nor is one that waits when the user turns AppleScript off.
+- SCRIPT-02: when nobody can say whether a program runs in a channel (`ps` fails, or takes longer than a second), it counts as busy, and `close` asks. Between two programs of a loop, or in a loop without any, `ps` finds none. So the marks of the shell count as well, and the modes of its terminal: at its prompt a shell reads single keys, at work it leaves whole lines to the terminal. That holds for zsh, the bash 3.2 of macOS, tcsh and ksh with a line editor. A shell without one (dash, ksh as it comes) always looks busy to a script, and the user is asked. So is one about tmux or a second shell. When the user closes a channel the opposite holds: rather lose a job than be unable to close.
+- IMG-12: names come from anywhere, also over ssh, and what is unlinked is lost to whoever has made it. So an object is taken only when it begins like a PNG, or, with bare pixels, when it is called like those of kitty (`icat-…`, `kdiff-img-…`) or mpv (`/mpv-kitty-…`) and has just the room for them. An offset goes with PNG only.

@@ -8,6 +8,7 @@ import { expect, test } from './support/fixtures'
 import { SMALLEST } from './support/geometry'
 import { watchLight, type LightWatch } from './support/light'
 import { luminance, type Region } from './support/pixels'
+import { SettingsScreen } from './support/settings-screen'
 import type { Terminal } from './support/terminal'
 
 /** All the first version knew, written as it wrote it, and nothing at its default. */
@@ -23,6 +24,9 @@ const NEW_DEFAULTS = {
   buttons: [{ command: 'channel-new' }, { command: 'find' }, { command: 'radar' }, { command: 'degauss' }, { command: 'full-screen' }],
   // The forms of the chassis (CHASSIS-09, APP-14).
   chassisSize: 1, compact: false,
+  // The fifth version (docs/PRD-V5.md).
+  selectionKeys: true, copyOnSelect: false, confirmPaste: true, optionAsAlt: 'off', secureInput: true,
+  historyLines: 10_000, restoreChannels: true, pictureFiles: true, scripting: false,
 }
 const DEFAULTS = {
   phosphor: 'amber', brightness: 0.65, glow: 0.5, interference: 0.25, effects: 'full', fontSize: 25, sound: false, bootSequence: true, ...NEW_DEFAULTS,
@@ -67,7 +71,7 @@ test.describe('settings files', () => {
     // One of the new settings is changed. The file then holds it, and still everything old.
     await first.shortcut('Cmd+,')
     await first.expectScreen('settings')
-    await first.press('4')
+    await new SettingsScreen(first).page('Calls')
     const mayCall = first.settingsPanel.getByRole('switch', { name: 'Programs may call' })
     await first.press('ArrowDown')
     await expect(mayCall).toBeFocused()
@@ -138,7 +142,7 @@ test('PANEL-07 in the smallest window, zoom 200 % and effects off every row of e
   await expect.poll(async () => (await term.stats()).shownMetrics.cols).toBeGreaterThanOrEqual(55)
   expect((await term.stats()).shownMetrics.rows).toBeGreaterThanOrEqual(11)
   for (const [index, page] of PAGE_IDS.entries()) {
-    await term.press(String(index + 1))
+    await term.press(String((index + 1) % 10))
     for (const row of rowsOfPage(page)) {
       const name = row.kind === 'shortcut' && page === 'keys' ? commandInfo(row.command).label : row.name
       await expect.poll(async () => (await focusedRow(term)).name).toBe(name)
@@ -272,7 +276,7 @@ test('FX-08 CHAN-04 TUBE-04 LOAD-02 IMG-04 PANEL-10 with reduced motion nothing 
   await term.expectChannel(1)
   await term.shortcut('Cmd+,')
   await term.expectScreen('settings')
-  await term.press('2')
+  await new SettingsScreen(term).page('Behaviour')
   await term.press('Escape')
   await term.expectScreen('terminal')
   await term.shortcut('Cmd+Shift+R')

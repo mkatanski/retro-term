@@ -4,6 +4,8 @@ export interface LaunchRequest {
   readonly id: string
   /** Where the page wants it to start; null for the home directory. */
   readonly cwd: string | null
+  /** Path of the shell the channel had before the restart; null to start the one that is chosen now. */
+  readonly shell: string | null
 }
 
 /** Everything needed to start the user's shell in a PTY. */

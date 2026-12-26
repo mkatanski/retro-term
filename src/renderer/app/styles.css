@@ -22,7 +22,8 @@ body {
 
 /* The cursor and the text are drawn on the CRT; the script moves these to where they are for input methods. */
 [data-testid='terminal-input'],
-[data-testid='find'] {
+[data-testid='find'],
+[data-testid='palette-field'] {
   position: fixed;
   top: 0;
   left: 0;
@@ -42,8 +43,13 @@ body {
 [data-testid='terminal-mirror'],
 [data-testid='announcer'],
 [data-testid='find-count'],
+[data-testid='palette-count'],
+[data-testid='copy-mode'],
+[data-testid='copy-line'],
+[data-testid='progress'],
 [data-testid='osd'],
 [data-testid='radar'],
+[data-testid='secure-input'],
 [data-testid='message'][data-quiet] {
   position: fixed;
   width: 1px;
@@ -53,6 +59,20 @@ body {
   white-space: pre;
   pointer-events: none;
   outline: none;
+}
+
+/* Each lies over the row that is drawn for it, where a screen reader shows what it reads. The mouse goes through to the glass. */
+[data-testid='palette-list'] [role='option'] {
+  position: fixed;
+  overflow: hidden;
+  color: transparent;
+  white-space: pre;
+  pointer-events: none;
+}
+
+/* A list is pointed at, and holds no text to select. */
+:root:has([data-testid='palette']:not([hidden])) [data-testid='screen'] {
+  cursor: default;
 }
 
 /* Nothing on the radar can be pointed at. */

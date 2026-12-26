@@ -15,6 +15,13 @@ describe('SHELL-01 findShell', () => {
     expect(findShell({ env: {}, chosen: '', account: null }, installed('/bin/zsh'))).toBe('/bin/zsh')
   })
 
+  it('APP-17 the shell a channel had before the restart comes before the setting, but not before the override', () => {
+    const before = { ...choice, before: '/c/bash' }
+    for (const [index, expected] of ['/a/fish', '/c/bash', '/b/nu'].entries()) {
+      expect(findShell(before, installed(...['/a/fish', '/c/bash', '/b/nu'].slice(index)))).toBe(expected)
+    }
+  })
+
   it('SHELL-10 an empty setting stands for the shell of the system', () => {
     expect(findShell({ env: { SHELL: '/bin/bash' }, chosen: '', account: null }, () => true)).toBe('/bin/bash')
   })
@@ -59,6 +66,6 @@ describe('shellKind', () => {
   })
 
   it('leaves every other shell alone', () => {
-    for (const path of ['/bin/sh', '/bin/ksh', '/bin/tcsh', '/x/bashful', '/zsh/elvish', '/x/numfmt']) expect(shellKind(path)).toBe('other')
+    for (const path of ['/bin/sh', '/bin/ksh', '/bin/tcsh', '/x/bashful', '/zsh/xonsh', '/x/numfmt']) expect(shellKind(path)).toBe('other')
   })
 })

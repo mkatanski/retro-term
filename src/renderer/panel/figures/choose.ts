@@ -3,9 +3,11 @@ import { afterglow } from './afterglow'
 import { boot } from './boot'
 import { clipboard } from './clipboard'
 import { coil } from './coil'
+import { comeBack } from './come-back'
 import { dropDown } from './drop-down'
 import { ghost } from './ghost'
 import { glass } from './glass'
+import { history } from './history'
 import { housing } from './housing'
 import { idleClock } from './idle-clock'
 import { keyRow } from './key-row'
@@ -15,6 +17,10 @@ import { ligature } from './ligature'
 import { loadTrace } from './load-trace'
 import { loudspeaker } from './loudspeaker'
 import { meter } from './meter'
+import { optionKeys } from './option-keys'
+import { padlock } from './padlock'
+import { paste } from './paste'
+import { pictureFile } from './picture-file'
 import type { Figure, FigureInput } from './plot'
 import { plug } from './plug'
 import { prompt } from './prompt'
@@ -22,6 +28,8 @@ import { question } from './question'
 import { raster } from './raster'
 import { restoreList } from './restore-list'
 import { scan } from './scan'
+import { script } from './script'
+import { copyOnSelect, selectionKey } from './selection'
 import { testCard } from './test-card'
 import { timeline } from './timeline'
 import { tube } from './tube'
@@ -31,12 +39,13 @@ type Maker = (input: FigureInput) => Figure
 const BY_ROW: Readonly<Record<string, Maker>> = {
   phosphor: afterglow, brightness: testCard, glow: testCard, interference: testCard, effects: raster, fontSize: ladder, ligatures: ligature,
   burnIn: ghost, glass, degauss: coil,
-  bootSequence: boot, loadReaction: loadTrace, slowScan: scan, idleMinutes: idleClock, radar: idleClock,
+  bootSequence: boot, loadReaction: loadTrace, slowScan: scan, idleMinutes: idleClock, radar: idleClock, restoreChannels: comeBack,
+  selectionKeys: selectionKey, copyOnSelect, confirmPaste: paste, secureInput: padlock, optionAsAlt: optionKeys, historyLines: history,
   sound: loudspeaker, volume: meter, hum: loudspeaker, keyClicks: loudspeaker,
   callAfter: timeline, callPrograms: timeline, callDock: timeline,
   'drop-down-key': dropDown, 'key-state': dropDown, dropDownHides: dropDown,
   chassisSize: housing, compact: housing,
-  shell: prompt, confirmClose: question, clipboardWrite: clipboard, api: plug,
+  shell: prompt, confirmClose: question, clipboardWrite: clipboard, pictureFiles: pictureFile, api: plug, scripting: script,
   restore: restoreList,
 }
 

@@ -1,4 +1,4 @@
-import { expectLamps, openChannel, skipTime } from './support/channels'
+import { expectLamps, openChannel, skipTime, undoTimePasses } from './support/channels'
 import { expect, test } from './support/fixtures'
 import { childPids } from './support/processes'
 import type { Terminal } from './support/terminal'
@@ -38,6 +38,7 @@ test('APP-11 Cmd+W asks on the tube before it ends a program, and closes when to
   await term.shortcut('Cmd+W')
   await term.expectChannel(1)
   await expectLamps(term, 'shown')
+  await undoTimePasses(term)
   await expect.poll(() => term.shellPids().length).toBe(1)
   expect(await questions(term)).toEqual([])
 })

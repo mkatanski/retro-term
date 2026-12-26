@@ -174,4 +174,45 @@ describe('zsh integration', () => {
       expect(shell.output).not.toMatch(/_retro_term|not found|parameter not set/)
     })
   })
+
+  describe('INPUT-16 lets a click move the cursor', () => {
+    const move = (steps: number): string => `\u001b[1337;${steps < 0 ? 0 : 1};${Math.abs(steps)}~`
+    /** The line that was typed, changed by the keys and run. */
+    const typed = async (keys: readonly string[], zshrc = ''): Promise<string> => {
+      const shell = await start(createHome({ '.zshrc': `PROMPT='${PROMPT}'\npreexec() { print -r -- "ran<$1>" }\n${zshrc}` }), installed)
+      await shell.until(() => shell.options('B').length === 1, 'mark B')
+      expect(shell.options('B')).toEqual(['retro_term_move=1'])
+      for (const key of keys) {
+        shell.type(key)
+        await new Promise((resolve) => { setTimeout(resolve, 60) })
+      }
+      shell.type('\r')
+      await shell.waitFor('ran<')
+      await shell.waitFor('>', shell.output.indexOf('ran<'))
+      return /ran<([^>]*)>/.exec(shell.output)?.[1] ?? ''
+    }
+
+    it('by characters, and never out of the command', async () => {
+      expect(await typed([': zażółć 👍 two', move(-4), 'X'])).toBe(': zażółć 👍X two')
+      expect(await typed([': one', move(-99), ':', move(99), 'X'])).toBe(':: oneX')
+    })
+
+    it.each([['emacs', 'bindkey -e'], ['vi', 'bindkey -v'], ['a keymap of the user', 'bindkey -N mine emacs; bindkey -A mine main']])('with the keys of %s', async (_, keys) => {
+      expect(await typed([': one two', move(-4), 'X'], keys)).toBe(': oneX two')
+    })
+
+    it('INPUT-17 and leaves alone what a plugin suggests behind the command', async () => {
+      const plugin = [
+        "suggest() { POSTDISPLAY=' suggested' }",
+        'zle -N zle-line-pre-redraw suggest',
+        'accept() { BUFFER+=$POSTDISPLAY; zle .forward-char }',
+        'zle -N forward-char accept',
+      ].join('\n')
+      expect(await typed([': one', move(-2), move(8), 'X'], plugin)).toBe(': oneX')
+    })
+
+    it('and what is no number does nothing', async () => {
+      expect(await typed([': one', '\u001b[1337;;~', '\u001b[1337;1~', 'X'])).toBe(': oneX')
+    })
+  })
 })

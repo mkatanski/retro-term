@@ -46,14 +46,14 @@ describe('PANEL-04 moving the focus', () => {
   })
 
   it('opens a page with its digit and remembers the row of each page', () => {
-    const player = new Player().press('ArrowDown', 'Digit3')
+    const player = new Player().press('ArrowDown', 'Digit4')
     expect(player.state.page).toBe('sound')
     expect(player.focus).toBe('sound')
     player.press('ArrowDown', 'Digit1')
     expect(player.focus).toBe('brightness')
-    expect(player.press('Digit3').focus).toBe('volume')
-    expect(player.press('Digit0', 'Shift+Digit2').state.page).toBe('sound')
-    PAGE_IDS.forEach((page, index) => expect(player.press(`Digit${index + 1}`).state.page).toBe(page))
+    expect(player.press('Digit4').focus).toBe('volume')
+    expect(player.press('Shift+Digit2').state.page).toBe('sound')
+    PAGE_IDS.forEach((page, index) => expect(player.press(`Digit${(index + 1) % 10}`).state.page).toBe(page))
   })
 
   it('turns the dial with Left and Right, without wrapping, and stays on it', () => {
@@ -69,12 +69,12 @@ describe('PANEL-04 moving the focus', () => {
     const player = onPage('keys', 'key:copy', {}, { cols: 55, rows: 11 })
     expect(player.press('PageDown').focus).toBe('key:find-next')
     expect(player.press('PageUp').focus).toBe('key:copy')
-    for (let step = 0; step < 10; step += 1) player.press('PageDown')
+    for (let step = 0; step < 12; step += 1) player.press('PageDown')
     expect(player.focus).toBe('key:close')
   })
 
   it('reopens on the last page and row', () => {
-    const player = new Player().press('Digit4', 'ArrowDown').send({ type: 'close' })
+    const player = new Player().press(pageKey('calls'), 'ArrowDown').send({ type: 'close' })
     expect(player.state.open).toBe(false)
     player.send({ type: 'open', settings: player.settings })
     expect([player.state.page, player.focus]).toEqual(['calls', 'callPrograms'])
@@ -187,10 +187,10 @@ describe('KEYS: the page of the shortcuts', () => {
     expect(player.press('ArrowRight').focus).toBe('key:channel-new')
     expect(player.press('ArrowRight').focus).toBe('key:settings')
     expect(player.press('ArrowRight').focus).toBe('key:settings')
-    expect(player.press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowLeft').focus).toBe('key:channel-2')
+    expect(player.press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowLeft').focus).toBe('key:channel-1')
     expect(player.press('ArrowLeft').focus).toBe('key:find-previous')
     // EDIT and WINDOW stand in one column, so the walk goes on from the last of the one to the first of the other.
-    expect(player.press('ArrowDown', 'ArrowDown', 'ArrowDown').focus).toBe('key:drop-down')
+    expect(player.press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown').focus).toBe('key:drop-down')
     const order = reachableRows(player.state)
     expect(order.slice(0, 2)).toEqual(['key:copy', 'key:paste'])
     expect([...order].sort()).toEqual(COMMAND_IDS.map((id) => `key:${id}`).sort())

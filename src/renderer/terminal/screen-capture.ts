@@ -3,6 +3,7 @@ import { CellFlag, createCellGrid, type CellGrid } from '../contracts/cell-grid'
 import { BLANK_FLAGS, createCells, readViewport, type CellArrays } from './cells'
 import { findScroll } from './find-scroll'
 import { CELL_REST, type FlashBudget } from './flash-budget'
+import type { Palette } from './palette'
 
 /** Time stamp of a cell that shows no trace of having just been written. */
 const SETTLED = Number.NEGATIVE_INFINITY
@@ -12,19 +13,21 @@ export interface CaptureOptions {
   readonly time: number
   /** Nothing that appears now was just written: the user scrolled, or another screen came up. */
   readonly quiet: boolean
+  readonly palette: Palette
   /** Draws over the terminal's own cells before they are compared. */
   readonly overlay: (cells: CellArrays) => void
   /** Selected columns `[from, to)` of a buffer line. */
   readonly selectedColumns: (line: number, cols: number) => readonly [number, number]
 }
 
-function hashRow({ cols, chars, fg, bg, flags }: CellArrays, row: number): number {
+function hashRow({ cols, chars, fg, bg, underlineColor, flags }: CellArrays, row: number): number {
   let hash = 0
   for (let index = row * cols; index < (row + 1) * cols; index += 1) {
     const char = chars[index] ?? ''
     for (let unit = 0; unit < char.length; unit += 1) hash = Math.imul(hash ^ char.charCodeAt(unit), 0x01000193)
     hash = Math.imul(hash ^ (fg[index] ?? 0), 0x01000193)
     hash = Math.imul(hash ^ (bg[index] ?? 0), 0x01000193)
+    hash = Math.imul(hash ^ (underlineColor[index] ?? 0), 0x01000193)
     hash = Math.imul(hash ^ (flags[index] ?? 0), 0x01000193)
   }
   return hash
@@ -62,7 +65,7 @@ export class ScreenCapture {
 
   /** Returns true, and raises the revision, when the grid changed. */
   capture(buffer: IBuffer, workCell: IBufferCell, options: CaptureOptions): boolean {
-    readViewport(buffer, this.next, workCell)
+    readViewport(buffer, this.next, workCell, options.palette)
     options.overlay(this.next)
     hashRows(this.next, this.nextHashes)
     this.stampFreshCells(options)
@@ -131,6 +134,7 @@ export class ScreenCapture {
     return next.chars[index] === grid.chars[from]
       && next.fg[index] === grid.fg[from]
       && next.bg[index] === grid.bg[from]
+      && next.underlineColor[index] === grid.underlineColor[from]
       && next.flags[index] === ((grid.flags[from] ?? 0) & ~CellFlag.Selected)
   }
 
@@ -145,12 +149,14 @@ export class ScreenCapture {
       const char = next.chars[index] ?? ''
       const fg = next.fg[index] ?? 0
       const bg = next.bg[index] ?? 0
+      const underlineColor = next.underlineColor[index] ?? 0
       const flags = next.flags[index] ?? 0
-      if (char === grid.chars[index] && fg === grid.fg[index] && bg === grid.bg[index] && flags === grid.flags[index]) continue
+      if (char === grid.chars[index] && fg === grid.fg[index] && bg === grid.bg[index] && underlineColor === grid.underlineColor[index] && flags === grid.flags[index]) continue
       changed = true
       grid.chars[index] = char
       grid.fg[index] = fg
       grid.bg[index] = bg
+      grid.underlineColor[index] = underlineColor
       grid.flags[index] = flags
     }
     grid.changedAt.set(next.changedAt)

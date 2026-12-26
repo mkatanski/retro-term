@@ -6,6 +6,7 @@ import { app, clipboard, dialog, ipcMain, protocol, session, systemPreferences, 
 import { version } from '../../package.json'
 import { formOf } from '../renderer/chassis/layout'
 import { createApiService } from './api/api-service'
+import { ChannelKeeper } from './channels/channel-keeper'
 import { createMemoryClipboard } from './clipboard/clipboard'
 import { connectWindow, type WindowServices } from './connect-window'
 import { ErrorLog } from './errors/error-log'
@@ -14,18 +15,23 @@ import { JsonFile } from './files/json-file'
 import { registerIpc } from './ipc/register-ipc'
 import { isTrustedSender } from './ipc/trusted-sender'
 import { installMenu } from './menu/install-menu'
+import { createPictureReader } from './pictures/read-picture-file'
 import { prepareApp } from './prepare-app'
+import { loadNativeAddon } from './native/native-addon'
 import { createJobFinder } from './pty/find-job'
 import { isProcessAlive, spawnNodePty } from './pty/node-pty-spawn'
 import { PtyManager } from './pty/pty-manager'
 import { quitAfter } from './quit-after'
 import { explainRefusedStart } from './refused-start'
 import { readRunMode } from './run-mode'
+import { receiveAppleEvents } from './scripting/apple-events'
 import { SettingsStore } from './settings/settings-store'
+import { createSharedPictureReader } from './shared-memory/read-shared-picture'
 import { installShellIntegration } from './shell-integration/install'
 import { installCommands, pathWith } from './shell-integration/install-commands'
 import { utf8Lang } from './shell/shell-env'
 import { createShellLauncher } from './shell/shell-launcher'
+import { createStartCheck } from './shell/start-check'
 import { listShells } from './shell/shell-list'
 import { denyPermissions, lockDownPages } from './window/lock-down'
 import { createMainWindow } from './window/main-window'
@@ -38,6 +44,10 @@ const mode = readRunMode(process.env)
 const developmentUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
 const page =
   developmentUrl === undefined ? { url: APP_URL, origin: APP_ORIGIN } : { url: developmentUrl, origin: new URL(developmentUrl).origin }
+
+// First of all: as long as nobody listens, Cocoa itself would answer a script, and an exception of it ends the app.
+const addon = loadNativeAddon()
+const appleEvents = receiveAppleEvents(app.isPackaged ? addon : null)
 
 prepareApp(app, mode)
 lockDownPages(app)
@@ -68,6 +78,7 @@ function start(): void {
   const userData = app.getPath('userData')
   const settingsFile = new JsonFile(join(userData, 'settings.json'))
   const boundsFile = new JsonFile(join(userData, 'window.json'))
+  const channelsFile = new JsonFile(join(userData, 'channels.json'), 0o600)
   const settings = new SettingsStore(settingsFile)
 
   const api = createApiService({
@@ -82,7 +93,7 @@ function start(): void {
   api.turn(settings.get().api)
   const commands = installCommands([join(userData, 'shell-integration/bin'), join(homedir(), 'Library/Caches', basename(userData), 'bin')])
   const { username, shell: accountShell } = userInfo()
-  const ptys = new PtyManager({
+  const ptys: PtyManager = new PtyManager({
     launch: createShellLauncher({
       env: process.env,
       home: homedir(),
@@ -97,12 +108,27 @@ function start(): void {
     isAlive: isProcessAlive,
     onData: (event) => {
       send(IPC.ptyData, event)
+      services.secureInput.touched(event.id)
     },
     onExit: (event) => {
       send(IPC.ptyExit, event)
     },
-    onGone: api.endSession,
+    onGone: (id) => {
+      api.endSession(id)
+      services.secureInput.gone(id)
+    },
+    onRest: (id, on) => {
+      api.rest(id, on)
+      if (on) services.secureInput.gone(id)
+    },
+    recall: (channel) => channels.recall(channel),
+    canStart: createStartCheck(),
     findJob: createJobFinder(),
+  })
+  const channels = new ChannelKeeper({
+    file: channelsFile,
+    isOn: () => settings.get().restoreChannels,
+    startedAs: (id) => ptys.startedAs(id),
   })
 
   const window = createMainWindow({
@@ -121,7 +147,18 @@ function start(): void {
     if (!contents.isDestroyed()) contents.send(channel, payload)
   }
   const texts = mode.e2e ? createMemoryClipboard() : clipboard
-  const services: WindowServices = connectWindow({ window, mode, settings, send, jobs: () => ptys.jobs(), clipboard: texts })
+  const services: WindowServices = connectWindow({
+    window, mode, settings, send, jobs: () => ptys.jobs(), clipboard: texts, terminalOf: (id) => ptys.terminalOf(id),
+    onSecureInput: () => { menu.showTicks() },
+    home: homedir(), jobOf: (id) => ptys.job(id), appleEvents,
+  })
+
+  const mayReadPictures = (): boolean => settings.get().pictureFiles
+  const readPictureFile = createPictureReader({ isOn: mayReadPictures, temporaryFolders: [tmpdir(), '/tmp', '/var/tmp'] })
+  const readSharedPicture = createSharedPictureReader({
+    isOn: mayReadPictures, memory: addon, now: () => performance.now() / 1_000,
+    wait: (seconds) => new Promise((resolve) => { setTimeout(resolve, seconds * 1_000) }),
+  })
 
   registerIpc(ipcMain, (event: IpcMainEvent | IpcMainInvokeEvent) => isTrustedSender(event, page.origin), {
     info: {
@@ -131,18 +168,24 @@ function start(): void {
       simulateNoGpu: mode.simulateNoGpu,
       electron: process.versions.electron,
       chrome: process.versions.chrome,
+      scripting: services.scripting.isThere,
+      sharedMemory: addon !== null,
     },
     ptys,
+    channels: { restored: () => channels.restored(), remember: (open) => { channels.remember(open) } },
     settings,
     clipboard: texts,
     onWindowCommand: services.onWindowCommand,
     onCallsWaiting: services.onCallsWaiting,
+    onDockProgress: services.onDockProgress,
     watchProcesses: services.watchProcesses,
     captureShortcut: services.captureShortcut,
     dropDownState: services.dropDownState,
     listShells: () => listShells({ env: process.env, chosen: settings.get().shell, account: accountShell }, { home: homedir(), user: username }),
     openLink: services.openLink,
+    readPicture: (request) => (request.kind === 'memory' ? readSharedPicture(request) : readPictureFile(request)),
     popUpMenu: services.popUpMenu,
+    secureInput: services.secureInput,
     onWindowDrawn: createShadowKeeper({
       invalidate: () => {
         if (!window.isDestroyed()) window.invalidateShadow()
@@ -153,14 +196,17 @@ function start(): void {
       },
     }),
     api,
+    onScriptAnswer: services.scripting.answer,
   })
   settings.onChange((changed) => {
     api.turn(changed.api)
+    channels.settingChanged()
     send(IPC.settingsChanged, changed)
   })
-  installMenu({
+  const menu = installMenu({
     developer: developmentUrl !== undefined,
     settings,
+    isSecureByHand: () => services.secureInput.state.byHand,
     onCommand: (command) => {
       send(IPC.menuCommand, command)
     },
@@ -174,6 +220,7 @@ function start(): void {
     api.dispose()
     settingsFile.flush()
     boundsFile.flush()
+    channelsFile.flush()
   })
   quitAfter(app, () => ptys.killAll())
 

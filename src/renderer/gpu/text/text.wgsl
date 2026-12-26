@@ -19,19 +19,20 @@ struct TextParams {
   flash_gain: f32,        // extra light of a character that was just written
   blink_on: f32,          // 0 or 1
   monochrome: f32,        // 0 or 1
-  pad0: f32,
-  pad1: f32,
-  pad2: f32,
+  font_pixel: f32,        // device px
+  overline: vec2f,        // like underline
+  double_line: vec4f,     // the upper and the lower one
+  wave: vec4f,            // centre, amplitude and thickness; straight without an amplitude
 }
 
 // Twin of CellPacker in cell-buffer.ts.
 struct Cell {
-  glyph_color: vec3f,
+  glyph_color: vec3f,     // light of the text, and of the lines through and above it
   age: f32,               // seconds
   field_color: vec3f,
-  flags: u32,             // DrawFlag
+  flags_page: u32,        // DrawFlag | page of the atlas << 16
   atlas_position: u32,    // x | y << 16
-  atlas_page: u32,
+  line_color: u32,        // of the line below the text: see unpack_light
   size: u32,              // width | height << 16
   offset: u32,            // left | top << 16, signed, from the top-left corner of the cell
 }
@@ -40,6 +41,16 @@ const UNDERLINE = 1u;
 const STRIKETHROUGH = 2u;
 const BLINK = 4u;
 const COLORED = 8u;
+const OVERLINE = 16u;
+const FAINT = 256u;
+// UNDERLINE_STYLES in cell-grid.ts; 0 is straight.
+const UNDERLINE_SHIFT = 5u;
+const DOUBLE = 1u;
+const CURLY = 2u;
+const DOTTED = 3u;
+const DASHED = 4u;
+const FAINT_GLYPH = 0.45;
+const TURN = 6.283185307;
 const FLASH_SECONDS = 0.15;
 const LUMINANCE = vec3f(0.2126, 0.7152, 0.0722);
 
@@ -64,25 +75,71 @@ fn flash(age: f32) -> f32 {
   return params.flash_gain * rest * rest;
 }
 
+/// Twin of packLight in packed-light.ts.
+fn unpack_light(packed: u32) -> vec3f {
+  let channels = vec3f(f32(packed & 511u), f32((packed >> 9u) & 511u), f32((packed >> 18u) & 511u));
+  return ldexp(channels, vec3i(i32(packed >> 27u) - 24));
+}
+
+fn between(y: f32, stretch: vec2f) -> bool {
+  return y >= stretch.x && y < stretch.y;
+}
+
+/// How much of a pixel the line below the text covers. `at` is in device px from the top-left corner of the cell. Every
+/// pattern begins anew in each cell, so all of them go on from one to the next without a seam.
+fn line_below(flags: u32, at: vec2f) -> f32 {
+  if ((flags & UNDERLINE) == 0u) { return 0.0; }
+  let width = params.cell.x;
+  let pixel = params.font_pixel;
+  let on_line = between(at.y, params.underline);
+  switch ((flags >> UNDERLINE_SHIFT) & 7u) {
+    case DOUBLE: {
+      return f32(between(at.y, params.double_line.xy) || between(at.y, params.double_line.zw));
+    }
+    case CURLY: {
+      let amplitude = params.wave.y;
+      if (amplitude == 0.0) { return f32(on_line); }
+      let angle = TURN * at.x / width;
+      let slope = amplitude * TURN / width * cos(angle);
+      let distance = abs(at.y - params.wave.x - amplitude * sin(angle)) / sqrt(1.0 + slope * slope);
+      return clamp(0.5 * params.wave.z + 0.5 - distance, 0.0, 1.0);
+    }
+    case DOTTED: {
+      let half_width = floor(0.5 * width);
+      let x = select(at.x, at.x - half_width, at.x >= half_width);
+      return f32(on_line && x < pixel);
+    }
+    case DASHED: {
+      return f32(on_line && between(at.x, vec2f(pixel, 4.0 * pixel)));
+    }
+    default: {
+      return f32(on_line);
+    }
+  }
+}
+
 @vertex fn field_vertex(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
   let corner = vec2f(f32((index << 1u) & 2u), f32(index & 2u));
   return vec4f(corner * 2.0 - 1.0, 0.0, 1.0);
 }
 
-/// Backgrounds, underline, strikethrough and cursor.
+/// Backgrounds, the lines of the text, and the cursor.
 @fragment fn field_fragment(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let local = position.xy - params.origin;
   let at = floor(local / params.cell);
   if (any(at < vec2f(0.0)) || any(at >= params.grid)) { return vec4f(0.0, 0.0, 0.0, 1.0); }
   let cell = cells[u32(at.y * params.grid.x + at.x)];
-  let y = local.y - at.y * params.cell.y;
-  let underlined = (cell.flags & UNDERLINE) != 0u && y >= params.underline.x && y < params.underline.y;
-  let struck = (cell.flags & STRIKETHROUGH) != 0u && y >= params.strike.x && y < params.strike.y;
-  let lined = (underlined || struck) && is_shown(cell.flags);
+  let inside = local - at * params.cell;
+  let is_shown_now = is_shown(cell.flags_page);
+  let struck = (cell.flags_page & STRIKETHROUGH) != 0u && between(inside.y, params.strike);
+  let topped = (cell.flags_page & OVERLINE) != 0u && between(inside.y, params.overline);
+  let lined = (struck || topped) && is_shown_now;
+  let below = select(0.0, line_below(cell.flags_page, inside), is_shown_now);
   if (in_cursor(position.xy)) {
-    return vec4f(select(params.cursor_light.rgb, params.cursor_glyph.rgb, lined), 1.0);
+    return vec4f(mix(params.cursor_light.rgb, params.cursor_glyph.rgb, select(below, 1.0, lined)), 1.0);
   }
-  return vec4f(select(cell.field_color, cell.glyph_color, lined), 1.0);
+  let light = mix(cell.field_color, unpack_light(cell.line_color), below);
+  return vec4f(select(light, cell.glyph_color, lined), 1.0);
 }
 
 struct GlyphPixel {
@@ -93,7 +150,7 @@ struct GlyphPixel {
 
 @vertex fn glyph_vertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> GlyphPixel {
   let cell = cells[instance];
-  let size = vec2f(f32(cell.size & 0xffffu), f32(cell.size >> 16u)) * select(0.0, 1.0, is_shown(cell.flags));
+  let size = vec2f(f32(cell.size & 0xffffu), f32(cell.size >> 16u)) * select(0.0, 1.0, is_shown(cell.flags_page));
   let columns = u32(params.grid.x);
   let at = vec2f(f32(instance % columns), f32(instance / columns));
   let offset = vec2f(f32(extractBits(i32(cell.offset), 0u, 16u)), f32(extractBits(i32(cell.offset), 16u, 16u)));
@@ -120,11 +177,10 @@ fn one_phosphor(color: vec3f) -> vec3f {
 
 @fragment fn glyph_fragment(in: GlyphPixel) -> @location(0) vec4f {
   let cell = cells[in.instance];
-  let texel = textureLoad(atlas, vec2i(in.atlas_position), i32(cell.atlas_page), 0);
-  let colored = (cell.flags & COLORED) != 0u;
+  let texel = textureLoad(atlas, vec2i(in.atlas_position), i32(cell.flags_page >> 16u), 0);
   var light = cell.glyph_color;
-  if (colored) {
-    light *= select(texel.rgb, one_phosphor(texel.rgb), params.monochrome > 0.5);
+  if ((cell.flags_page & COLORED) != 0u) {
+    light = select(texel.rgb, one_phosphor(texel.rgb), params.monochrome > 0.5) * select(1.0, FAINT_GLYPH, (cell.flags_page & FAINT) != 0u);
   } else if (in_cursor(in.position.xy)) {
     return vec4f(params.cursor_glyph.rgb, texel.a);
   }

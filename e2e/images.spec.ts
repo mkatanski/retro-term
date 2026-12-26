@@ -1,38 +1,18 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import {
-  BLUE, GREEN, RED, WHITE, iterm, itermParts, kitty, kittyCommand, plain, quarters, sixel, toGif, toHugePng, toJpeg, toPng, toRaw,
+  BLACK, BLUE, GREEN, RED, WHITE, iterm, itermParts, kitty, kittyCommand, plain, quarters, sixel, toGif, toHugePng, toJpeg, toPng, toRaw,
 } from './support/picture-files'
 import { watchLight, type LightFrame } from './support/light'
-import { difference, hue, luminance, meanColor, saturation, type Image } from './support/pixels'
+import { pictures, placesOf, sizeOf } from './support/places'
+import { brightestColor, difference, hue, luminance, meanColor, saturation, type Image } from './support/pixels'
 import { STILL, cells, framesFor, play, warm } from './support/stage'
 import type { Terminal } from './support/terminal'
 
 /** Colours as they were sent, on a flat raster that draws a picture at once. */
 const FLAT = { ...STILL, phosphor: 'color', effects: 'off' } as const
-
-const pictures = async (term: Terminal): Promise<number> => (await term.stats()).images.length
-
-/** Where a picture is, in cells. */
-async function placesOf(term: Terminal): Promise<{ col: number; row: number; cols: number; rows: number }[]> {
-  const { images, metrics } = await term.stats()
-  const round = (value: number): number => Math.round(value * 100) / 100
-  return images.map(({ x, y, width, height }) => ({
-    col: round((x - metrics.originX) / metrics.cellWidth),
-    row: round((y - metrics.originY) / metrics.cellHeight),
-    cols: round(width / metrics.cellWidth),
-    rows: round(height / metrics.cellHeight),
-  }))
-}
-
-/** Pixels of the pictures' own that make up this many cells. */
-async function sizeOf(term: Terminal, cols: number, rows: number): Promise<[width: number, height: number]> {
-  const { cellWidth, cellHeight } = (await term.stats()).metrics
-  const dpr = await term.page.evaluate(() => window.devicePixelRatio)
-  return [Math.round(cols * cellWidth * dpr), Math.round(rows * cellHeight * dpr)]
-}
 
 const near = (a: number, b: number): number => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))
 
@@ -78,6 +58,18 @@ test('IMG-01 IMG-03 each protocol shows a picture at its size, in its colours, b
       await term.waitForPrompt()
     })
   }
+})
+
+test('IMG-03 nothing of what ties a picture to the text is to be seen', async ({ launch }) => {
+  const term = await launch({ settings: FLAT })
+  const [width, height] = await sizeOf(term, 20, 6)
+  await term.writeHome('picture', iterm(toPng(plain(width, height, BLACK))))
+  await play(term, 'read -sk1; cat picture; print -n x')
+  const region = await cells(term, 0, 0, 20, 6)
+  const before = await term.settledShot()
+  await term.press('x')
+  await expect.poll(() => placesOf(term)).toEqual([{ col: 0, row: 0, cols: 20, rows: 6 }])
+  expect(luminance(brightestColor(await term.settledShot(), region, 0.001))).toBeLessThanOrEqual(luminance(brightestColor(before, region, 0.001)) + 0.01)
 })
 
 test('IMG-01 programs that ask get true answers', async ({ term }) => {
@@ -135,7 +127,7 @@ test('IMG-02 a picture scrolls with its lines and comes back from the scrollback
   await term.press('x')
   // Two of its lines are still there.
   await expect.poll(() => placesOf(term)).toEqual([{ col: 0, row: -2, cols: 12, rows: 4 }])
-  expect(await rowOf(term, 'below')).toBe(2)
+  await expect.poll(() => rowOf(term, 'below')).toBe(2)
   await term.press('x')
   await expect.poll(() => pictures(term)).toBe(0)
   await expect.poll(async () => {
@@ -422,22 +414,6 @@ test('IMG-05 a broken or endless picture does not eat the text behind it', async
   await term.start('cat picture')
   await expect.poll(() => pictures(term)).toBe(1)
 })
-
-for (const [name, medium] of [['a file', 'f'], ['a temporary file', 't'], ['shared memory', 's']] as const) {
-  test(`IMG-05 kitty pictures from ${name} are refused, and the file stays`, async ({ launch }) => {
-    const term = await launch({ settings: FLAT })
-    // The protocol lets a terminal delete temporary files with this in their name.
-    const path = join(term.dirs.home, 'tty-graphics-protocol.png')
-    const file = toPng(quarters(40, 40))
-    await writeFile(path, file)
-    await term.writeHome('ask', kitty(Buffer.from(path), `a=T,i=5,f=100,t=${medium}`))
-    await play(term, "cat ask; IFS= read -rs -d '\\' answer; print -r -- ${(V)answer}")
-    await term.waitForText('done')
-    expect(await term.screenText()).toMatch(/\^\[_Gi=5;EINVAL:/)
-    expect(await pictures(term)).toBe(0)
-    expect(await readFile(path)).toEqual(file)
-  })
-}
 
 test('IMG-05 all channels share 256 MB for pictures, and the oldest go first', async ({ launch }) => {
   const term = await launch({ settings: FLAT })

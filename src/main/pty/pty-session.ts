@@ -69,6 +69,10 @@ export class PtySession {
     return this.#pty.pid
   }
 
+  get terminal(): string | null {
+    return this.#pty.terminal
+  }
+
   /**
    * A program can put questions to the terminal for ever without reading one answer. Those would pile up here, so
    * they are dropped at some point; what the user types never is (NFR-09).

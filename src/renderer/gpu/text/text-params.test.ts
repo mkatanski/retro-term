@@ -3,6 +3,7 @@ import { CellFlag, createCellGrid, type CursorState } from '../../contracts/cell
 import { PHOSPHORS } from '../phosphor'
 import { contrastRatio, luminance } from './color-space'
 import { cellBox } from './grid-metrics'
+import { linePlaces } from './line-places'
 import { FLASH_SECONDS, packTextParams, PARAM_FLOATS, type TextParamsInput } from './text-params'
 import textWgsl from './text.wgsl?raw'
 
@@ -66,6 +67,15 @@ describe('packTextParams', () => {
     expect(underline[1]).toBeLessThanOrEqual(box.height)
     expect(strike[1]).toBeLessThan(box.baseline)
     expect(strike[1]).toBeGreaterThan(strike[0] ?? Infinity)
+  })
+
+  it('TEXT-11 tells where the other lines are', () => {
+    const { at } = read()
+    const { overline, double, wave } = linePlaces(box)
+    expect(at('font_pixel')).toEqual([box.pixel])
+    expect(at('overline', 2)).toEqual(overline)
+    expect(at('double_line', 4)).toEqual([...double.upper, ...double.lower])
+    expect(at('wave', 4)).toEqual([wave.centre, wave.amplitude, wave.thickness, 0].map((value) => expect.closeTo(value, 4) as number))
   })
 
   describe('TERM-06: cursor', () => {

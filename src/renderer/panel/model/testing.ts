@@ -17,7 +17,7 @@ export function keyInput(spelling: string, repeat = false): KeyInput {
 }
 
 /** The key that opens a page. */
-export const pageKey = (page: PageId): string => `Digit${PAGE_IDS.indexOf(page) + 1}`
+export const pageKey = (page: PageId): string => `Digit${(PAGE_IDS.indexOf(page) + 1) % 10}`
 
 /** A modifier going down on its own. */
 export const modifierDown = (name: 'Meta' | 'Control' | 'Alt' | 'Shift', held: Partial<Record<'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey', boolean>>): KeyInput =>

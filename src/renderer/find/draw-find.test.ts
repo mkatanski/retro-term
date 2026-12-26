@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CellFlag, createCellGrid, type CellGrid } from '../contracts/cell-grid'
-import { drawFindLine, light, type FieldState } from './draw-find'
+import type { FieldState } from './draw-field'
+import { drawFindLine, light } from './draw-find'
 
 const field = (text: string, extra: Partial<FieldState> = {}): FieldState => ({ text, from: text.length, to: text.length, composed: null, ...extra })
 
@@ -36,12 +37,28 @@ describe('FIND-01 the line', () => {
     expect(rowOf(draw(24, field(long, { from: 0, to: 0 }), '1/1').grid, 2)).toBe(' FIND  abcdefghijkl 1/1 ')
   })
 
+  it('TEXT-10 gives an emoji of several characters two columns', () => {
+    const [family, heart] = ['\u{1f468}\u200d\u{1f469}\u200d\u{1f467}', '\u2764\ufe0f']
+    const { grid, caret } = draw(30, field(`${family}a${heart}`))
+    expect(rowOf(grid, 2)).toBe(` FIND  ${family}a${heart}                  `)
+    expect(caret).toBe(12)
+    expect(columnsWith(grid, 2, CellFlag.WideTail)).toEqual([8, 11])
+  })
+
   it('knows wide letters, the selection and what is being composed', () => {
     const { grid, caret } = draw(30, field('a漢字b', { from: 1, to: 2, composed: [2, 3] }))
     expect(rowOf(grid, 2)).toBe(' FIND  a漢字b                 ')
     expect(caret).toBe(10)
     expect(columnsWith(grid, 2, CellFlag.Selected)).toEqual([8, 9])
     expect(columnsWith(grid, 2, CellFlag.Underline)).toEqual([10, 11])
+  })
+
+  it('FIND-09 says what its keys do, as long as the text has room', () => {
+    const hints = 'UP/DOWN MORE  RETURN SELECT  ESC CLOSE'
+    expect(rowOf(draw(78, field('cat'), '4/4').grid, 2)).toBe(` FIND  cat${' '.repeat(24)}${hints}  4/4 `)
+    expect(rowOf(draw(78, field('')).grid, 2)).toMatch(new RegExp(`^ FIND {10,}${hints}$`))
+    expect(rowOf(draw(78, field('a'.repeat(30)), '4/4').grid, 2)).toMatch(/^ FIND {2}a{30} +4\/4 $/)
+    expect(rowOf(draw(40, field('cat'), '4/4').grid, 2)).toMatch(/^ FIND {2}cat +4\/4 $/)
   })
 
   it('leaves out what a narrow tube has no room for', () => {

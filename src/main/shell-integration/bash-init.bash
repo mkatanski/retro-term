@@ -6,7 +6,9 @@
 #
 # With each prompt it also tells the working directory (OSC 7).
 #
-# There is no mark B (prompt ends): it could only be put into PS1, which belongs to the user.
+# There is no mark B (prompt ends): it could only be put into PS1, which belongs to the user. A says as well that the
+# arrow keys move the cursor along the line, so that a click may do it (INPUT-16). Not with ble.sh: there an arrow at the
+# end takes what is suggested.
 #
 # Every function is defined before any file of the user is read, so no alias of theirs can change it.
 
@@ -24,7 +26,11 @@ _retro_term_prompt() {
   _retro_term_ran=0
   # bash 5 complains each time it goes back to a locale that does not exist.
   _retro_term_update_address 2>/dev/null
-  _retro_term_send "7;$_retro_term_address" '133;A'
+  if [[ -n ${BLE_VERSION-} ]]; then
+    _retro_term_send "7;$_retro_term_address" '133;A'
+  else
+    _retro_term_send "7;$_retro_term_address" '133;A;cl=line'
+  fi
   return $code
 }
 
@@ -73,7 +79,8 @@ _retro_term_add_hooks() {
       { set -x; :; [[ $options == *x* ]] || set +x; } 2>/dev/null
       if [[ -n $count && $count != "$_retro_term_count" ]]; then
         _retro_term_ran=1
-        _retro_term_send '133;C'
+        # Too late: the terminal then goes by the Enter that it has seen.
+        _retro_term_send '133;C;late=1'
       fi
     }
     _retro_term_count=

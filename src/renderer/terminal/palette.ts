@@ -11,7 +11,22 @@ function xtermColor(index: number): number {
   return (level(Math.floor(cube / 36)) << 16) | (level(Math.floor(cube / 6)) << 8) | level(cube)
 }
 
-const PALETTE = Uint32Array.from({ length: 256 }, (_, index) => ANSI_PALETTE[index] ?? xtermColor(index))
+/** 0xRRGGBB of 256 colours. */
+export type Palette = Readonly<Uint32Array>
 
-/** 0xRRGGBB of one of xterm's 256 colours. */
-export const paletteColor = (index: number): number => PALETTE[index] ?? 0
+/** Those of xterm, but for the first 16, which are ours. Every channel begins with this one. */
+export const DEFAULT_PALETTE: Palette = Uint32Array.from({ length: 256 }, (_, index) => ANSI_PALETTE[index] ?? xtermColor(index))
+
+/** 0xRRGGBB of one of the 256 colours. */
+export const paletteColor = (index: number, palette = DEFAULT_PALETTE): number => palette[index] ?? 0
+
+export type KeptContrast = 'visible' | 'readable'
+
+/**
+ * The contrast that text in a colour keeps (COLOR-04), where its value alone does not tell: it is an ANSI colour that a
+ * program has changed. ANSI 0 and 8 may be fainter than the others.
+ */
+export function keptContrast(index: number, palette: Palette): KeptContrast | null {
+  if (index >= ANSI_PALETTE.length || palette[index] === DEFAULT_PALETTE[index]) return null
+  return index % 8 === 0 ? 'visible' : 'readable'
+}

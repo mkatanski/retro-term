@@ -12,6 +12,7 @@ import type { EchoMeter } from './echo-meter'
 import type { Painter } from './painter'
 import type { RadarScreen } from './radar-screen'
 import type { ScreenPicture } from './screen-pictures'
+import { underlinedText } from './underlined-text'
 import type { UserInput } from './user-input'
 import type { View } from './view'
 
@@ -28,7 +29,7 @@ export interface TestApiOptions {
   readonly view: () => View
   readonly settings: () => Settings
   readonly director: Pick<EffectsDirector, 'stats'>
-  readonly bank: Pick<ChannelBank, 'calls' | 'open' | 'shown'>
+  readonly bank: Pick<ChannelBank, 'calls' | 'open' | 'shown' | 'passTime'>
   readonly programs: Pick<Programs, 'scenes' | 'held' | 'request' | 'gone'>
   readonly notices: () => readonly ApiNotice[]
   readonly painter: Pick<Painter, 'frames' | 'repaint'>
@@ -52,7 +53,7 @@ export function createTestApi(options: TestApiOptions): RetroTermTestApi {
         frames: painter.frames,
         calls: bank.calls,
         channels,
-        images: picture.images.map(({ id, width, height, x, y, revealed }) => ({ id, width, height, x, y, revealed })),
+        images: picture.images.map(({ id, width, height, x, y, revealed, part }) => ({ id, width, height, x, y, revealed, ...(part && { part }) })),
         screen: shown(),
         audioContexts: audio.contextsCreated,
         inputLatency: [...user.latency],
@@ -67,9 +68,11 @@ export function createTestApi(options: TestApiOptions): RetroTermTestApi {
         held: programs.held,
       }
     },
+    underlined: () => underlinedText(bank.shown.session.grid),
     loseGpuDevice: () => renderer()?.loseDevice(),
     passTime(seconds) {
       radar.passTime(seconds)
+      bank.passTime(seconds)
       renderer()?.ageBurnIn(seconds)
       painter.repaint()
       wake()

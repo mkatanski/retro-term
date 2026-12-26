@@ -4,6 +4,9 @@
 #
 #   A  prompt starts    B  prompt ends    C  command starts    D;n  command ended with exit code n
 #
+# B says as well that a click may move the cursor (INPUT-16): the terminal then sends CSI 1337 ; 0 or 1 ; n ~ for n
+# characters to the left or to the right.
+#
 # With each prompt it also tells the working directory (OSC 7).
 
 if (( ${+RETRO_TERM_ZDOTDIR} )); then
@@ -55,6 +58,7 @@ if [[ -o interactive ]]; then
       _retro_term_first_prompt=
       # Only now: the user's own zle-line-init exists and is kept.
       builtin autoload -Uz +X add-zle-hook-widget 2>/dev/null && add-zle-hook-widget line-init _retro_term_line_init
+      builtin zle -N _retro_term_move_cursor 2>/dev/null
       _retro_term_name_commands
     fi
   }
@@ -75,8 +79,25 @@ if [[ -o interactive ]]; then
   }
 
   _retro_term_line_init() {
-    [[ $CONTEXT == start ]] && _retro_term_send '133;B'
+    [[ $CONTEXT == start ]] || return 0
+    builtin emulate -L zsh
+    # With each line, because whoever chooses another keymap leaves the binding behind.
+    if builtin bindkey '\e[1337;' _retro_term_move_cursor && builtin bindkey -M vicmd '\e[1337;' _retro_term_move_cursor; then
+      _retro_term_send '133;B;retro_term_move=1'
+    else
+      _retro_term_send '133;B'
+    fi 2>/dev/null
     return 0
+  }
+
+  # zsh keeps the cursor within the command, and nothing that is only suggested becomes a part of it. The name begins
+  # with "_", which keeps plugins from wrapping it.
+  _retro_term_move_cursor() {
+    builtin emulate -L zsh
+    local key text=
+    while builtin read -k 1 key && [[ $key == [0-9\;] ]]; do text+=$key; done
+    [[ $text == <->\;<-> ]] || return 0
+    (( CURSOR += ${text%%;*} ? ${text##*;} : -${text##*;} ))
   }
 
   precmd_functions+=(_retro_term_precmd)

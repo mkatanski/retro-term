@@ -1,9 +1,9 @@
 const origins = new WeakMap<ImageBitmap, ImageBitmap>()
 
-/** Remembers that `part` was cut out of `whole`. */
-export function noteOrigin(part: ImageBitmap, whole: ImageBitmap): void {
-  origins.set(part, originOf(whole))
+/** Remembers that `frame` belongs to the film that begins with `first`. */
+export function noteOrigin(frame: ImageBitmap, first: ImageBitmap): void {
+  origins.set(frame, first)
 }
 
-/** The whole picture a part was cut from: what is left of a damaged picture keeps the exposure of the whole. */
+/** The first picture of the film, or the picture itself: all frames have the same exposure. */
 export const originOf = (bitmap: ImageBitmap): ImageBitmap => origins.get(bitmap) ?? bitmap

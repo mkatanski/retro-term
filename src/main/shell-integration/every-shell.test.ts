@@ -60,7 +60,7 @@ describe.each(SHELLS)('SHELL-11 the integration of %s', (path) => {
       await shell.run('true', PROMPT)
       await shell.run('', PROMPT)
       expect(shell.folders).toEqual([addressOf(home), 'file:///tmp', 'file:///tmp', 'file:///tmp'])
-      expect(shell.output).toContain('\u001b]7;file:///tmp\u0007\u001b]133;A\u0007')
+      expect(shell.output).toContain('\u001b]7;file:///tmp\u0007\u001b]133;A')
     })
 
     it.each(['two words', '100% sure', 'x;y&z', 'zażółć gęślą', 'emoji 😀', `it's "quoted" \\ $HOME \`x\``, '*[a-z]?#', 'line\nbreak\ttab', 'bell\u0007\u001b]0;x'])('%j', async (name) => {

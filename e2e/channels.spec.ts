@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PROMPT } from './support/app'
 import { pageClockPasses } from './support/away'
-import { closeBusyChannel, expectLamps, holdShortcut, keyRepeat, lamp, openChannel, showChannel, skipTime, startWire, watchSignal } from './support/channels'
+import { closeBusyChannel, expectLamps, holdShortcut, keyRepeat, lamp, openChannel, showChannel, skipTime, startWire, undoTimePasses, watchSignal } from './support/channels'
 import { expect, test } from './support/fixtures'
 import { commit, compose } from './support/keys'
 import { flashTimes, mostPerSecond, watchLight, type LightWatch } from './support/light'
@@ -98,6 +98,7 @@ test('CHAN-02 eight channels with eight shells; a ninth is refused, and a number
     await term.shortcut('Cmd+W')
     await expect(term.root).not.toHaveAttribute('data-channel', String(number))
   }
+  await undoTimePasses(term)
   await expectLamps(term, 'open', 'open', 'free', 'open', 'shown', 'free', 'open', 'open')
   expect(await term.run('tty')).toContain(names[4])
   await showChannel(term, 7)
@@ -120,6 +121,7 @@ test('CHAN-02 as many shells as presses, however fast; a key held down opens or 
   await term.shortcut('Cmd+T')
   for (let press = 0; press < 4; press += 1) await term.shortcut('Cmd+W')
   await expectLamps(term, 'open', 'shown')
+  await undoTimePasses(term)
   await expect.poll(() => term.shellPids().length, { timeout: 2_000 }).toBe(2)
 
   await holdShortcut(term, ['Meta', 'T'], 0.4)
@@ -392,6 +394,8 @@ test('CHAN-05 closing a channel ends its job, leaves the others alone and shows 
   // 2 is nearer than 6.
   await term.expectChannel(2)
   await expectLamps(term, 'open', 'shown', 'free', 'free', 'free', 'open')
+  expect(before.filter((pid) => !isAlive(pid))).toEqual([])
+  await undoTimePasses(term)
   await expect.poll(() => before.filter((pid) => !isAlive(pid)).length, { timeout: 2_000 }).toBe(2)
   await term.waitForText('sleep 300')
   await expect.poll(() => processesOf(term).length).toBe(4)
@@ -466,7 +470,9 @@ test('CHAN-05 a held Ctrl+D closes one channel and no more', async ({ term }) =>
 })
 
 test('CHAN-06 a program in the background gets its answers and is heard to the last line', async ({ term }) => {
-  await term.writeHome('query.zsh', `print waiting
+  // Without an echo from the beginning: the answer may be there before `read`, and would stand in front of the 1.
+  await term.writeHome('query.zsh', `stty -echo
+print waiting
 until [[ -e go ]]; do sleep 0.02; done
 printf '\\e[6n'; IFS= read -rs -t 5 -d R reply
 print -r -- "answer=\${(V)reply}" > answer

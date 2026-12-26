@@ -1,4 +1,5 @@
 import { PROMPT } from './support/app'
+import { undoTimePasses } from './support/channels'
 import { expect, test } from './support/fixtures'
 
 /** One pixel, red. */
@@ -52,6 +53,7 @@ test('CHAN-01 CHAN-02 CHAN-03 two channels have shells, output and titles of the
   await term.shortcut('Cmd+W')
   await term.expectChannel(1)
   await term.waitForText('first-42')
+  await undoTimePasses(term)
   await expect.poll(() => term.shellPids().length).toBe(1)
 })
 

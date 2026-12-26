@@ -105,7 +105,7 @@ describe('what two judges found wrong in the mock-up', () => {
     expect(stops[0]?.col).toBeLessThanOrEqual(3)
     expect(104 - (stops.at(-1)?.col ?? 0) - (stops.at(-1)?.cols ?? 0)).toBeLessThanOrEqual(4)
     expect(placeStops(['50', '75', '100'], 24).map((stop) => stop.col)).toEqual([24, 28, 32])
-    // Numbers go first, then the length of the names; all nine are there at any size.
+    // Numbers go first, then the length of the names; all ten are there at any size.
     expect([106, 78, 74, 58, 55].map((cols) => dialStops(cols).names[0])).toEqual(['1 PICTURE', 'PICTURE', 'PICTURE', 'PICT', 'PICT'])
     for (const cols of [55, 78, 106]) expect(dialStops(cols).names).toHaveLength(PAGE_IDS.length)
   })
@@ -394,7 +394,7 @@ describe('PANEL-10 motion', () => {
   it('is one frame with effects off or reduced motion', () => {
     const player = playerAt(104, 20)
     const picture = draw(viewOf(player, { still: true }), metricsOf(104, 20))
-    expect(textOf(picture.grid)[0]).toContain('9 SERVICE')
+    expect(textOf(picture.grid)[0]).toContain('0 SERVICE')
   })
 })
 

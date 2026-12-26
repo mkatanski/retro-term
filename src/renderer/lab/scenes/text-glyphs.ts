@@ -18,6 +18,12 @@ const LINES = [
 const SYMBOLS = 'λ Ж π Ω ∞ ≠ ≤ ± ← ↑ → ↓ ⇒ ● ○ ■ □ ▲ ▼ ◆ ✓ ✗ ✻ ✶ ⏺ ⎿ ⌘ ⏎ ☺ ❤ ⚠ ★ x̌ ﬁ ⓘ'
 /** Double-width: each takes two cells. */
 const WIDE = ['漢', '字', 'か', '한', '😀', '🚀', '🔥', '✅', '👩‍💻', '🇵🇱', '❤️', '🍎', '🌈', '⬛', '⬜'] as const
+/** TEXT-08: signs of several characters, one picture each. */
+const CLUSTERS = [
+  '\u{1f468}\u200d\u{1f469}\u200d\u{1f467}', '\u{1f1f5}\u{1f1f1}', '\u{1f1e9}\u{1f1ea}', '\u{1f44d}\u{1f3fd}', '\u2764\ufe0f', '1\ufe0f\u20e3', '\u{1fae0}',
+  '\u{1f469}\u{1f3fb}\u200d\u2764\ufe0f\u200d\u{1f48b}\u200d\u{1f468}\u{1f3fb}', '\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}',
+  '\u0e01\u0e33', '\u0915\u094d\u0937\u093f', '\u1112\u1161\u11ab',
+] as const
 const DECOMPOSED = 'zażółć gęślą jaźń ZAŻÓŁĆ GĘŚLĄ JAŹŃ'.normalize('NFD')
 
 /** TEXT-02 to TEXT-04: procedural glyphs, fallback fonts, emoji and decomposed Polish. Options: phosphor, font, raster=1. */
@@ -42,6 +48,7 @@ const scene: LabScene = {
     put(9, graphemes(SYMBOLS), 1)
     put(10, WIDE, 2)
     put(11, graphemes(DECOMPOSED), 1)
+    put(12, CLUSTERS, 2)
     grid.revision += 1
     lab.show(grid)
   },

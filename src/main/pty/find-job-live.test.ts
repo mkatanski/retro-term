@@ -98,6 +98,12 @@ describe('APP-11 the job of a real shell', () => {
     }
   })
 
+  it('SCRIPT-03 is not taken for none when ps has more to say than is read', async () => {
+    const { live, pid } = await open()
+    live.type(`sh -c 'sh -c "sleep 30; :" x "$@"; :' x {1..9000}${'x'.repeat(60)}\r`)
+    await expect.poll(() => findJob(pid).then(() => 'answered', () => 'failed'), { timeout: 5000 }).toBe('failed')
+  })
+
   it('is none once the shell is gone', async () => {
     const { live, pid } = await open()
     live.type('exit\r')

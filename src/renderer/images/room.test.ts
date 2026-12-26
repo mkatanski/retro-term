@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { CellFlag, underlineStyleOf } from '../contracts/cell-grid'
 import { createTestSession, screenText, type TestSession } from '../terminal/testing'
 import { RoomMaker, type RoomRequest, type RoomSpot } from './room'
 import { isUntouched } from './row-tags'
@@ -54,6 +55,32 @@ afterEach(() => {
 })
 
 describe('RoomMaker (IMG-01)', () => {
+  it('gives the text behind it the line that it would have had, of its kind and colour, and the picture none (TEXT-12)', async () => {
+    const styleOf = (flags = 0): string | null => ((flags & CellFlag.Underline) === 0 ? null : underlineStyleOf(flags))
+    for (const [sgr, style, color] of [
+      ['4', 'straight', null], ['4:2', 'double', null], ['4:3', 'curly', null], ['4:4', 'dotted', null], ['4:5', 'dashed', null], ['21', 'double', null],
+      ['4:3;58;2;1;2;3', 'curly', 0x010203], ['4:3;58:2::1:2:3;7;9;53', 'curly', 0x010203], ['58;2;1;2;3', null, null], ['0', null, null],
+    ] as const) {
+      const { room, feed, session, intactRows } = setUp()
+      await feed(`\x1b[${sgr}ma${room({ cols: 4, rows: 2 })}b`)
+      session.sync()
+      const { flags, underlineColor, cols } = session.grid
+      const [before, behind] = [0, cols + 5]
+      expect(intactRows(), sgr).toEqual([0, 1])
+      expect(flags[behind], sgr).toBe(flags[before])
+      expect(styleOf(flags[behind]), sgr).toBe(style)
+      expect(underlineColor[behind], sgr).toBe(color ?? underlineColor[before])
+      expect(Array.from({ length: 4 }, (_, col) => styleOf(flags[1 + col])), sgr).toEqual([null, null, null, null])
+    }
+  })
+
+  it('keeps the colour for lines that are still to come', async () => {
+    const { room, feed, session } = setUp()
+    await feed(`\x1b[58;2;1;2;3m${room({ cols: 4, rows: 1 })}\x1b[4mb`)
+    session.sync()
+    expect(session.grid.underlineColor[4]).toBe(0x010203)
+  })
+
   it('reserves the rows and leaves the cursor right behind the picture on its last row', async () => {
     const { room, feed, frame, session, spots, intactRows, cursor } = setUp()
     await feed(`ab${room({ cols: 12, rows: 3 })}`)

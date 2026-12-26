@@ -1,4 +1,7 @@
+export { findAddress, type TextRange } from './find-address'
 export { findLink, type Link, type LinkPart } from './find-link'
 export { createLinkPointer, type LinkPointer } from './link-pointer'
+export { readAround, type LinkText, type ReadableTerminal } from './link-text'
 export { targetWords } from './target-words'
+export { isUnderPicture, type LyingPictures } from './under-picture'
 export { createUnderline, type Underline } from './underline'

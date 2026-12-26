@@ -385,9 +385,11 @@ export class Terminal {
     return found
   }
 
-  async clickCell(cell: Cell, options: { clickCount?: number } = {}): Promise<void> {
+  async clickCell(cell: Cell, { withCmd = false, ...options }: { clickCount?: number; withCmd?: boolean } = {}): Promise<void> {
     const point = await this.cellPoint(cell)
+    if (withCmd) await this.page.keyboard.down('Meta')
     await this.page.mouse.click(point.x, point.y, options)
+    if (withCmd) await this.page.keyboard.up('Meta')
   }
 
   /** Drags from the left part of one cell to the right part of another, so both are covered. */

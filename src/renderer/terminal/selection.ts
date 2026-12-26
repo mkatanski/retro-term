@@ -1,18 +1,10 @@
 import type { IBuffer, IMarker, Terminal } from '@xterm/headless'
-import { characterSpan, contentSpan, lineText, logicalLineSpan, spanColumns, spanText, wordSpan, type TextSpan } from './buffer-text'
+import { characterSpan, contentSpan, joinSpans, lineText, logicalLineSpan, spanColumns, spanText, wordSpan, type TextSpan } from './buffer-text'
 import type { CellPosition } from './cell-position'
 
 type Unit = 'character' | 'word' | 'line'
 
 const shiftSpan = (span: TextSpan, lines: number): TextSpan => ({ ...span, startLine: span.startLine + lines, endLine: span.endLine + lines })
-
-const isBefore = (lineA: number, colA: number, lineB: number, colB: number): boolean => lineA < lineB || (lineA === lineB && colA < colB)
-
-function joinSpans(a: TextSpan, b: TextSpan): TextSpan {
-  const first = isBefore(b.startLine, b.startCol, a.startLine, a.startCol) ? b : a
-  const last = isBefore(a.endLine, a.endCol, b.endLine, b.endCol) ? b : a
-  return { startLine: first.startLine, startCol: first.startCol, endLine: last.endLine, endCol: last.endCol }
-}
 
 /**
  * Selected text. It is tied to the text, not to the screen: it moves with scrolling output
@@ -31,6 +23,8 @@ export class Selection {
   /** Selected text on lines that a program can still change, from `watchedLine` on. */
   private watchedLine = 0
   private watchedText: string[] = []
+  /** Made with the mouse, and not copied yet. */
+  private fresh = false
 
   constructor(terminal: Terminal, onChange: () => void) {
     this.terminal = terminal
@@ -42,17 +36,41 @@ export class Selection {
     return this.selected === null
   }
 
-  /** Puts down one end; nothing is selected until extend(). */
+  /** Whether the mouse has made it, and nobody has copied it yet (SEL-06). */
+  get isFresh(): boolean {
+    return this.fresh
+  }
+
+  /** Whether any of it is on the screen. */
+  get isInView(): boolean {
+    const { span, buffer } = this
+    return span !== null && span.endLine >= buffer.viewportY && span.startLine < buffer.viewportY + this.terminal.rows
+  }
+
+  /** From now on it is one that the mouse has made. */
+  freshen(): void {
+    this.fresh = this.anchor !== null
+  }
+
+  /** Puts down one end; nothing is selected until extend(). For the mouse, as are word() and line(). */
   start(cell: CellPosition): void {
     this.begin('character', characterSpan(this.buffer, this.toBuffer(cell)), false)
+    this.fresh = true
   }
 
   word(cell: CellPosition): void {
     this.begin('word', wordSpan(this.buffer, this.toBuffer(cell)), true)
+    this.fresh = true
   }
 
   line(cell: CellPosition): void {
     this.begin('line', logicalLineSpan(this.buffer, this.toBuffer(cell).line), true)
+    this.fresh = true
+  }
+
+  /** Whole lines, which some mark has told. */
+  lines(span: TextSpan): void {
+    this.begin('line', span, true)
   }
 
   all(): void {
@@ -82,6 +100,7 @@ export class Selection {
     this.marker = undefined
     this.anchor = null
     this.selected = null
+    this.fresh = false
     this.watchedText = []
     this.onChange()
   }
@@ -95,6 +114,12 @@ export class Selection {
   text(): string {
     const { span } = this
     return span === null ? '' : spanText(this.buffer, span)
+  }
+
+  /** The text, for the clipboard. */
+  take(): string {
+    this.fresh = false
+    return this.text()
   }
 
   /** Selected columns `[from, to)` of a buffer line. */

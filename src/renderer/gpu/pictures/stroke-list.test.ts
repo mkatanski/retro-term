@@ -13,6 +13,20 @@ describe('VEC-01 StrokeList', () => {
     expect(strokeAt(list, 1)).toEqual([7, 8, 7, 8, 2, 1, 0, 0])
   })
 
+  it('takes over the strokes of another drawing', () => {
+    const one = new StrokeList().line(1, 2, 3, 4, PEN)
+    const other = new StrokeList()
+    for (let index = 0; index < 300; index += 1) other.dot(index, 1, PEN)
+    const { revision } = one
+    one.add(other)
+    expect(one.count).toBe(301)
+    expect(strokeAt(one, 0)).toEqual([1, 2, 3, 4, 2, 1, 0, 0])
+    expect(strokeAt(one, 300)).toEqual([299, 1, 299, 1, 2, 1, 0, 0])
+    expect(one.revision).toBeGreaterThan(revision)
+    // The other one may have room for more than it holds.
+    expect(new StrokeList().add(new StrokeList()).count).toBe(0)
+  })
+
   it('closes rectangles and circles', () => {
     expect(new StrokeList().rect(0, 0, 10, 5, PEN).count).toBe(4)
     const circle = new StrokeList().circle(50, 50, 20, PEN)
@@ -28,6 +42,19 @@ describe('VEC-01 StrokeList', () => {
     const [, , x, y] = strokeAt(quarter, quarter.count - 1)
     expect(x).toBeCloseTo(10, 4)
     expect(y).toBeCloseTo(0, 4)
+  })
+
+  it('SEC-02 takes over another drawing as it is now', () => {
+    const other = new StrokeList()
+    for (let index = 0; index < 400; index += 1) other.dot(index, 1, PEN)
+    const list = new StrokeList().dot(7, 7, PEN)
+    const { revision } = list
+    list.add(other)
+    other.clear().dot(9, 9, PEN)
+    expect(list.count).toBe(401)
+    expect(strokeAt(list, 0)[0]).toBe(7)
+    expect(strokeAt(list, 400)).toEqual([399, 1, 399, 1, 2, 1, 0, 0])
+    expect(list.revision).toBeGreaterThan(revision)
   })
 
   it('grows, keeps what it holds, and starts over with a new revision', () => {

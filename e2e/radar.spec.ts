@@ -12,6 +12,7 @@ import { SMALLEST, cellCentre, contentToDisplay } from './support/geometry'
 import { typeWithOption } from './support/keys'
 import { watchLight } from './support/light'
 import { brightestColor, luminance, type Image } from './support/pixels'
+import { SettingsScreen } from './support/settings-screen'
 import type { Terminal } from './support/terminal'
 
 const MINUTE = 60
@@ -68,7 +69,7 @@ test('RADAR-01 NEVER keeps it away, and another time in the settings counts at o
   expect(await passTime(term, 1_000 * MINUTE)).toBe('terminal')
   await term.shortcut('Cmd+,')
   await term.expectScreen('settings')
-  await term.press('2')
+  await new SettingsScreen(term).page('Behaviour')
   const minutes = term.settingsPanel.getByRole('radiogroup', { name: 'Radar after' })
   for (let row = 0; row < 3; row += 1) await term.press('ArrowDown')
   await expect(minutes.getByRole('radio', { name: 'Never' })).toBeFocused()
@@ -98,7 +99,7 @@ test('RADAR-01 it does not come over the settings, nor while a picture arrives',
 test('RADAR-01 SHOW NOW in the settings puts it in their place', async ({ term }) => {
   await term.shortcut('Cmd+,')
   await term.expectScreen('settings')
-  await term.press('2')
+  await new SettingsScreen(term).page('Behaviour')
   for (let row = 0; row < 4; row += 1) await term.press('ArrowDown')
   await expect(term.settingsPanel.getByRole('button', { name: 'Show the radar now' })).toBeFocused()
   await term.press('Enter')

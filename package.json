@@ -22,7 +22,7 @@
     "test:e2e": "playwright test",
     "check": "node scripts/check.mjs",
     "shot": "node scripts/lab-shot.mjs",
-    "dist": "electron-vite build && electron-builder --mac dir --config electron-builder.yml"
+    "dist": "electron-vite build && node scripts/build-native.mjs && electron-builder --mac dir --config electron-builder.yml"
   },
   "dependencies": {
     "@fontsource/vt323": "5.3.1",

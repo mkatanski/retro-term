@@ -3,6 +3,7 @@ import { isTyped } from '@shared/is-typed'
 import { afterExit, exitNotice, noShellNotice } from '../app/shell-exit'
 import { createShellLink } from '../app/shell-link'
 import { watchCalls } from '../calls'
+import { watchProgress } from '../progress'
 import { folderOn } from '../terminal'
 import type { Channel, ChannelBankOptions } from './channel'
 import type { OutputPacer } from './output-pacer'
@@ -15,13 +16,15 @@ export interface OpenChannel extends Channel {
   resize(size: PtySpawnOptions): void
   setShown(shown: boolean, focused: boolean): void
   setCalling(calling: boolean): void
+  /** From now on this is its number. */
+  moveTo(number: number): void
   /** Kills the shell and hears nothing more. What is on the screen stays. */
   hangUp(): void
   /** Forgets everything else, too. */
   dispose(): void
 }
 
-type Reports = 'onOutput' | 'onParsed' | 'onTitle' | 'onBell' | 'onCopy' | 'onCommand' | 'onCall' | 'onChange'
+type Reports = 'onOutput' | 'onParsed' | 'onTitle' | 'onBell' | 'onCopy' | 'onCommand' | 'onCall' | 'onProgress' | 'onChange'
 
 export interface OpenChannelOptions extends Pick<ChannelBankOptions, 'create' | 'now' | 'callSettings' | 'isSeen' | Reports> {
   readonly number: number
@@ -43,9 +46,9 @@ const SOFT_RESET = '\x1b[!p'
 
 /** One shell with its terminal, its pictures and its calls. */
 export function createOpenChannel(options: OpenChannelOptions): OpenChannel {
-  const { number, now, pacer, pty, callSettings, isSeen, isStray, onOutput, onParsed, onTitle, onBell, onCopy, onCommand, onCall, onChange, onEnded } = options
-  const { session, images } = options.create(number)
-  let { shell } = options
+  const { now, pacer, pty, callSettings, isSeen, isStray, onOutput, onParsed, onTitle, onBell, onCopy, onCommand, onCall, onProgress, onChange, onEnded } = options
+  const { session, images } = options.create(options.number)
+  let { number, shell } = options
   let id: string | null = null
   let host: string | null = null
   let state: Channel['state'] = 'starting'
@@ -58,12 +61,17 @@ export function createOpenChannel(options: OpenChannelOptions): OpenChannel {
   let isClosed = false
 
   const channel: OpenChannel = {
-    number,
+    get number() {
+      return number
+    },
     get id() {
       return id
     },
     session,
     images,
+    get progress() {
+      return progress
+    },
     get title() {
       return title === '' ? shell : title
     },
@@ -78,6 +86,9 @@ export function createOpenChannel(options: OpenChannelOptions): OpenChannel {
     },
     get notice() {
       return notice
+    },
+    get isWorking() {
+      return session.isCommandRunning
     },
     get fault() {
       return fault
@@ -111,12 +122,17 @@ export function createOpenChannel(options: OpenChannelOptions): OpenChannel {
     setCalling(on) {
       calling = on
     },
+    moveTo(next) {
+      number = next
+    },
     hangUp() {
       if (isClosed) return
       isClosed = true
       link.dispose()
       output.dispose()
       calls.dispose()
+      progress.end()
+      progress.dispose()
       for (const stop of stops) stop()
     },
     dispose() {
@@ -131,7 +147,7 @@ export function createOpenChannel(options: OpenChannelOptions): OpenChannel {
   })
 
   const output = pacer.channel((data, parsed) => {
-    session.write(data === '' ? data : images.receive(data), parsed)
+    images.receive(data, (text) => { session.write(text, parsed) })
   })
 
   const link = createShellLink({
@@ -156,6 +172,8 @@ export function createOpenChannel(options: OpenChannelOptions): OpenChannel {
     isSeen: () => isSeen(channel),
     onCall: () => { onCall(channel) },
   })
+
+  const progress = watchProgress({ session, now, onChange: () => { onProgress(channel) } })
 
   const stops = [
     onInput((data) => {
@@ -183,6 +201,7 @@ export function createOpenChannel(options: OpenChannelOptions): OpenChannel {
     state = 'failed'
     notice = reason
     fault = true
+    progress.end()
     session.write(`${SOFT_RESET}\r\n\x1b[1m${reason}\x1b[0m\r\n`, () => {
       if (!isClosed) onParsed(channel)
     })

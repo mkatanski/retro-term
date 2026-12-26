@@ -8,7 +8,10 @@ import type { ShellLaunch } from '../shell/shell-launch'
 const TIMEOUT_MS = 5000
 
 const FOLDER = '\u001b]7;'
+const MARK = '\u001b]133;'
 const END = '\u0007'
+
+const withoutOptions = (mark: string): string => mark.split(';').filter((field) => !field.includes('=')).join(';')
 
 /** Test helper: a temporary home directory with the given files. */
 export class FixtureHome {
@@ -54,15 +57,23 @@ export class LiveShell {
     return this.#pty.pid
   }
 
+  get terminal(): string {
+    return this.#pty.terminal ?? ''
+  }
+
   get output(): string {
     return this.#output
   }
 
-  /** The output with OSC 133 marks written as <A>, <D;0> and so on, and without the working directories. */
+  /** The output with OSC 133 marks written as <A>, <D;0> and so on, without their options and the working directories. */
   get transcript(): string {
     const [start = '', ...rest] = this.#output.split(FOLDER)
     const text = [start, ...rest.map((part) => part.slice(part.indexOf(END) + 1))].join('')
-    return text.replaceAll('\u001b]133;', '<').replaceAll(END, '>')
+    return text.split(MARK).map((part, index) => {
+      if (index === 0) return part
+      const end = part.indexOf(END)
+      return `<${withoutOptions(part.slice(0, end))}${part.slice(end)}`
+    }).join('').replaceAll(END, '>')
   }
 
   /** The addresses of all working directories so far (OSC 7). */
@@ -73,6 +84,12 @@ export class LiveShell {
   /** Bodies of all OSC 133 marks so far, e.g. ["A", "B", "C", "D;0"]. */
   get marks(): string[] {
     return [...this.transcript.matchAll(/<([A-D][^>]*)>/g)].map(([, body = '']) => body)
+  }
+
+  /** What the marks of one letter say besides, e.g. ["late=1"]. */
+  options(mark: string): string[] {
+    return this.#output.split(MARK).slice(1).filter((part) => part.startsWith(mark))
+      .map((part) => part.slice(0, part.indexOf(END)).split(';').filter((field) => field.includes('=')).join(';'))
   }
 
   type(text: string): void {

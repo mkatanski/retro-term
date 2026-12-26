@@ -5,6 +5,7 @@ import { basename, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { PtySession } from '@shared/ipc'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createPasswordProbe } from '../secure-input/password-probe'
 import type { ShellLaunch } from '../shell/shell-launch'
 import { HIGH_WATER_CHARS } from './flow-control'
 import { isProcessAlive, spawnNodePty } from './node-pty-spawn'
@@ -40,6 +41,9 @@ class Terminal {
         this.exitCode = exitCode
       },
       onGone: () => undefined,
+      onRest: () => undefined,
+      recall: () => null,
+      canStart: () => Promise.resolve(true),
       findJob: () => Promise.resolve(null),
     })
     this.session = this.manager.spawn({ cols: 80, rows: 24 })
@@ -90,6 +94,26 @@ describe('a real shell behind PtyManager', () => {
     shell.type('tty; pwd\r')
     await shell.until(() => shell.output.includes(home))
     expect(shell.output).toMatch(/\/dev\/ttys\d+/)
+  })
+
+  it('SEC-01 sees from outside when a program reads a password, and when a line or single keys', async () => {
+    const shell = await open()
+    const probe = createPasswordProbe()
+    const reads = (): Promise<boolean | null> => probe(shell.manager.terminalOf(shell.session.id) ?? '')
+    const becomes = async (expected: boolean): Promise<void> => {
+      const end = performance.now() + TIMEOUT_MS
+      while ((await reads()) !== expected) if (performance.now() > end) throw new Error(`still ${String(!expected)}`)
+    }
+    // Its line editor reads single keys and echoes nothing itself.
+    expect(await reads()).toBe(false)
+    shell.type('read -s secret; echo do""ne\r')
+    await becomes(true)
+    shell.type('hidden\r')
+    await shell.until(() => shell.output.includes('done'))
+    await becomes(false)
+    shell.type('cat\r')
+    await sleep(200)
+    expect(await reads()).toBe(false)
   })
 
   it('TERM-11 tells the shell the final size', async () => {

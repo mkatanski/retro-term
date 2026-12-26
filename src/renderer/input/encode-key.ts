@@ -10,6 +10,8 @@ export interface KeyLike {
   readonly shiftKey: boolean
   readonly metaKey: boolean
   readonly isComposing: boolean
+  /** The Option key that is held is Alt (INPUT-21); `key` is then what the key types without it. */
+  readonly isAlt?: boolean
 }
 
 const ESC = '\x1b'
@@ -39,6 +41,9 @@ const CONTROL_KEYS: Readonly<Record<string, string>> = {
 const LINE_EDITING: Readonly<Record<string, string>> = { ArrowLeft: '\x01', ArrowRight: '\x05', Backspace: '\x15' }
 /** Readline's word movement. */
 const WORD_EDITING: Readonly<Record<string, string>> = { ArrowLeft: `${ESC}b`, ArrowRight: `${ESC}f`, Backspace: `${ESC}\x7f`, Enter: `${ESC}\r` }
+
+/** Named keys that stand for one character. */
+const ALT_KEYS: readonly string[] = ['Enter', 'Tab', 'Escape', 'Backspace']
 
 /** Every key that produces no text has a capitalised ASCII name: Enter, F5, Dead, Unidentified. */
 export const isNamedKey = (key: string): boolean => /^[A-Z][A-Za-z0-9]+$/.test(key)
@@ -74,13 +79,16 @@ function encodeNamedKey({ key, ctrlKey, altKey, shiftKey }: KeyLike, application
 
 /**
  * The bytes a key press sends to the PTY, or null when the menu, the browser or an input method owns it.
- * Option is not Meta: with a character key it only selects the character, which arrives in `key`.
+ * Option is not Meta: with a character key it only selects the character, which arrives in `key`. Unless the user has
+ * made it an Alt: then it is ESC before the letter.
  */
 export function encodeKey(event: KeyLike, modes: Pick<TerminalModes, 'applicationCursor'>): string | null {
   const { key, ctrlKey, altKey, shiftKey, metaKey } = event
   if (belongsToInputMethod(event)) return null
   if (metaKey) return ctrlKey || altKey || shiftKey ? null : (LINE_EDITING[key] ?? null)
-  if (!isNamedKey(key)) return ctrlKey ? encodeControl(event) : key
+  const isAlt = altKey && event.isAlt === true
+  if (!isNamedKey(key)) return (isAlt ? ESC : '') + (ctrlKey ? encodeControl(event) : key)
+  if (isAlt && ALT_KEYS.includes(key)) return `${ESC}${encodeNamedKey({ ...event, altKey: false }, false) ?? ''}`
   if (altKey && !ctrlKey && !shiftKey) {
     const word = WORD_EDITING[key]
     if (word !== undefined) return word

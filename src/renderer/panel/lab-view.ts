@@ -72,7 +72,7 @@ export function labView(params: URLSearchParams, settings: Settings, metrics: Gr
     state = reduce(state, event).state
   }
   const page = PAGE_IDS.find((id) => id === params.get('page'))
-  if (page !== undefined) send({ type: 'key', key: keyOf(`Digit${PAGE_IDS.indexOf(page) + 1}`), t })
+  if (page !== undefined) send({ type: 'key', key: keyOf(`Digit${(PAGE_IDS.indexOf(page) + 1) % 10}`), t })
   const focus = params.get('focus')
   if (focus === 'dial') send({ type: 'key', key: keyOf('ArrowUp'), t })
   else if (focus !== null) send({ type: 'focus', row: focus, t })

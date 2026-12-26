@@ -34,7 +34,7 @@ Every help text fits into the smallest window. A message that is longer (`DEGAUS
 
 **A row:** 0 changed lamp; label from 2, at most 20 letters; from 24 on 31 columns of control: a slider has 24 for the scale and 7 for the reading, right-aligned; a choice, a switch and an action may use all 31. What P has beyond 55 goes to the scales.
 
-**Names on a scale:** one whole-cell gap for all, at least 2 blanks, the remainder left at the end; on the dial the gap is as large as the width allows and the remainder is split between both ends, so that the stations span the whole scale. All nine are in sight at every size, and none moves when another opens: with their digits from 104 columns, their plain names from 74, below that short as stamped on a front panel, `PICT BEHAV SOUND CALL WINDOW PROG BTN KEYS SERV`. A base line at 0.97 H below them, without ticks; the factory value is a dot on that line with at least 2 px of dark above it. The dial keeps its ticks, they point down.
+**Names on a scale:** one whole-cell gap for all, at least 2 blanks, the remainder left at the end; on the dial the gap is as large as the width allows and the remainder is split between both ends, so that the stations span the whole scale. All ten are in sight at every size, and none moves when another opens: with their digits from 104 columns, from 74 their plain names, there with `BEHAV` and `PROG`, below that short as stamped on a front panel, `PICT BEH TEXT SND CALL WIN PROG BTN KEYS SERV`. A base line at 0.97 H below them, without ticks; the factory value is a dot on that line with at least 2 px of dark above it. The dial keeps its ticks, they point down.
 
 **Free space, in this order:** larger text; blank lines between groups (the last group first), then between all rows; longer scales up to P = 74; the rest is field. In the field nothing is enlarged to fill it: squares are 2 columns wide, a larger field has more of them, the figure stands in the middle.
 
@@ -47,7 +47,7 @@ Checked sizes: the smallest window, 802x631, at 1x (58 x 12) and 2x (78 x 17), 8
 `*` changed, `#` focused, `[ ]` chosen, `o` factory, `|` needle, `-` dim base line.
 
 ```
- 0 [1 PICTURE] 2 BEHAVIOUR 3 SOUND 4 CALLS 5 WINDOW 6 PROGRAMS 7 BUTTONS 8 KEYS 9 SERVICE
+ 0 [1 PICTURE] 2 BEHAVIOUR 3 TEXT 4 SOUND 5 CALLS 6 WINDOW 7 PROGRAMS 8 BUTTONS 9 KEYS 0 SERVICE
  1 '''''''|''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
     PHOSPHOR               COLOR  ICE  GREEN [AMBER] P7        AFTERGLOW   58 MS TO 10 %
   *#BRIGHTNESS##########   ===============o==|______    72 --o +-------------------------+
@@ -68,16 +68,17 @@ Checked sizes: the smallest window, 802x631, at 1x (58 x 12) and 2x (78 x 17), 8
 | Page | Rows: setting, control |
 |---|---|
 | 1 PICTURE | PHOSPHOR choice · BRIGHTNESS, GLOW, INTERFERENCE sliders · EFFECTS choice · TEXT SIZE, PERCENT choice (`FONT_SIZES` as 50 to 200) · LIGATURES switch · BURN-IN, GLASS sliders · DEGAUSS `NOW` |
-| 2 BEHAVIOUR | BOOT SEQUENCE, REACT TO LOAD, DRAW PICTURES SLOWLY switches · RADAR AFTER, MINUTES choice (NEVER 1 3 5 10 30) · RADAR `SHOW NOW` |
-| 3 SOUND | SOUND switch · VOLUME, MAINS HUM sliders · KEY CLICKS switch |
-| 4 CALLS | CALL AFTER choice (NEVER 5S 10S 30S 1M 5M) · PROGRAMS MAY CALL, SHOW IN THE DOCK switches |
-| 5 WINDOW | DROP-DOWN KEY shortcut · STATE OF THE KEY information (READY, TAKEN, OFF) · HIDE ON APP SWITCH switch · CHASSIS, PERCENT choice (60 to 150) · COMPACT MONITOR switch |
-| 6 PROGRAMS | SHELL list · ASK BEFORE CLOSING, PROGRAMS MAY COPY, PROGRAM INTERFACE switches |
-| 7 BUTTONS | KEY 1 to KEY 5 lists: the five keys of the chassis, each with its legend, section 5 |
-| 8 KEYS | all commands with their shortcuts, section 4 |
-| 9 SERVICE | VERSION, ELECTRON, CHROME, GPU, SHELL, UPTIME, CHANNELS information · FACTORY SETTINGS `RESTORE` |
+| 2 BEHAVIOUR | BOOT SEQUENCE, REACT TO LOAD, DRAW PICTURES SLOWLY switches · RADAR AFTER, MINUTES choice (NEVER 1 3 5 10 30) · RADAR `SHOW NOW` · CHANNELS COME BACK switch |
+| 3 TEXT & KEYS (`TEXT` on the dial) | Y COPIES SELECTION, COPY ON SELECT, ASK BEFORE PASTING, GUARD PASSWORDS switches · OPTION AS ALT choice (OFF LEFT RIGHT BOTH) · HISTORY, THOUSANDS choice (1 5 10 25 50 100) |
+| 4 SOUND | SOUND switch · VOLUME, MAINS HUM sliders · KEY CLICKS switch |
+| 5 CALLS | CALL AFTER choice (NEVER 5S 10S 30S 1M 5M) · PROGRAMS MAY CALL, SHOW IN THE DOCK switches |
+| 6 WINDOW | DROP-DOWN KEY shortcut · STATE OF THE KEY information (READY, TAKEN, OFF) · HIDE ON APP SWITCH switch · CHASSIS, PERCENT choice (60 to 150) · COMPACT MONITOR switch |
+| 7 PROGRAMS | SHELL list · ASK BEFORE CLOSING, PROGRAMS MAY COPY, PICTURES FROM FILES, PROGRAM INTERFACE, APPLESCRIPT switches |
+| 8 BUTTONS | KEY 1 to KEY 5 lists: the five keys of the chassis, each with its legend, section 5 |
+| 9 KEYS | all commands with their shortcuts, section 4 |
+| 0 SERVICE | VERSION, ELECTRON, CHROME, GPU, SHELL, UPTIME, CHANNELS information · FACTORY SETTINGS `RESTORE` |
 
-**The dial** carries a small lamp in front of a page that holds changed values, and a filled one when something is wrong there (5 WINDOW while its key is taken, 6 PROGRAMS while the chosen shell is gone). With the focus on the dial the help line says it in words: `Amber, 72. 2 changed.`
+**The dial** carries a small lamp in front of a page that holds changed values, and a filled one when something is wrong there (6 WINDOW while its key is taken, 7 PROGRAMS while the chosen shell is gone). With the focus on the dial the help line says it in words: `Amber, 72. 2 changed.`
 
 **The field** follows the focus, and the pointer while it rests on another row; so does the help line. Title left, reading right.
 
@@ -95,6 +96,14 @@ Checked sizes: the smallest window, 802x631, at 1x (58 x 12) and 2x (78 x 17), 8
 | REACT TO LOAD | the last minute of real load as a trace, below it the picture getting narrower; `LOAD 23 %` |
 | DRAW PICTURES SLOWLY | a picture half drawn, with the line that is being written |
 | RADAR (both) | idle clock: 30 minutes on a face, the idle time as a heavy arc, a sweep where it ends; `RADAR AFTER 10 MIN` |
+| CHANNELS COME BACK | three channels, the switch, and below it the same three or one that is new; `THE SAME CHANNELS`, `ONE NEW CHANNEL` |
+| Y COPIES SELECTION | selected text and the key Y, whose way goes to the clipboard or behind the prompt; `COPIES IT`, `IS TYPED` |
+| COPY ON SELECT | the pointer at the end of the selected text, and the way to the clipboard with its gate; `COPIED`, `ONLY SELECTED` |
+| ASK BEFORE PASTING | three lines of the clipboard wait below a question, or stand behind prompts with their answers; `ASKS FIRST`, `RUN AT ONCE` |
+| GUARD PASSWORDS | keyboard and monitor, and the branch to another program, or a padlock in its place; `NOBODY LISTENS`, `OTHERS MAY LISTEN` |
+| OPTION AS ALT | the lowest row of the keyboard, above each Option key what it makes of an A; `BOTH TYPE ACCENTS`, `LEFT IS ALT` |
+| HISTORY, THOUSANDS | the lines above the screen up to the mark of the chosen length; `18 MB WHEN FULL` |
+| PICTURES FROM FILES | the picture in a file, the way to the screen with its gate; `OPEN`, `SHUT` |
 | VOLUME | needle meter |
 | SOUND, MAINS HUM, KEY CLICKS | loudspeaker trace: hum and clicks at the present level, a flat line when off; `SILENT` |
 | CALLS (all) | LS, GIT PUSH, TESTS, BUILD on a logarithmic time axis; those past the limit call; `CALLS AFTER 10 S` |
@@ -104,6 +113,7 @@ Checked sizes: the smallest window, 802x631, at 1x (58 x 12) and 2x (78 x 17), 8
 | ASK BEFORE CLOSING | a channel with a job in it, and the question that lies over it, or not; `ASKS FIRST`, `CLOSES AT ONCE` |
 | PROGRAMS MAY COPY | a program, the way to the clipboard with its gate open or shut, and none back; `OPEN`, `SHUT` |
 | PROGRAM INTERFACE | plug and socket, together or apart; `PLUGGED IN`, `UNPLUGGED` |
+| APPLESCRIPT | a script, the way to the tube with its gate; `OBEYED`, `REFUSED` |
 | BUTTONS (all, the dial too) | the five keys as they stand on the chassis with their legends, the one of the row lit and named below; the marked entry and the text that is being written show there before they count; `A COMMAND`, `TYPED AND RUN`, `ONLY TYPED`, `DOES NOTHING` |
 | SERVICE | the tube in section with its beam; `PHOSPHOR AMBER`. On FACTORY SETTINGS: the list of section 8 |
 
@@ -134,11 +144,11 @@ The keyboard shows, for the modifiers held: free keys in a thin frame, taken one
 
 While both rows of a conflict are in view the losing one is crossed out and a hot line with an arrowhead runs to it through the gutter. In every state but `taken`, bare Delete means no shortcut, bare Esc leaves things as they were; both stand in the drawer and nowhere else. The help line says `No shortcut does anything while this one is asked for.`, the key line `ANY SHORTCUT record it`, after a refused one `ANY SHORTCUT try another`. While a taken one waits for an answer the help line asks `PASTE has this shortcut. Move it?` and the key line says `< > choose   RETURN do it   ANY SHORTCUT try another   ESC leave it`.
 
-After saving the help line says for 4 s `DEGAUSS is now CMD SHIFT E. NEXT EFFECT LEVEL has no shortcut.` When macOS refuses the global one, 5 WINDOW shows STATE OF THE KEY `TAKEN` and the help line `Another app holds this key. Record a different one.`
+After saving the help line says for 4 s `DEGAUSS is now CMD SHIFT E. NEXT EFFECT LEVEL has no shortcut.` When macOS refuses the global one, 6 WINDOW shows STATE OF THE KEY `TAKEN` and the help line `Another app holds this key. Record a different one.`
 
 While the recorder or the find line is open, no shortcut of the menu acts and the global one is released (`captureShortcut(true)`); it always ends when the drawer or line closes, the screen closes or the window loses focus.
 
-The same drawer serves DROP-DOWN KEY on 5 WINDOW.
+The same drawer serves DROP-DOWN KEY on 6 WINDOW.
 
 ## 5. Rows and their states
 
@@ -205,7 +215,7 @@ Strokes in CSS px at a row pitch of 26.5, growing with it; light in brackets. H 
 | R | factory value of the row, also of a shortcut (asks like the recorder when it is taken) |
 | Delete | on a shortcut: none. On a key: nothing. Nowhere else |
 | U, Cmd+Z; Shift+U, Cmd+Shift+Z | undo; redo |
-| 1 to 9 | page |
+| 1 to 9, 0 | page |
 | / | find |
 | Esc | drag: the value before it; typed value, drawer, question, find: closes that; the text of a key: back to its list; else closes the screen |
 | the shortcut of SETTINGS | closes, from everywhere but the recorder |
@@ -244,6 +254,10 @@ Help lines have at most 53 characters. In brackets the plain words that find als
 | BOOT SEQUENCE (start) / REACT TO LOAD (cpu) | `The monitor tests itself when it is switched on.` / `Hum and picture follow how hard the Mac is working.` |
 | DRAW PICTURES SLOWLY (images, scan) | `Pictures appear line by line instead of at once.` |
 | RADAR AFTER (idle, processes, screensaver) / RADAR | `Shows the running processes when nothing happens.` / `Closes this screen and shows the process radar.` |
+| CHANNELS COME BACK (restart, session, tabs) | `After a restart: their numbers, shells and folders.` |
+| Y COPIES SELECTION (yank, vi, clipboard) / COPY ON SELECT (clipboard, mouse) | `Y copies what the mouse has selected, once.` / `Letting go of the mouse copies what it selected.` |
+| ASK BEFORE PASTING (clipboard, newline) / GUARD PASSWORDS (password, sudo, secure keyboard entry) | `Asks first when pasted lines would run at once.` / `No other app can listen while a password is typed.` |
+| OPTION AS ALT (meta, escape, accents) / HISTORY, THOUSANDS (scrollback, buffer, memory) | `This Option key sends ESC and types no accents.` / `A channel may take 18 MB for each 10 thousand.` |
 | SOUND / VOLUME / MAINS HUM / KEY CLICKS | `Every sound the monitor makes.` / `Loudness of everything.` / `Share of the mains hum in it.` / `A relay answers every key.` |
 | CALL AFTER (notify, done) / PROGRAMS MAY CALL (bell, claude) / SHOW IN THE DOCK (badge) | `Calls when a command ends that ran longer than this.` / `Programs may call too: bell, notice or a question.` / `A call also shows on the icon in the Dock.` |
 | DROP-DOWN KEY (global, hotkey) / HIDE ON APP SWITCH | `Drops the monitor from the top edge, in any app.` / `The dropped monitor leaves when you use another app.` |
@@ -252,6 +266,8 @@ Help lines have at most 53 characters. In brackets the plain words that find als
 | SHELL (zsh, bash, login) / one without marks / one that is gone | `Channels opened from now on start it.` / `It runs, but the monitor does not see its commands.` / `This shell is gone, so channels start the system's.` |
 | ASK BEFORE CLOSING (quit, job) | `Asks first when a command is still running.` |
 | PROGRAMS MAY COPY (clipboard, osc 52) / PROGRAM INTERFACE (socket, game, sonar, sdk) | `Programs may fill the clipboard, but never read it.` / `Programs may work the monitor and draw on it.` |
+| PICTURES FROM FILES (kitty, images) | `Programs may show a picture by naming its file.` |
+| APPLESCRIPT (automation, osascript, script) / in a copy without the addon | `Scripts of apps may open, show and close channels.` / `This copy of the app was built without AppleScript.` |
 | KEY 1 to KEY 5 (button, legend, macro) | `What this key of the chassis does when it is pressed.` |
 | in the list of a key: NOTHING / A TEXT / a command | `The key does nothing, and nothing stands above it.` / `Types a text of your own into the terminal.` / `The same as the command in the menu.` |
 | the text of a key | `It is typed where the cursor of the terminal stands.` |
@@ -279,7 +295,7 @@ The layout is a function of window, pixel ratio, page and state. The state holds
 
 | Drawn | Element |
 |---|---|
-| dial | `tablist` "Pages", 9 `tab`s named without number ("Picture"), one `tabpanel` |
+| dial | `tablist` "Pages", 10 `tab`s named without number ("Picture"), one `tabpanel` |
 | slider | `slider`, 0 to 100, name in sentence case without the unit ("Burn-in"), value text `72, factory 65` |
 | typed value | `spinbutton` of the same name |
 | choice | `radiogroup` with `radio`s ("Text size": "125 %") |

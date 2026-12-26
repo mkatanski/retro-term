@@ -87,6 +87,14 @@ export function fitTone(pixels: Uint8ClampedArray): Tone {
   return { black, white, gamma, peak }
 }
 
+/** An exposure for two pictures that belong together. */
+export const widest = (a: Tone, b: Tone): Tone => ({
+  black: Math.min(a.black, b.black),
+  white: Math.max(a.white, b.white),
+  gamma: Math.abs(Math.log(a.gamma)) <= Math.abs(Math.log(b.gamma)) ? a.gamma : b.gamma,
+  peak: Math.max(a.peak, b.peak),
+})
+
 /** Light at the hardest drive, on the way from text to hot. */
 const HOT_SHARE = 0.25
 

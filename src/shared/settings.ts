@@ -21,6 +21,12 @@ export const CHASSIS_SIZES = [0.6, 0.75, 0.85, 1, 1.15, 1.3, 1.5] as const
 export const CALL_AFTER_SECONDS = [0, 5, 10, 30, 60, 300] as const
 /** Minutes without input or output before the process radar comes on; 0 never. */
 export const IDLE_MINUTES = [0, 1, 3, 5, 10, 30] as const
+/** Lines kept above the screen of each channel. */
+export const HISTORY_LINES = [1_000, 5_000, 10_000, 25_000, 50_000, 100_000] as const
+
+/** Which Option keys send ESC and the letter instead of typing what the layout gives. */
+export const OPTION_AS_ALT = ['off', 'left', 'right', 'both'] as const
+export type OptionAsAlt = (typeof OPTION_AS_ALT)[number]
 
 export interface Settings {
   readonly phosphor: PhosphorId
@@ -70,8 +76,25 @@ export interface Settings {
   readonly clipboardWrite: boolean
   /** Programs may work the monitor and draw on it (docs/api.md). */
   readonly api: boolean
+  /** Scripts of apps may open, show and close channels, and never type (SCRIPT-03). */
+  readonly scripting: boolean
   /** Arrows and comparison signs of several characters are drawn as one. */
   readonly ligatures: boolean
+  /** `y` copies what the mouse has selected, once (SEL-06). */
+  readonly selectionKeys: boolean
+  /** Letting go of a selection made with the mouse copies it. */
+  readonly copyOnSelect: boolean
+  /** Ask before a paste whose lines would run as they arrive. */
+  readonly confirmPaste: boolean
+  readonly optionAsAlt: OptionAsAlt
+  /** Secure keyboard entry of macOS while a program reads a password. */
+  readonly secureInput: boolean
+  /** One of HISTORY_LINES. */
+  readonly historyLines: number
+  /** The channels that were open come back after a restart, each with a fresh shell in its folder. */
+  readonly restoreChannels: boolean
+  /** Programs may name a file on this Mac that holds a picture (kitty, t=f and t=t). */
+  readonly pictureFiles: boolean
   /** What the five keys on the chassis do. */
   readonly buttons: Buttons
   readonly shortcuts: ShortcutOverrides
@@ -104,7 +127,16 @@ export const DEFAULT_SETTINGS: Settings = {
   confirmClose: true,
   clipboardWrite: true,
   api: true,
+  scripting: false,
   ligatures: false,
+  selectionKeys: true,
+  copyOnSelect: false,
+  confirmPaste: true,
+  optionAsAlt: 'off',
+  secureInput: true,
+  historyLines: 10_000,
+  restoreChannels: true,
+  pictureFiles: true,
   buttons: DEFAULT_BUTTONS,
   shortcuts: {},
 }
@@ -155,7 +187,16 @@ export function sanitizeSettings(value: unknown, base: Settings = DEFAULT_SETTIN
     confirmClose: bool(raw.confirmClose, base.confirmClose),
     clipboardWrite: bool(raw.clipboardWrite, base.clipboardWrite),
     api: bool(raw.api, base.api),
+    scripting: bool(raw.scripting, base.scripting),
     ligatures: bool(raw.ligatures, base.ligatures),
+    selectionKeys: bool(raw.selectionKeys, base.selectionKeys),
+    copyOnSelect: bool(raw.copyOnSelect, base.copyOnSelect),
+    confirmPaste: bool(raw.confirmPaste, base.confirmPaste),
+    optionAsAlt: oneOf(OPTION_AS_ALT, raw.optionAsAlt, base.optionAsAlt),
+    secureInput: bool(raw.secureInput, base.secureInput),
+    historyLines: oneOf<number>(HISTORY_LINES, raw.historyLines, base.historyLines),
+    restoreChannels: bool(raw.restoreChannels, base.restoreChannels),
+    pictureFiles: bool(raw.pictureFiles, base.pictureFiles),
     buttons: sanitizeButtons(raw.buttons, base.buttons),
     shortcuts: sanitizeShortcuts(raw.shortcuts, base.shortcuts),
   }

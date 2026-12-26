@@ -10,6 +10,8 @@ export interface PtyExit {
 /** The part of node-pty this app uses. */
 export interface PtyProcess {
   readonly pid: number
+  /** The device that its programs see, e.g. `/dev/ttys012`; null when it is not known. */
+  readonly terminal: string | null
   /** Writes that wait, because the program does not read what it is sent. */
   readonly unread: number
   onData(listener: (data: string) => void): void

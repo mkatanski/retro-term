@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { PHOSPHORS } from '../phosphor'
 import { luminance, toOklch } from '../text/color-space'
 import imagesWgsl from './images.wgsl?raw'
-import { DITHER_STEPS, fitTone, lightCurve, toDrive, type Tone } from './picture-tone'
+import { DITHER_STEPS, fitTone, lightCurve, toDrive, widest, type Tone } from './picture-tone'
 
 /** A picture of grey levels, 0..255, each on the same number of pixels. */
 const greys = (levels: readonly number[], alpha = 255): Uint8ClampedArray =>
@@ -110,5 +110,22 @@ describe('lightCurve (IMG-03)', () => {
     const brightest = luminance(lightCurve(phosphor, POINTS).at(-1) ?? [0, 0, 0])
     expect(brightest).toBeGreaterThan(luminance(phosphor.text) * 0.8)
     expect(brightest).toBeLessThan(luminance(phosphor.hot) * 1.2)
+  })
+})
+
+describe('one exposure for all frames of a film (IMG-07)', () => {
+  const [dark, light] = [fitTone(greys(ramp(0, 60))), fitTone(greys(ramp(120, 255)))]
+
+  it('is wide enough for each of them, whichever comes first', () => {
+    const both = widest(dark, light)
+    expect(widest(light, dark)).toEqual(both)
+    expect(both.black).toBe(Math.min(dark.black, light.black))
+    expect(both.white).toBe(Math.max(dark.white, light.white))
+    expect(driveOf(both, 50)).toBeLessThan(driveOf(both, 130))
+  })
+
+  it('stays as it is for more of the same', () => {
+    const both = widest(dark, light)
+    for (const tone of [dark, light, both]) expect(widest(both, tone)).toEqual(both)
   })
 })

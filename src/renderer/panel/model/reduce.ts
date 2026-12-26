@@ -8,7 +8,7 @@ import { focusedRow, listInView, panelLayout } from '../layout'
 import { commit, received, redo, undo } from './change'
 import { out, type HintId, type KeyInput, type Out, type PanelEvent, type Reduction } from './events'
 import { findKey, openFind } from './find'
-import { edgeRow, focusOn, jumpRows, stepKeys, stepPage, stepRow, tabRow, toPage } from './focus'
+import { edgeRow, focusOn, jumpRows, showRow, stepKeys, stepPage, stepRow, tabRow, toPage } from './focus'
 import { chooseAt, closePicker, keepMark, listKey, markAt, scrollList, writingButton, writingKey, written } from './picker'
 import { isModifierKey, recorderBlur, recorderButton, recorderCap, recorderKey, recorderKeyUp } from './recorder'
 import { restoreButton, restoreKey, scrollChanges } from './restore'
@@ -35,9 +35,10 @@ function endDrag(state: PanelState, keep: boolean, t: number): Out {
  */
 const signOf = ({ code, key }: KeyInput): string =>
   (/^[!-~]$/.test(key) ? key.toUpperCase() : code === 'Slash' ? '/' : /^Key([A-Z])$/.exec(code)?.[1] ?? '')
-const digitOf = ({ code }: KeyInput): number | null => {
-  const digit = /^Digit([1-9])$/.exec(code)?.[1]
-  return digit === undefined ? null : Number(digit)
+/** The place of the page that a digit opens: 1 is the first one, 0 the tenth. */
+const pageAt = ({ code }: KeyInput): number | null => {
+  const digit = /^Digit(\d)$/.exec(code)?.[1]
+  return digit === undefined ? null : (Number(digit) + 9) % 10
 }
 
 /** Keys that mean the same on every row and on the dial. */
@@ -70,8 +71,8 @@ function rowKey(state: PanelState, key: KeyInput, t: number): Out {
 /** Keys that only act where nothing is being typed. */
 function plainKey(state: PanelState, key: KeyInput, t: number): Out {
   const row = focusedRow(state)
-  const page = digitOf(key)
-  if (page !== null && !key.shiftKey) return out(toPage(state, PAGE_IDS[page - 1] ?? state.page, t))
+  const page = pageAt(key)
+  if (page !== null && !key.shiftKey) return out(toPage(state, PAGE_IDS[page] ?? state.page, t))
   switch (signOf(key)) {
     case 'R': return row === null || key.repeat ? out(state) : reset(state, row, t)
     case 'U': return key.shiftKey ? redo(state, t) : undo(state, t)
@@ -251,6 +252,7 @@ export function reduce(state: PanelState, event: PanelEvent): Reduction {
       // When a knob takes the last difference away, there is nothing left to ask about.
       return quiet(next.restore !== null && changesOf(next.settings).length === 0 ? { ...next, restore: null } : next)
     }
+    case 'go-to': return quiet(asked(state) ? state : showRow({ ...state, picker: null }, event.row, t))
     case 'drop-down': return quiet({ ...state, dropDown: event.state })
     case 'shells': return quiet(keepMark(state, { ...state, shells: event.shells }))
     case 'hover': {

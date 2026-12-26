@@ -4,12 +4,12 @@ import { COMMANDS } from './commands'
 /** What is stamped above a key for each command: no two are the same, and a new command needs one to compile. */
 const LEGENDS: Readonly<Record<ButtonCommand, string>> = {
   copy: 'COPY', paste: 'PASTE', 'select-all': 'ALL', clear: 'CLEAR',
-  find: 'FIND', 'find-next': 'AGAIN', 'find-previous': 'BACK', 'prompt-previous': 'UP', 'prompt-next': 'DOWN',
-  'channel-new': 'NEW', 'channel-close': 'CLOSE', 'channel-next': 'NEXT', 'channel-previous': 'PREV', 'channel-calling': 'ANSWER',
+  find: 'FIND', 'copy-mode': 'MARK', 'select-output': 'OUTPUT', 'find-next': 'AGAIN', 'find-previous': 'BACK', 'prompt-previous': 'UP', 'prompt-next': 'DOWN',
+  'channel-new': 'NEW', 'channel-close': 'CLOSE', 'channel-undo-close': 'UNDO', 'channel-next': 'NEXT', 'channel-previous': 'PREV', 'channel-calling': 'ANSWER',
   'channel-1': 'CH 1', 'channel-2': 'CH 2', 'channel-3': 'CH 3', 'channel-4': 'CH 4',
   'channel-5': 'CH 5', 'channel-6': 'CH 6', 'channel-7': 'CH 7', 'channel-8': 'CH 8',
   settings: 'SETUP', 'phosphor-color': 'COLOR', 'phosphor-ice': 'ICE', 'phosphor-green': 'GREEN', 'phosphor-amber': 'AMBER', 'phosphor-p7': 'P7',
-  'cycle-effects': 'EFFECT', degauss: 'COIL', 'toggle-sound': 'SOUND', 'toggle-boot-sequence': 'BOOT', radar: 'RADAR', 'focus-controls': 'KNOBS',
+  'cycle-effects': 'EFFECT', degauss: 'COIL', 'toggle-sound': 'SOUND', 'toggle-boot-sequence': 'BOOT', 'secure-input': 'SECURE', radar: 'RADAR', palette: 'LIST', 'focus-controls': 'KNOBS',
   'zoom-in': 'LARGER', 'zoom-out': 'SMALL', 'zoom-reset': 'ACTUAL', 'toggle-compact': 'SLIM',
   'drop-down': 'DROP', 'full-screen': 'FULL', 'window-zoom': 'ZOOM', minimize: 'DOCK', close: 'SHUT',
 }

@@ -1,9 +1,10 @@
 import { COMMAND_GROUPS, COMMAND_IDS, commandInfo } from '@shared/commands'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { describe, expect, it } from 'vitest'
+import { rowOf } from '../catalog/rows'
 import { changesInView, findResults, linesInView, panelLayout } from '../layout'
 import { hintsOf } from './hints'
-import { statusOf } from './status'
+import { helpOf, statusOf } from './status'
 import { keyInput, modifierDown, pageKey, Player } from './testing'
 
 const MACHINE = {
@@ -260,7 +261,7 @@ describe('PANEL-08 restoring the factory settings', () => {
 
 describe('PANEL-13 undo and redo', () => {
   it('takes changes back one by one, focuses the row and says what happened', () => {
-    const player = new Player().press('ArrowDown', 'ArrowRight', 'Digit3', 'Enter')
+    const player = new Player().press('ArrowDown', 'ArrowRight', pageKey('sound'), 'Enter')
     expect(player.settings).toMatchObject({ brightness: 0.7, sound: true })
     player.press('KeyU')
     expect([player.settings.sound, player.focus, player.message]).toEqual([false, 'sound', 'SOUND is back at OFF.'])
@@ -319,7 +320,7 @@ describe('PANEL-13 undo and redo', () => {
   })
 
   it('PANEL-09 counts changes made on the chassis and by shortcut, and follows them', () => {
-    const player = new Player().press('Digit3')
+    const player = new Player().press(pageKey('sound'))
     player.send({ type: 'settings', settings: { ...player.settings, brightness: 0.4 } }).wait(0.1)
     player.send({ type: 'settings', settings: { ...player.settings, brightness: 0.3 } }).wait(5)
     player.send({ type: 'settings', settings: { ...player.settings, phosphor: 'ice' } })
@@ -453,9 +454,9 @@ describe('PANEL-14 find', () => {
   })
 
   it('goes to the page of the row with Tab and back to where one was with Esc', () => {
-    const there = new Player().press('Digit3', 'Slash', 'KeyG', 'KeyL', 'ArrowDown', 'Tab')
+    const there = new Player().press(pageKey('sound'), 'Slash', 'KeyG', 'KeyL', 'ArrowDown', 'Tab')
     expect([there.state.find, there.state.page, there.focus]).toEqual([null, 'picture', 'interference'])
-    const back = new Player().press('Digit3', 'ArrowDown', 'Slash', 'KeyG', 'ArrowDown', 'Escape')
+    const back = new Player().press(pageKey('sound'), 'ArrowDown', 'Slash', 'KeyG', 'ArrowDown', 'Escape')
     expect([back.state.find, back.state.page, back.focus, back.effects]).toEqual([null, 'sound', 'volume', []])
   })
 
@@ -583,7 +584,7 @@ describe('what the help line says', () => {
   it('says why a row is without effect', () => {
     const player = new Player({ effects: 'off' }).send({ type: 'focus', row: 'glow' })
     expect(status(player)).toBe('Shows nothing while EFFECTS is OFF.')
-    expect(status(new Player().press('Digit3', 'ArrowDown'))).toBe('Not heard while SOUND is OFF.')
+    expect(status(new Player().press(pageKey('sound'), 'ArrowDown'))).toBe('Not heard while SOUND is OFF.')
     expect(status(new Player({ effects: 'off' }).send({ type: 'focus', row: 'brightness' }))).toBe('Strength of the beam. Also the knob marked BRT.')
   })
 
@@ -591,12 +592,21 @@ describe('what the help line says', () => {
     const player = new Player({ brightness: 0.72, glass: 0.1 }).press('ArrowUp')
     expect(status(player)).toBe('Amber, 72. 2 changed.')
     expect(status(player.press('ArrowRight'))).toBe('Radar after 5 minutes.')
+    expect(status(player.press('ArrowRight'))).toBe('Option types what the layout gives.')
     expect(status(player.press('ArrowRight'))).toBe('Sound off.')
     expect(status(player.press('ArrowRight'))).toBe('Calls after 10 seconds.')
     expect(status(player.press('ArrowRight').send({ type: 'drop-down', state: 'taken' }))).toBe('Another app holds this key. Record a different one.')
     expect(status(player.press('ArrowRight'))).toBe('Channels start the shell of the system.')
     expect(status(player.press('ArrowRight'))).toBe('NEW, FIND, RADAR, COIL, FULL.')
     expect(status(player.press('ArrowRight', 'ArrowRight'))).toBe('Up 10 min.')
+  })
+
+  it('SCRIPT-01 says of AppleScript what it does, or that this app has none', () => {
+    const row = rowOf('scripting')
+    if (row === undefined) throw new Error('No row')
+    const { state } = new Player()
+    expect(helpOf(row, state)).toBe(row.help)
+    expect(helpOf(row, { ...state, hasScripting: false })).toBe('This copy of the app was built without AppleScript.')
   })
 
   it('tells the state of the drop-down key', () => {

@@ -6,13 +6,10 @@ interface Internals {
   readonly _inputHandler: { readonly _oscLinkService: { registerLink(link: LinkRequest): number } }
 }
 interface CellInternals {
-  readonly fg: number
   readonly extended: { readonly urlId: number }
   hasExtendedAttrs(): number
 }
 type LinkedCell = IBufferCell & CellInternals
-
-const UNDERLINE = 0x10000000
 
 /**
  * xterm notes the number of the open link in every cell it writes, and takes it along wherever the cell goes. Its own
@@ -29,6 +26,3 @@ export function linkNumber(cell: IBufferCell): number {
   const linked = cell as LinkedCell
   return linked.hasExtendedAttrs() === 0 ? 0 : linked.extended.urlId
 }
-
-/** Whether the program has underlined it. xterm says so of every link. */
-export const isUnderlined = (cell: IBufferCell): boolean => ((cell as LinkedCell).fg & UNDERLINE) !== 0

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { LONGEST_CLUSTER } from './cluster-limit'
 import { createTestSession, screenText } from './testing'
 
 const ABSURD = 2_147_483_647
@@ -27,20 +28,20 @@ describe('NFR-09 repeat counts', () => {
     const { session, frame } = createTestSession(120, 40)
     await frame(`x${'\u0301'.repeat(1500)}\x1b[${count}b`)
     const letters = session.grid.chars.filter((char) => char.startsWith('x'))
-    expect(letters).toHaveLength(1 + Math.floor((120 * 40) / 1501))
+    expect(letters).toHaveLength(1 + Math.floor((120 * 40) / LONGEST_CLUSTER))
     await frame('\x1b[2J\x1b[Hstill here')
     expect(screenText(session)[0]).toBe('still here')
   })
 
   it('a letter with more marks than the screen has cells is not repeated at all', async () => {
-    const { session, frame } = createTestSession(20, 5)
+    const { session, frame } = createTestSession(10, 5)
     await frame(`x${'\u0301'.repeat(200)}\x1b[b\x1b[5by`)
     expect(session.grid.chars.filter((char) => char.startsWith('x'))).toHaveLength(1)
     expect(session.grid.chars[1]).toBe('y')
   })
 
   it('a wide character under a pile of marks is held back in the same way', async () => {
-    const { session, frame } = createTestSession(20, 5)
+    const { session, frame } = createTestSession(10, 5)
     await frame(`\u6f22${'\u0301'.repeat(200)}\x1b[9999b`)
     expect(session.grid.chars.filter((char) => char.startsWith('\u6f22'))).toHaveLength(1)
   })

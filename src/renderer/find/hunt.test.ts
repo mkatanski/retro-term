@@ -1,8 +1,30 @@
 import { describe, expect, it } from 'vitest'
+import { Stand } from '../copy'
 import { createTestSession, screenText } from '../terminal/testing'
-import { Hunt } from './hunt'
+import { Hunt, type Direction } from './hunt'
 
 const still = (): number => 0
+
+/** A hunt with the stand that it is part of. */
+class Search {
+  readonly stand: Stand
+  readonly hunt: Hunt
+
+  constructor(session: ConstructorParameters<typeof Stand>[0]) {
+    this.stand = new Stand(session, 1)
+    this.hunt = new Hunt(this.stand)
+  }
+
+  look(needle: string, isFollowing: boolean): void { this.hunt.look(needle, isFollowing) }
+  go(direction: Direction): void { this.hunt.go(direction) }
+  letGo(): void { this.hunt.letGo() }
+  advance(now: () => number): void {
+    this.stand.update()
+    this.hunt.advance(now)
+  }
+  get view(): Stand['view'] { return this.stand.view }
+  get tally(): Hunt['tally'] { return this.hunt.tally }
+}
 
 /** 40 lines on a screen of 10; "cat" stands on the lines 5, 15, 25 and 35. */
 async function setup(rows = 10, cols = 20) {
@@ -10,20 +32,20 @@ async function setup(rows = 10, cols = 20) {
   await test.feed(Array.from({ length: 40 }, (_, index) => (index % 10 === 5 ? `${index} cat` : String(index))).join('\r\n'))
   const { session } = test
   const { active } = session.engine.buffer
-  const hunt = (needle: string | null, isFollowing = true): Hunt => {
-    const created = new Hunt(session, 1)
+  const hunt = (needle: string | null, isFollowing = true): Search => {
+    const created = new Search(session)
     if (needle !== null) {
       created.look(needle, isFollowing)
       created.advance(still)
     }
     return created
   }
-  return { ...test, hunt, top: () => active.viewportY, bottom: () => active.baseY, selected: () => session.selection.span }
+  return { ...test, hunt, top: () => active.viewportY, bottom: () => active.baseY }
 }
 
-const at = ({ tally }: Hunt): string => (tally === null ? '?' : `${tally.number}/${tally.count}`)
+const at = ({ tally }: Pick<Hunt, 'tally'>): string => (tally === null ? '?' : `${tally.number}/${tally.count}`)
 
-describe('FIND-02 from match to match', () => {
+describe('FIND-05 from match to match', () => {
   it('begins with the newest and goes to older ones, around the end', async () => {
     const { hunt } = await setup()
     const found = hunt('cat')
@@ -111,45 +133,41 @@ describe('FIND-02 from match to match', () => {
     found.advance(still)
     expect(at(found)).toBe('2/4')
   })
-
-  it('nor is one without the line', async () => {
-    const { hunt, selected } = await setup()
-    const errand = hunt(null)
-    errand.look('cat', true)
-    errand.goFromSelection(-1)
-    errand.go(-1)
-    errand.end()
-    expect(selected()?.startLine).toBe(25)
-  })
 })
 
-describe('FIND-02 without the line', () => {
-  it('goes on from the selected match', async () => {
-    const { session, selected } = await setup()
-    const step = (direction: 1 | -1): number | undefined => {
-      const found = new Hunt(session, 0)
-      found.look('cat', true)
-      found.goFromSelection(direction)
-      found.advance(still)
-      found.end()
-      return selected()?.startLine
+describe('SEL-02 FIND-08 from the cursor', () => {
+  it('goes to the next match in either direction, around the ends, and leaves the view alone', async () => {
+    const { hunt, top } = await setup()
+    const { hunt: found } = hunt('cat', false)
+    const from = (line: number, col: number, direction: Direction): number | undefined => {
+      found.goFrom({ line, col }, direction)
+      return found.current?.startLine
     }
-    expect([step(-1), step(-1), step(-1), step(1), step(1), step(1), step(1)]).toEqual([35, 25, 15, 25, 35, 5, 15])
-    session.selection.clear()
-    session.scrollToBottom()
-    expect(step(1), 'around the end').toBe(5)
+    expect([from(20, 0, -1), from(20, 0, 1), from(3, 0, -1), from(39, 0, 1)]).toEqual([15, 25, 35, 5])
+    expect([from(25, 3, -1), from(25, 3, 1)], 'at a match').toEqual([15, 35])
+    expect([from(25, 4, -1), from(25, 6, -1), from(25, 4, 1)], 'inside one, and behind it').toEqual([15, 25, 35])
+    expect(top()).toBe(30)
+  })
+
+  it('waits until everything is read', async () => {
+    const { hunt } = await setup()
+    const found = hunt(null)
+    found.look('cat', false)
+    found.hunt.goFrom({ line: 20, col: 0 }, -1)
+    expect(found.hunt.current).toBeNull()
+    found.advance(still)
+    expect(found.hunt.current?.startLine).toBe(15)
   })
 })
 
-describe('FIND-03 the end', () => {
-  it('is where it began when the user only looked', async () => {
-    const { hunt, session, top, selected } = await setup()
+describe('FIND-07 the view after the search', () => {
+  it('is where it began', async () => {
+    const { hunt, session, top } = await setup()
     session.scrollLines(-3)
     const found = hunt('15')
     expect(top()).not.toBe(27)
-    found.end()
+    found.view.restore()
     expect(top()).toBe(27)
-    expect(selected()).toBeNull()
   })
 
   it('is the bottom when it began there, though more has come', async () => {
@@ -158,37 +176,16 @@ describe('FIND-03 the end', () => {
     await feed('\r\nmore\r\nand more')
     found.advance(still)
     expect(top()).toBeLessThan(bottom())
-    found.end()
+    found.view.restore()
     expect(top()).toBe(bottom())
   })
 
-  it('is the match after a step, and it is selected', async () => {
-    const { hunt, session, top } = await setup()
-    const found = hunt('cat')
-    found.go(-1)
-    const before = top()
-    found.end()
-    expect(top()).toBe(before)
-    expect(session.selection.text()).toBe('cat')
-    expect(session.selection.span?.startLine).toBe(25)
-  })
-
-  it('counts output that came just before', async () => {
-    const { hunt, feed, session } = await setup()
-    const found = hunt('cat')
-    found.go(-1)
-    await feed('\r\nmore')
-    found.end()
-    expect(session.selection.span?.startLine).toBe(25)
-  })
-
-  it('is where it began when typing went on after a step', async () => {
+  it('goes back while nothing is found', async () => {
     const { hunt, top } = await setup()
     const found = hunt('cat')
     found.go(-1)
-    found.look('15 cat', true)
+    found.look('no such thing', true)
     found.advance(still)
-    found.end()
     expect(top()).toBe(30)
   })
 })
@@ -213,7 +210,7 @@ describe('FIND-01 the row under the line', () => {
     found.look('30', true)
     found.advance(still)
     expect(found.view.lift, 'line 30 is above the tube now').toBe(0)
-    expect(found.view.shows({ startLine: 30, startCol: 0, endLine: 30, endCol: 2 })).toBe(true)
+    expect(found.view.shows({ startLine: 30, endLine: 30 })).toBe(true)
   })
 
   it('is no matter further up, where the terminal scrolls', async () => {
@@ -256,7 +253,7 @@ describe('FIND-01 while output goes on', () => {
   it('the next one takes the place of a match that is gone', async () => {
     const test = createTestSession(20, 5, 10)
     await test.feed(Array.from({ length: 15 }, (_, index) => `cat ${index}`).join('\r\n'))
-    const found = new Hunt(test.session, 1)
+    const found = new Search(test.session)
     found.look('cat', true)
     found.advance(still)
     found.go(1)
@@ -280,6 +277,43 @@ describe('FIND-01 while output goes on', () => {
     await feed('\x1b[?1049l\x1bc')
     found.advance(still)
     expect(at(found)).toBe('0/0')
-    found.end()
+  })
+})
+
+describe('TERM-16 another length of the history', () => {
+  it('leaves the matches on the rows that are left, and the view where it is', async () => {
+    const { hunt, session, top } = await setup()
+    const found = hunt('cat')
+    found.go(-1)
+    expect(at(found)).toBe('3/4')
+    session.setHistory(20)
+    found.advance(still)
+    expect(at(found), 'lines 10 to 39 are left').toBe('2/3')
+    session.sync()
+    expect(screenText(session)[4]).toBe('25 cat')
+    found.go(-1)
+    expect(at(found)).toBe('1/3')
+    session.sync()
+    expect(screenText(session)[4]).toBe('15 cat')
+    session.setHistory(5)
+    found.advance(still)
+    expect(at(found), 'the one that was shown is gone').toBe('1/2')
+    expect(top()).toBe(0)
+    session.setHistory(1000)
+    found.advance(still)
+    expect(at(found)).toBe('1/2')
+    expect(found.hunt.matchesInView).toEqual([{ startLine: 25, startCol: 3, endLine: 25, endCol: 6 }])
+  })
+
+  it('goes on with a search that is under way', async () => {
+    const { hunt, session } = await setup()
+    const found = hunt(null)
+    found.look('cat', true)
+    let time = 0
+    found.advance(() => { time += 1; return time })
+    expect(found.hunt.isComplete).toBe(false)
+    session.setHistory(5)
+    found.advance(still)
+    expect(at(found)).toBe('2/2')
   })
 })

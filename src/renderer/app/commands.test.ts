@@ -9,28 +9,39 @@ interface Scene {
   readonly clipboardText?: string
   readonly shown?: ScreenKind
   readonly isRepeating?: boolean
+  readonly mayPaste?: boolean
 }
 
-function setup({ selected = '', clipboardText = '', shown = 'terminal', isRepeating = false }: Scene = {}) {
+function setup({ selected = '', clipboardText = '', shown = 'terminal', isRepeating = false, mayPaste = true }: Scene = {}) {
   let settings: Settings = DEFAULT_SETTINGS
   const calls: string[] = []
   const written: string[] = []
+  const asked: unknown[][] = []
   const call = (name: string) => (...args: readonly unknown[]): void => { calls.push([name, ...args].join(' ')) }
   const terminalNamed = (name: string) => ({
-    selection: { text: () => selected },
+    selection: { take: () => selected },
     modes: { bracketedPaste: true },
     selectAll: call('selectAll'),
+    selectOutput: call('selectOutput'),
     clear: call('clear'),
     input: (data: string) => { calls.push(`${name} ${JSON.stringify(data)}`) },
   })
   let terminal = terminalNamed('input')
+  let shell = { modes: { bracketedPaste: false, alternateScreen: false } }
   const run = createCommands({
     settings: {
       get current() { return settings },
       set: (patch) => { settings = { ...settings, ...patch } },
     },
     terminal: () => terminal,
-    tuner: { openNew: call('openNew'), show: call('show'), step: call('step'), answer: call('answer'), close: call('close') },
+    pastesInto: () => shell,
+    tuner: {
+      openNew: () => {
+        calls.push('openNew')
+        return true
+      },
+      show: call('show'), step: call('step'), answer: call('answer'), close: call('close'), undoClose: call('undoClose'),
+    },
     screens: { shown, toggle: call('toggle'), uncover: call('uncover') },
     clipboard: {
       readText: () => Promise.resolve(clipboardText),
@@ -43,11 +54,21 @@ function setup({ selected = '', clipboardText = '', shown = 'terminal', isRepeat
     degauss: call('degauss'),
     focusControls: call('focusControls'),
     find: { open: call('find'), step: (direction) => { calls.push(`find ${direction}`) } },
+    toggleCopyMode: call('copyMode'),
+    togglePalette: call('palette'),
+    toggleSecureInput: call('secureInput'),
     jumpToPrompt: (direction) => { calls.push(`prompt ${direction}`) },
     pressButton: (button) => { calls.push(`button ${button}`) },
     isRepeating: () => isRepeating,
+    mayPaste: (text, into, isHeld) => {
+      asked.push([text, into, isHeld])
+      return mayPaste
+    },
   })
-  return { run, calls, written, settings: () => settings, switchChannel: () => { terminal = terminalNamed('other') } }
+  return { run, calls, written, asked, shell, settings: () => settings, switchChannel: () => {
+    terminal = terminalNamed('other')
+    shell = { ...shell }
+  } }
 }
 
 const COMMANDS_OF_THE_PAGE = COMMAND_IDS.filter(isMenuCommand)
@@ -73,6 +94,15 @@ describe('createCommands', () => {
     run('paste')
     await Promise.resolve()
     await Promise.resolve()
+    expect(calls).toEqual([])
+  })
+
+  it('INPUT-14 asks whether the text may go into the shell shown when it was asked for', async () => {
+    const { run, calls, asked, shell, switchChannel } = setup({ clipboardText: 'a\nb', mayPaste: false, isRepeating: true })
+    run('paste')
+    switchChannel()
+    await vi.waitFor(() => { expect(asked).toEqual([['a\nb', shell, true]]) })
+    expect(asked[0]?.[1]).toBe(shell)
     expect(calls).toEqual([])
   })
 
@@ -114,6 +144,11 @@ describe('createCommands', () => {
     ['find', 'find'],
     ['find-next', 'find -1'],
     ['find-previous', 'find 1'],
+    ['copy-mode', 'copyMode'],
+    ['select-output', 'selectOutput'],
+    ['palette', 'palette'],
+    ['secure-input', 'secureInput'],
+    ['channel-undo-close', 'undoClose'],
     ['prompt-previous', 'prompt -1'],
     ['prompt-next', 'prompt 1'],
     ['button-2', 'button 2'],

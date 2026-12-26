@@ -3,6 +3,7 @@ import type { PtyExit, PtyProcess } from './pty-process'
 /** Test double for a node-pty process: records what it was told and lets the test play the shell. */
 export class FakePty implements PtyProcess {
   readonly pid: number
+  readonly terminal: string
   readonly calls: string[] = []
   unread = 0
   #onData: (data: string) => void = () => undefined
@@ -10,6 +11,7 @@ export class FakePty implements PtyProcess {
 
   constructor(pid = 4242) {
     this.pid = pid
+    this.terminal = `/dev/ttys${pid}`
   }
 
   onData(listener: (data: string) => void): void {

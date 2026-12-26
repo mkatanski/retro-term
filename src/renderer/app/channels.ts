@@ -1,12 +1,16 @@
-import type { RetroTermBridge } from '@shared/ipc'
+import type { RestoredChannels, RetroTermBridge } from '@shared/ipc'
 import type { AudioEngine } from '../audio'
-import { createChannelBank, type Channel, type ChannelBank, type ImageLayer } from '../channels'
+import { createChannelBank, type Channel, type ChannelBank } from '../channels'
 import type { GridMetrics } from '../contracts/render'
 import type { LedState } from '../contracts/signal'
 import type { EffectsDirector, Osd } from '../effects'
-import { createImageLayer, createImageStore } from '../images'
+import { createComposer, createImageLayer, createImageStore, createLightMeter, createPictureFiles, type ImageLayer } from '../images'
+import { QUARTER_FIELD } from '../scene'
 import { TerminalSession } from '../terminal'
+import { createChannelMemory } from './channel-memory'
+import { CLOSED_NOTICE_SECONDS, closedNotice } from './closed-notice'
 import type { EchoMeter } from './echo-meter'
+import type { LoopClock } from './frame-loop'
 import type { HeldKeys } from './held-keys'
 import type { Lifecycle } from './lifecycle'
 import type { MirrorFeed } from './mirror-feed'
@@ -19,8 +23,10 @@ import type { Status } from './status'
 const PICTURE_BYTES = 256 * 1024 * 1024
 
 export interface ChannelsOptions {
-  readonly bridge: Pick<RetroTermBridge, 'pty' | 'app'>
-  readonly now: () => number
+  readonly bridge: Pick<RetroTermBridge, 'pty' | 'app' | 'channels' | 'files'>
+  readonly clock: Pick<LoopClock, 'now' | 'later'>
+  /** The channels from before the restart (APP-17). */
+  readonly restored: RestoredChannels | null
   readonly wake: () => void
   /** Of the terminal on the screen, with the pixels of its display. */
   readonly view: () => { readonly metrics: GridMetrics; readonly dpr: number }
@@ -30,20 +36,27 @@ export interface ChannelsOptions {
   readonly page: Pick<Page, 'setChannel' | 'setTitle'>
   readonly mirror: Pick<MirrorFeed, 'flush'>
   readonly status: Pick<Status, 'setShellNotice'>
-  readonly director: Pick<EffectsDirector, 'mayTextFlash' | 'activity' | 'bell' | 'commandStarted' | 'commandFinished' | 'channelShown' | 'calls'>
+  readonly director: Pick<EffectsDirector, 'mayTextFlash' | 'mayChange' | 'activity' | 'bell' | 'commandStarted' | 'commandFinished' | 'channelShown' | 'calls'>
   readonly audio: Pick<AudioEngine, 'relay' | 'bell' | 'chime'>
   readonly osd: Pick<Osd, 'notice'>
   readonly echo: Pick<EchoMeter, 'arrived' | 'parsed'>
   readonly keys: Pick<HeldKeys, 'drop'>
+  /** Main can read pictures out of shared memory (IMG-12). */
+  readonly hasSharedMemory: boolean
   /** The window has the keyboard. */
   readonly hasFocus: () => boolean
   /** The keys and the mouse belong to this terminal now, once nothing covers it. */
   readonly attach: (session: TerminalSession) => void
   /** Output has arrived in the channel shown. */
   readonly onOutput: () => void
+  /** The progress of the channel shown is another one, or another channel is shown (TERM-15). */
+  readonly onProgress: () => void
   /** A program of any channel wants this on the clipboard: see decodeClipboard(). */
   readonly onCopy: (channel: Channel, encoded: string) => void
 }
+
+/** Lets input, output and frames go first. */
+const rest = async (): Promise<void> => { await scheduler.postTask(() => undefined) }
 
 /** The shell never got going: power off, fault on. */
 export const failedLeds = ({ call }: LedState): LedState => ({ power: 0, activity: 0, fault: 1, call })
@@ -53,8 +66,10 @@ export const failedLeds = ({ call }: LedState): LedState => ({ power: 0, activit
  * screen, the title, the mirror, the lamps and the bell.
  */
 export function createChannels(options: ChannelsOptions): ChannelBank {
-  const { bridge, now, wake, view, settings, screens, lifecycle, page, mirror, status, director, audio, osd, echo, keys } = options
+  const { bridge, clock, wake, view, settings, screens, lifecycle, page, mirror, status, director, audio, osd, echo, keys } = options
+  const { now, later } = clock
   const store = createImageStore({ maxBytes: PICTURE_BYTES })
+  const films = { compose: createComposer(), measure: createLightMeter(), rest, mayChange: director.mayChange }
   /** Its shell never got going, and the user has been told. */
   let failed: Channel | null = null
   let calling = 0
@@ -63,7 +78,17 @@ export function createChannels(options: ChannelsOptions): ChannelBank {
 
   const create = (): { readonly session: TerminalSession; readonly images: ImageLayer } => {
     const { cols, rows } = view().metrics
-    const session = new TerminalSession({ cols, rows, now, mayFlash: director.mayTextFlash })
+    const session = new TerminalSession({
+      cols, rows, scrollback: settings.current.historyLines, now,
+      mayFlash: director.mayTextFlash,
+      recoloring: {
+        mayChange: director.mayChange,
+        freeCells: () => {
+          const { cellWidth, cellHeight } = view().metrics
+          return QUARTER_FIELD / (cellWidth * cellHeight)
+        },
+      },
+    })
     session.setPhosphor(settings.current.phosphor)
     const images = createImageLayer({
       store,
@@ -75,6 +100,12 @@ export function createChannels(options: ChannelsOptions): ChannelBank {
       now,
       reply: (data) => { session.send(data) },
       onChange: wake,
+      ...films,
+      // Each channel has its own patience with files: one does not wear out that of the others.
+      files: createPictureFiles({
+        isOn: () => settings.current.pictureFiles, hasMemory: options.hasSharedMemory, read: (request) => bridge.files.readPicture(request), now,
+        wait: (seconds) => new Promise((resolve) => { setTimeout(resolve, seconds * 1000) }),
+      }),
     })
     return { session, images }
   }
@@ -93,6 +124,8 @@ export function createChannels(options: ChannelsOptions): ChannelBank {
     options.attach(channel.session)
     page.setChannel(channel.number)
     page.setTitle(channel.title)
+    options.onProgress()
+    channel.session.comeUp()
     channel.session.sync()
     mirror.flush(channel.session)
     showFailure(channel)
@@ -110,14 +143,17 @@ export function createChannels(options: ChannelsOptions): ChannelBank {
     wake()
   }
 
+  const memory = createChannelMemory({ clock, bank: () => bank, remember: (channels) => { bridge.channels.remember(channels) } })
   const bank: ChannelBank = createChannelBank({
     pty: bridge.pty,
+    restored: options.restored,
     size: () => {
       const { cols, rows } = view().metrics
       return { cols, rows }
     },
     create,
     now,
+    later,
     callSettings: () => settings.current,
     isSeen: (channel) => isInView(channel) && options.hasFocus(),
     onShown,
@@ -128,6 +164,7 @@ export function createChannels(options: ChannelsOptions): ChannelBank {
       options.onOutput()
     },
     onParsed: (channel) => {
+      memory.look()
       if (channel !== bank.shown) return
       echo.parsed()
       wake()
@@ -148,7 +185,12 @@ export function createChannels(options: ChannelsOptions): ChannelBank {
       else director.commandFinished(now(), exitCode)
     },
     onCall: () => { audio.chime() },
+    onProgress: (channel) => {
+      if (channel === bank.shown) options.onProgress()
+      wake()
+    },
     onChange: () => {
+      memory.changed()
       showFailure(bank.shown)
       if (bank.calling.length !== calling) {
         calling = bank.calling.length
@@ -157,7 +199,9 @@ export function createChannels(options: ChannelsOptions): ChannelBank {
       }
       wake()
     },
+    onClosed: ({ number }) => { osd.notice(closedNotice(bank.shown.number, number, settings.current.shortcuts), now(), CLOSED_NOTICE_SECONDS) },
     onEmpty: () => {
+      memory.forget()
       keys.drop()
       screens.uncover()
       lifecycle.powerOff()

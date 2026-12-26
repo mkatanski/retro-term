@@ -22,16 +22,26 @@ export interface ScreenArea {
   readonly height: number
 }
 
+/** A part of a picture, in shares of its size: 0..1 both ways. */
+export interface PicturePart {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
 /** A picture on the screen, e.g. a photo a program printed. */
 export interface ScreenImage {
   /** The same id always means the same pixels. */
   readonly id: number
   readonly source: ImageBitmap
+  /** What of the source is shown, all of it unless given. Nothing beside it may shine in at the edges. */
+  readonly part?: PicturePart
   /** CSS px from the top-left corner of the screen rect. May reach beyond it. */
   readonly x: number
   readonly y: number
   readonly width: number
   readonly height: number
-  /** Share of the picture the beam has drawn, from the top, 0..1; its last line glows while this is below 1. */
+  /** Share of what is shown here that the beam has drawn, from the top, 0..1; its last line glows while this is below 1. */
   readonly revealed: number
 }

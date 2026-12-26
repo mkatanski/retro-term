@@ -1,26 +1,43 @@
+import type { OpenChannels } from '@shared/ipc'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { describe, expect, it } from 'vitest'
-import { createFakeMain, settled } from '../channels/testing'
+import { createFakeMain, createFakeTimers, settled } from '../channels/testing'
 import type { ScreenKind } from '../contracts/test-api'
 import { rowText } from '../terminal/testing'
 import type { TerminalSession } from '../terminal'
 import { createChannels, failedLeds } from './channels'
 
-const METRICS = { cols: 20, rows: 4, cellWidth: 10, cellHeight: 20, originX: 0, originY: 0 }
+const METRICS = { cols: 20, rows: 4, cellWidth: 20, cellHeight: 40, originX: 0, originY: 0 }
 
 /** The bank with everything around it in the hands of the test; `log` holds what the monitor was told. */
 async function setup() {
   const main = createFakeMain()
   const log: string[] = []
-  const scene = { t: 1, shown: 'terminal' as ScreenKind, hasFocus: true }
+  const timers = createFakeTimers(1)
+  const remembered: OpenChannels[] = []
+  const scene = {
+    shown: 'terminal' as ScreenKind,
+    hasFocus: true,
+    mayChange: true,
+    historyLines: 10_000,
+    get t() { return timers.now() },
+    set t(t: number) { timers.pass(t - timers.now()) },
+  }
   const note = (name: string) => (...args: readonly unknown[]): void => { log.push([name, ...args].join(' ')) }
   let attached: TerminalSession | null = null
   const bank = createChannels({
-    bridge: { pty: main.pty, app: { info: () => Promise.reject(new Error('not asked')), setCallsWaiting: note('waiting') } },
-    now: () => scene.t,
+    bridge: {
+      pty: main.pty,
+      app: { info: () => Promise.reject(new Error('not asked')), setCallsWaiting: note('waiting'), setDockProgress: () => undefined },
+      channels: { restored: () => Promise.reject(new Error('not asked')), remember: (channels) => { remembered.push(channels) } },
+      files: { pathOf: () => '', readPicture: () => Promise.resolve(null) },
+    },
+    clock: timers,
+    restored: null,
+    hasSharedMemory: false,
     wake: () => undefined,
     view: () => ({ metrics: METRICS, dpr: 2 }),
-    settings: { current: DEFAULT_SETTINGS },
+    settings: { get current() { return { ...DEFAULT_SETTINGS, historyLines: scene.historyLines } } },
     screens: { get shown() { return scene.shown }, uncover: note('uncover') },
     lifecycle: { skipBoot: note('skip boot'), powerOff: note('power off') },
     page: { setChannel: note('channel'), setTitle: note('title') },
@@ -28,6 +45,10 @@ async function setup() {
     status: { setShellNotice: (notice) => { if (notice !== null) log.push(`notice ${notice}`) } },
     director: {
       mayTextFlash: () => false,
+      mayChange: () => {
+        log.push('may change?')
+        return scene.mayChange
+      },
       activity: (_, chars) => { log.push(`activity ${chars}`) },
       bell: () => { log.push('flash') },
       commandStarted: () => { log.push('command') },
@@ -42,13 +63,14 @@ async function setup() {
     hasFocus: () => scene.hasFocus,
     attach: (session) => { attached = session },
     onOutput: note('output'),
+    onProgress: note('progress'),
     onCopy: () => undefined,
   })
   void bank.start()
   await main.answer('one')
   const atStart = [...log]
   log.length = 0
-  return { main, bank, log, scene, atStart, attached: () => attached }
+  return { main, bank, log, scene, remembered, atStart, attached: () => attached }
 }
 
 type App = Awaited<ReturnType<typeof setup>>
@@ -66,19 +88,56 @@ async function parsed(): Promise<void> {
 describe('createChannels', () => {
   it('shows the first channel without any of the noise of a switch', async () => {
     const { atStart, attached, bank } = await setup()
-    expect(atStart).toEqual(['channel 1', 'title The shell', 'mirror shown', 'title zsh'])
+    expect(atStart).toEqual(['channel 1', 'title The shell', 'progress', 'mirror shown', 'title zsh'])
     expect(attached()).toBe(bank.shown.session)
   })
 
   it('CHAN-03 CHAN-04 title, mirror, input and lamps change with the channel, with a click and a word on the screen', async () => {
     const app = await setup()
     await openSecond(app)
-    expect(app.log.slice(0, 6)).toEqual(['channel 2', 'title zsh', 'mirror shown', 'turned, fault false', 'osd CHANNEL 2', 'relay'])
+    expect(app.log.slice(0, 7)).toEqual(['channel 2', 'title zsh', 'progress', 'mirror shown', 'turned, fault false', 'osd CHANNEL 2', 'relay'])
     expect(app.attached()).toBe(app.bank.shown.session)
     app.log.length = 0
     app.bank.show(1)
     expect(app.log).toContain('channel 1')
     expect(app.log).not.toContain('uncover')
+  })
+
+  it('TERM-16 a new channel has the history that is set', async () => {
+    const app = await setup()
+    app.scene.historyLines = 1_000
+    await openSecond(app)
+    expect(app.bank.open.map(({ session }) => session.history)).toEqual([10_000, 1_000])
+  })
+
+  it('CHAN-09 a closed channel is told of after the one that is shown now, with the way back', async () => {
+    const app = await setup()
+    await openSecond(app)
+    app.log.length = 0
+    app.bank.close(2)
+    expect(app.log.filter((line) => line.startsWith('osd'))).toEqual(['osd CHANNEL 1', 'osd CHANNEL 1 - CMD+SHIFT+T REOPENS 2'])
+    expect(app.log).toEqual(expect.arrayContaining(['drop keys', 'uncover']))
+    app.log.length = 0
+    app.bank.undoClose()
+    expect(app.log).toContain('channel 2')
+    expect(app.log.filter((line) => line.startsWith('osd'))).toEqual(['osd CHANNEL 2'])
+    expect(app.attached()).toBe(app.bank.shown.session)
+  })
+
+  it('APP-17 main hears which channels there are, where their shells are, and nothing of those that are closed', async () => {
+    const app = await setup()
+    expect(app.remembered).toEqual([{ open: [{ number: 1, id: 'one', folder: null }], shown: 1 }])
+    await openSecond(app)
+    app.main.data('one', '\x1b]7;file://mac.local/tmp\x07')
+    await parsed()
+    app.scene.t += 1
+    const one = { number: 1, id: 'one', folder: '/tmp' }
+    expect(app.remembered.at(-1)).toEqual({ open: [one, { number: 2, id: 'two', folder: null }], shown: 2 })
+    app.bank.close(2)
+    app.scene.t += 1
+    expect(app.remembered.at(-1)).toEqual({ open: [one], shown: 1 })
+    app.bank.close(1)
+    expect(app.remembered.at(-1)).toEqual({ open: [], shown: 1 })
   })
 
   it('CHAN-06 a background channel goes on parsing and leaves the monitor alone', async () => {
@@ -94,6 +153,36 @@ describe('createChannels', () => {
     app.bank.show(1)
     expect(app.log).toContain('title build')
     expect(app.log).toContain('turned, fault true')
+  })
+
+  it('COLOR-08 COLOR-07 new colours of the channel shown wait for the budget, those of another come up with it', async () => {
+    const app = await setup()
+    const [first] = app.bank.open
+    if (first === undefined) return expect.fail('no channel')
+    const { session } = first
+    const full = `\x1b[44m${' '.repeat(80)}\x1b[H`
+    const seen = (): number => {
+      session.sync()
+      return session.grid.bg[0] ?? 0
+    }
+    app.main.data('one', full)
+    await parsed()
+    const blue = seen()
+    app.scene.mayChange = false
+    app.log.length = 0
+    app.main.data('one', '\x1b]4;4;#ffffff\x07')
+    await parsed()
+    expect(seen()).toBe(blue)
+    expect(app.log).toContain('may change?')
+    app.scene.mayChange = true
+    expect(seen()).toBe(0xffffff)
+
+    await openSecond(app)
+    app.main.data('one', '\x1b]104\x07')
+    await parsed()
+    app.scene.mayChange = false
+    app.bank.show(1)
+    expect(seen()).toBe(blue)
   })
 
   it('reports what happens in the channel shown', async () => {

@@ -1,11 +1,11 @@
 import { MAX_CHANNELS } from '@shared/commands'
 import type { ChannelState } from '../../contracts/signal'
-import { channelLampStates, channelText, openChannels } from './channel-lamps'
+import { channelLampStates, channelText, openChannels, type ChannelNews } from './channel-lamps'
 import { setAttribute } from './dom'
 import { createRotarySwitch, type RotarySwitch, type StepDirection, type StepKind } from './rotary-switch'
 
 export interface ChannelSwitch extends RotarySwitch {
-  show(channels: ChannelState, calling: readonly number[]): void
+  show(channels: ChannelState, news: ChannelNews): void
 }
 
 export interface ChannelSwitchOptions {
@@ -33,8 +33,8 @@ export function createChannelSwitch(document: Document, { onStep, onChannel, onR
 
   return {
     ...rotary,
-    show(channels, calling) {
-      const states = channelLampStates(channels, calling)
+    show(channels, news) {
+      const states = channelLampStates(channels, news)
       active = channels.active
       open = openChannels(states)
       setAttribute(rotary.element, 'aria-valuenow', String(active))

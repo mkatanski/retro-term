@@ -1,8 +1,6 @@
-import { LineNumbers, type TerminalSession, type TextSpan } from '../terminal'
-import { FindView, type ScrolledTerminal } from './find-view'
+import type { Stand } from '../copy'
+import type { TextSpan } from '../terminal'
 import { Search } from './search'
-
-export type HuntedTerminal = ScrolledTerminal & { readonly selection: Pick<TerminalSession['selection'], 'range' | 'span'> }
 
 /** -1 is towards older text. */
 export type Direction = 1 | -1
@@ -15,62 +13,76 @@ interface Place {
 /** A step that waits until all matches are known. */
 interface Step {
   readonly direction: Direction
-  /** Where from, when that is no match that the user has seen. */
+  /** Where from, when that is not the current match. */
   readonly from: Place | null
 }
 
 const placeOf = ({ startLine, startCol }: TextSpan): Place => ({ line: startLine, col: startCol })
 
+/** Whether a match begins before a place and goes on behind it. */
+const reaches = ({ endLine, endCol }: TextSpan, { line, col }: Place): boolean => line < endLine || (line === endLine && col < endCol)
+
 /** Going from one match to the next in one terminal. Lines are numbered as in LineNumbers. */
 export class Hunt {
-  readonly session: HuntedTerminal
-  readonly view: FindView
-  private readonly numbers: LineNumbers
+  private readonly stand: Stand
   private readonly output: { dispose(): void }
   private search: Search
-  private needle = ''
+  /** The text that is looked for; '' for none. */
+  needle = ''
   /** What is nearest to this, upwards, is found first. */
   private origin: Place
   /** Place of the current match in the list; -1 for none. */
   private index = -1
-  private current: Place | null = null
+  private currentSpan: TextSpan | null = null
   /** The matches among which `index` was chosen. */
   private chosenVersion = -1
   /** The user has seen the current match. */
   private isSeen = false
   /** The view goes where the current match is. */
   private isFollowing = false
-  private hasStepped = false
   private steps: Step[] = []
+  private epoch: number
+  /** Lines dropped at the last look. */
+  private dropped: number
 
-  /** `covered`: rows at the bottom of the tube that something else is drawn on. */
-  constructor(session: HuntedTerminal, covered: number) {
-    this.session = session
-    this.numbers = new LineNumbers(session.engine)
-    this.view = new FindView(session, this.numbers, covered)
+  constructor(stand: Stand) {
+    this.stand = stand
+    this.epoch = stand.epoch
+    this.dropped = stand.numbers.dropped
     this.origin = this.bottom
-    this.search = new Search(session.engine, this.numbers, '')
-    this.output = session.engine.onWriteParsed(() => { this.search.touch() })
+    this.search = new Search(stand.session.engine, stand.numbers, '')
+    this.output = stand.session.engine.onWriteParsed(() => { this.search.touch() })
   }
 
-  /** Looks for another text. The view goes to it when `isFollowing`. */
+  /** Looks for another text, from the end of what is in view. The view goes to it when `isFollowing`. */
   look(needle: string, isFollowing: boolean): void {
     this.needle = needle
     this.isFollowing = isFollowing
-    this.hasStepped = false
     this.steps = []
     this.begin()
   }
 
-  /** To the next match, around the ends. A current one that is out of sight and was never seen comes first (FIND-02). */
+  /** To the next match, around the ends. A current one that is out of sight and was never seen comes first (FIND-05). */
   go(direction: Direction): void {
-    this.request({ direction, from: null })
+    // Whoever types and goes on at once has as good as seen the first one.
+    if (this.isFollowing) this.isSeen = true
+    this.isFollowing = true
+    this.steps.push({ direction, from: null })
+    this.settle()
   }
 
-  /** To the next match after the selected text, or after what is in view. */
-  goFromSelection(direction: Direction): void {
-    const { span } = this.session.selection
-    this.request({ direction, from: span === null ? this.bottom : { line: span.startLine + this.numbers.dropped, col: span.startCol } })
+  /** To the next match from a place, for somebody who moves the view alone (SEL-02). */
+  goFrom(from: Place, direction: Direction): void {
+    this.isFollowing = false
+    this.steps.push({ direction, from })
+    this.settle()
+  }
+
+  /** One more step, from wherever those that still wait will end. */
+  goOn(direction: Direction): void {
+    this.isSeen = true
+    this.steps.push({ direction, from: null })
+    this.settle()
   }
 
   /** The view stays where the user moves it. */
@@ -78,13 +90,16 @@ export class Hunt {
     this.isFollowing = false
   }
 
-  /** Goes on with the work; `now` in seconds. Call before the terminal is drawn. */
+  /** Goes on with the work; `now` in seconds. Call when the stand is up to date, before the terminal is drawn. */
   advance(now: () => number): void {
-    if (!this.numbers.update()) {
-      this.view.forget()
+    if (this.epoch !== this.stand.epoch) {
+      this.epoch = this.stand.epoch
       this.origin = this.bottom
       this.begin()
     }
+    // A shorter history drops lines without any output (TERM-16).
+    if (this.dropped !== this.stand.numbers.dropped) this.search.touch()
+    this.dropped = this.stand.numbers.dropped
     this.search.advance(now)
     this.settle()
   }
@@ -104,53 +119,32 @@ export class Hunt {
     return this.needle === '' || !this.isComplete ? null : { number: this.index + 1, count: this.search.matches.count }
   }
 
-  isCurrent({ startLine, startCol }: TextSpan): boolean {
-    return this.current?.line === startLine && this.current.col === startCol
+  get current(): TextSpan | null {
+    return this.currentSpan
   }
 
-  /** The line on the first row of the screen, lifted or not. */
-  get firstLine(): number {
-    return this.numbers.dropped + this.session.engine.buffer.active.viewportY
+  isCurrent({ startLine, startCol }: TextSpan): boolean {
+    return this.currentSpan?.startLine === startLine && this.currentSpan.startCol === startCol
   }
 
   /** The matches on the screen. */
   get matchesInView(): readonly TextSpan[] {
-    return this.search.between(this.firstLine, this.firstLine + this.session.engine.rows)
+    const { firstRow, session } = this.stand
+    return this.search.between(firstRow, firstRow + session.engine.rows)
   }
 
-  /** The end. Whoever has gone from match to match stays at the last one, which is selected; anybody else is back where they were (FIND-03). */
-  end(): void {
-    // What came since the last look may have moved the match, and a step may still wait.
-    if (this.hasStepped) this.advance(() => 0)
-    else if (!this.numbers.update()) this.view.forget()
-    const match = this.search.matches.at(this.index)
-    if (this.hasStepped && match !== null) {
-      const { dropped } = this.numbers
-      this.session.selection.range({ ...match, startLine: match.startLine - dropped, endLine: match.endLine - dropped })
-    } else {
-      this.view.restore()
-    }
+  dispose(): void {
     this.output.dispose()
-    this.numbers.dispose()
   }
 
   /** The end of what the user sees, and of what was seen before the line covered it. */
   private get bottom(): Place {
-    return { line: this.firstLine + this.session.engine.rows - 1, col: Infinity }
-  }
-
-  private request(step: Step): void {
-    // Whoever types and presses Return at once has as good as seen the first one.
-    if (this.isFollowing) this.isSeen = true
-    this.isFollowing = true
-    this.hasStepped = true
-    this.steps.push(step)
-    this.settle()
+    return { line: this.stand.firstRow + this.stand.session.engine.rows - 1, col: Infinity }
   }
 
   private begin(): void {
-    this.search = new Search(this.session.engine, this.numbers, this.needle)
-    this.current = null
+    this.search = new Search(this.stand.session.engine, this.stand.numbers, this.needle)
+    this.currentSpan = null
     this.index = -1
     this.isSeen = false
     this.chosenVersion = -1
@@ -166,21 +160,22 @@ export class Hunt {
     this.chosenVersion = version
     this.steps = []
     const match = matches.at(this.index)
-    this.current = match === null ? null : placeOf(match)
+    this.currentSpan = match
+    const { view } = this.stand
     if (match === null) {
-      if (this.isFollowing && !this.hasStepped) this.view.restore()
+      if (this.isFollowing) view.restore()
       return
     }
-    if (this.isFollowing) this.view.reveal(match)
-    if (this.view.shows(match)) this.isSeen = true
+    if (this.isFollowing) view.reveal(match)
+    if (view.shows(match)) this.isSeen = true
   }
 
   private choose(): void {
     const { matches } = this.search
-    const { line, col } = this.current ?? this.origin
+    const { line, col } = this.currentSpan === null ? this.origin : placeOf(this.currentSpan)
     const before = matches.countUpTo(line, col) - 1
     // Around the end. But when the current match is gone, the one after it is nearer.
-    this.index = before >= 0 || this.current !== null ? Math.min(Math.max(0, before), matches.count - 1) : matches.count - 1
+    this.index = before >= 0 || this.currentSpan !== null ? Math.min(Math.max(0, before), matches.count - 1) : matches.count - 1
   }
 
   private take({ direction, from }: Step): void {
@@ -188,12 +183,12 @@ export class Hunt {
     if (matches.count === 0) return
     if (from !== null) {
       const after = matches.countUpTo(from.line, from.col)
-      const first = matches.at(after - 1)
-      const isAtMatch = first?.startLine === from.line && first.startCol === from.col
-      this.index = direction === 1 ? after : isAtMatch ? after - 2 : after - 1
+      const nearest = matches.at(after - 1)
+      const isInMatch = nearest !== null && reaches(nearest, from)
+      this.index = direction === 1 ? after : isInMatch ? after - 2 : after - 1
     } else {
       const match = matches.at(this.index)
-      if (this.isSeen || (match !== null && this.view.shows(match))) this.index += direction
+      if (this.isSeen || (match !== null && this.stand.view.shows(match))) this.index += direction
     }
     this.index = (this.index + matches.count) % matches.count
     this.isSeen = true

@@ -14,6 +14,18 @@ describe('KEYS-01 the default shortcuts', () => {
   })
 })
 
+describe('KEYS-10 the commands of V5', () => {
+  it('have shortcuts of their own, and secure keyboard entry has none', () => {
+    expect(resolveShortcuts({})).toMatchObject({
+      'copy-mode': 'Cmd+Shift+C', 'select-output': 'Cmd+Shift+O', palette: 'Cmd+Shift+P', 'channel-undo-close': 'Cmd+Shift+T', 'secure-input': null,
+    })
+  })
+
+  it('leave a shortcut to the command the user has given it to', () => {
+    expect(resolveShortcuts({ degauss: 'Cmd+Shift+C' })).toMatchObject({ degauss: 'Cmd+Shift+C', 'copy-mode': null })
+  })
+})
+
 describe('KEYS-05 resolveShortcuts', () => {
   it('puts overrides over the defaults', () => {
     const shortcuts = resolveShortcuts({ copy: 'Cmd+Shift+C', paste: null })

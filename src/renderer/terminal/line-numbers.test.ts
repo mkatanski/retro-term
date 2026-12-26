@@ -78,4 +78,41 @@ describe('FIND-01 line numbers that stay', () => {
     await feed('\x1b[?1049l')
     expect(numbers.update()).toBe(false)
   })
+
+  it('TERM-16 keeps the number of a line when the history gets shorter or longer', async () => {
+    const { feed, numbers, textOf, session } = setup(5, 100)
+    await feed(`0${count(1, 60)}`)
+    numbers.update()
+    await feed(count(61, 90))
+    numbers.update()
+    session.setHistory(10)
+    expect(numbers.update()).toBe(true)
+    expect(numbers.dropped).toBe(76)
+    expect(textOf(80)).toBe('80')
+    session.setHistory(100)
+    await feed(count(91, 150))
+    expect(numbers.update()).toBe(true)
+    expect(textOf(80)).toBe('80')
+  })
+
+  it('SEL-01 is right about dropped lines before anybody has called update()', async () => {
+    const { feed, numbers, session } = setup(5, 20)
+    await feed(`0${count(1, 60)}`)
+    numbers.update()
+    const before = numbers.dropped
+    await feed(count(61, 67))
+    expect(numbers.dropped - before).toBe(7)
+    session.setHistory(10)
+    expect(numbers.dropped - before).toBe(17)
+    expect(numbers.update()).toBe(true)
+    expect(numbers.dropped - before).toBe(17)
+  })
+
+  it('TERM-16 does not take a longer history for a sign that nothing was dropped', async () => {
+    const { feed, numbers, session } = setup()
+    await feed(`0${count(1, 60)}`)
+    session.setHistory(100)
+    expect(numbers.update()).toBe(false)
+    expect(numbers.update()).toBe(true)
+  })
 })

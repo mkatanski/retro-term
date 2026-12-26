@@ -3,23 +3,31 @@ import { describe, expect, it, vi } from 'vitest'
 import { CellFlag } from '../contracts/cell-grid'
 import { TerminalSession } from '../terminal'
 import { screenText } from '../terminal/testing'
-import type { Channel, ChannelBankOptions, ImageLayer } from './channel'
+import type { ImageLayer } from '../images'
+import type { Channel, ChannelBankOptions } from './channel'
 import { createChannelBank } from './channel-bank'
-import { createFakeMain, settled } from './testing'
+import { MOST_CLOSED, UNDO_SECONDS } from './closed-channels'
+import { createFakeMain, createFakeTimers, settled } from './testing'
 
 function createFakeImages() {
   return {
     /** Stands for picture data that the terminal must not see. */
-    receive: vi.fn((data: string) => data.replace(/<picture.*?>/g, '')),
+    receive: vi.fn<ImageLayer['receive']>((data, write) => { write(data.replace(/<picture.*?>/g, '')) }),
     visible: () => [],
     isAnimating: () => false,
+    nextChange: () => Infinity,
     dispose: vi.fn<() => void>(),
   } satisfies ImageLayer
 }
 
-function setup() {
+function setup(restored: ChannelBankOptions['restored'] = null) {
   const main = createFakeMain()
-  const clock = { time: 100 }
+  const timers = createFakeTimers(100)
+  /** Moving it on runs the timers that are due by then. */
+  const clock = {
+    get time() { return timers.now() },
+    set time(t: number) { timers.pass(t - timers.now()) },
+  }
   const window = { cols: 40, rows: 6, focused: true }
   const settings = { callAfter: 10, callPrograms: true }
   const events: string[] = []
@@ -37,6 +45,8 @@ function setup() {
       return { session, images: layer }
     },
     now: () => clock.time,
+    later: timers.later,
+    restored,
     callSettings: () => settings,
     isSeen: (channel) => window.focused && channel === bank.shown,
     onShown: (channel, previous) => { log(`show ${channel.number} after ${previous?.number ?? 'none'}`) },
@@ -47,7 +57,9 @@ function setup() {
     onCopy: (channel, encoded) => { log(`copy ${channel.number} ${encoded}`) },
     onCommand: (channel, exitCode) => { log(`command ${channel.number} ${exitCode ?? 'started'}`) },
     onCall: (channel) => { log(`call ${channel.number}`) },
+    onProgress: (channel) => { log(`progress ${channel.number}`) },
     onChange: vi.fn<() => void>(),
+    onClosed: (channel) => { log(`closed ${channel.number}`) },
     onEmpty: (exitCode) => { log(`empty ${exitCode}`) },
   }
   const bank = createChannelBank(options)
@@ -62,7 +74,7 @@ function setup() {
     for (let round = 0; round < 12; round += 1) await settled()
   }
   return {
-    main, bank, clock, window, settings, events, images, output, parsed, numbers, channel, quiet,
+    main, bank, clock, timers, window, settings, events, images, output, parsed, numbers, channel, quiet,
     onChange: options.onChange,
     screen: (target: Channel): string => {
       target.session.sync()
@@ -163,7 +175,7 @@ describe('data', () => {
     await say('b', data)
     await say('a', data)
     for (const shown of bank.open) expect(screen(shown)).toBe('before after')
-    expect(images.get(2)?.receive).toHaveBeenCalledWith(data)
+    expect(images.get(2)?.receive).toHaveBeenCalledWith(data, expect.any(Function))
     expect(main.acknowledged.get('a')).toBe(data.length)
     expect(main.acknowledged.get('b')).toBe(data.length)
     expect(output).toHaveBeenCalledWith(channel(1), data.length)
@@ -240,6 +252,15 @@ describe('opening and showing', () => {
     bank.show(1)
     bank.show(7)
     expect(main.folders).toEqual([null, '/tmp/a b', null, '/tmp/a b'])
+  })
+
+  it('SCRIPT-02 a new channel starts in the folder that is asked for', async () => {
+    const { bank, main, say, openMany } = setup()
+    await openMany(1)
+    await say('a', '\x1b]7;file://mac/tmp\x07')
+    expect(bank.openNew('/src')).toBe(true)
+    bank.openNew(null)
+    expect(main.folders).toEqual([null, '/src', null])
   })
 
   it('SHELL-09 a folder on another machine gives the home directory', async () => {
@@ -355,24 +376,28 @@ describe('resizing', () => {
     bank.resize({ cols: 40, rows: 9 })
     events.length = 0
     bank.close(2)
-    expect(events).toEqual(['show 1 after 2'])
+    expect(events).toEqual(['show 1 after 2', 'closed 2'])
     expect(bank.shown.session.grid.rows).toBe(9)
   })
 })
 
 describe('closing', () => {
-  it('CHAN-05 kills the shell, forgets everything about it and shows the nearest neighbour', async () => {
-    const { bank, main, openMany, channel, images, events, numbers, quiet, parsed } = setup()
+  it('CHAN-05 CHAN-09 shows the nearest neighbour, and after 10 s kills the shell and forgets everything about it', async () => {
+    const { bank, clock, main, openMany, channel, images, events, numbers, quiet, parsed } = setup()
     await openMany(4)
     bank.show(2)
     const closed = channel(2)
     const dispose = vi.spyOn(closed.session, 'dispose')
     events.length = 0
-    main.data('b', 'in flight')
     bank.close(2)
-    expect(events).toEqual(['show 1 after 2'])
-    expect(main.of('kill')).toEqual([['b']])
+    expect(events).toEqual(['show 1 after 2', 'closed 2'])
     expect(numbers()).toEqual([1, 3, 4])
+    clock.time += UNDO_SECONDS - 0.1
+    main.data('b', 'in flight')
+    expect(main.of('kill')).toEqual([])
+    expect(dispose).not.toHaveBeenCalled()
+    clock.time += 0.1
+    expect(main.of('kill')).toEqual([['b']])
     expect(dispose).toHaveBeenCalledTimes(1)
     expect(images.get(2)?.dispose).toHaveBeenCalledTimes(1)
     parsed.mockClear()
@@ -382,25 +407,25 @@ describe('closing', () => {
     await quiet()
     expect(parsed).not.toHaveBeenCalled()
     expect(main.of('write')).toEqual([])
-    expect(events).toEqual(['show 1 after 2'])
+    expect(events).toEqual(['show 1 after 2', 'closed 2'])
   })
 
   it('CHAN-05 leaves the picture alone when a channel in the background is closed', async () => {
-    const { bank, main, openMany, events, numbers } = setup()
+    const { bank, openMany, events, numbers } = setup()
     await openMany(3)
     bank.close(1)
     expect(numbers()).toEqual([2, 3])
-    expect(main.of('kill')).toEqual([['a']])
-    expect(events).toEqual([])
+    expect(events).toEqual(['closed 1'])
   })
 
-  it('CHAN-05 also closes a channel whose shell is still starting', async () => {
+  it('CHAN-05 closes a channel whose shell is still starting at once: there is nothing to bring back', async () => {
     const { bank, main, openMany, numbers, events, quiet } = setup()
     await openMany(1)
     bank.openNew()
     bank.shown.session.input('rm x\r')
     bank.close(2)
     main.data('b', 'too late')
+    expect(bank.undoClose()).toBe('none')
     expect(main.of('kill')).toEqual([])
     events.length = 0
     await main.answer('b')
@@ -421,15 +446,15 @@ describe('closing', () => {
     main.data('a', 'still here')
     await quiet()
     expect(screen(channel(1))).toBe('still here')
-    expect(main.of('kill')).toEqual([['c'], ['b']])
   })
 
-  it('CHAN-05 spends no time on what a closed channel in the background has not parsed yet', async () => {
-    const { bank, main, openMany, channel, screen, quiet, images } = setup()
+  it('CHAN-05 spends no time on what an ended channel has not parsed yet', async () => {
+    const { bank, clock, main, openMany, channel, screen, quiet, images } = setup()
     await openMany(3)
+    bank.close(1)
     for (let count = 0; count < 8; count += 1) main.data('a', 'x\r\n'.repeat(20_000))
     main.data('b', 'still here')
-    bank.close(1)
+    clock.time += UNDO_SECONDS
     await quiet()
     expect(images.get(1)?.receive).not.toHaveBeenCalled()
     expect(screen(channel(2))).toBe('still here')
@@ -482,6 +507,233 @@ describe('closing', () => {
     bank.close(5)
     expect(events).toEqual([])
     expect(main.of('kill')).toEqual([])
+  })
+})
+
+describe('a closed channel that comes back', () => {
+  it('CHAN-09 has its number, its shell and its text, with what has arrived meanwhile', async () => {
+    const { bank, main, openMany, channel, screen, say, numbers, events, clock } = setup()
+    await openMany(3)
+    bank.show(2)
+    await say('b', 'before ')
+    const closed = channel(2)
+    bank.close(2)
+    await say('b', 'meanwhile')
+    clock.time += UNDO_SECONDS - 1
+    events.length = 0
+    expect(bank.undoClose()).toBe('done')
+    expect(bank.shown).toBe(closed)
+    expect(numbers()).toEqual([1, 2, 3])
+    expect(events).toEqual(['show 2 after 1'])
+    expect(screen(closed)).toBe('before meanwhile')
+    clock.time += 60
+    closed.session.input('x')
+    expect(main.of('write')).toEqual([['b', 'x']])
+    expect(main.of('kill')).toEqual([])
+    expect(main.of('rest')).toEqual([['b', true], ['b', false]])
+  })
+
+  it('CHAN-09 the latest first, then the one before it, then none', async () => {
+    const { bank, openMany, numbers } = setup()
+    await openMany(4)
+    bank.close(2)
+    bank.close(4)
+    expect(bank.undoClose()).toBe('done')
+    expect(bank.shown.number).toBe(4)
+    expect(bank.undoClose()).toBe('done')
+    expect(bank.shown.number).toBe(2)
+    expect(numbers()).toEqual([1, 2, 3, 4])
+    expect(bank.undoClose()).toBe('none')
+    expect(bank.shown.number).toBe(2)
+  })
+
+  it('CHAN-09 takes the lowest free number when its own is in use, and calls under that one', async () => {
+    const { bank, main, openMany, numbers, say, channel } = setup()
+    await openMany(3)
+    bank.close(2)
+    bank.openNew()
+    await main.answer('d')
+    expect(numbers()).toEqual([1, 2, 3])
+    expect(bank.undoClose()).toBe('done')
+    expect(numbers()).toEqual([1, 2, 3, 4])
+    expect(bank.shown.id).toBe('b')
+    bank.show(1)
+    await say('b', '\x07')
+    expect(bank.calling).toEqual([4])
+    expect(channel(4).calling).toBe(true)
+    expect(channel(2).calling).toBe(false)
+  })
+
+  it('PAL-03 knows whether a closed one could come back now', async () => {
+    const { bank, main, openMany } = setup()
+    await openMany(MAX_CHANNELS)
+    expect(bank.canReopen).toBe(false)
+    bank.close(5)
+    expect(bank.canReopen).toBe(true)
+    bank.openNew()
+    await main.answer('new')
+    expect(bank.canReopen).toBe(false)
+  })
+
+  it('CHAN-10 finds no place when all numbers are in use, and goes on waiting', async () => {
+    const { bank, main, openMany, numbers, quiet } = setup()
+    await openMany(MAX_CHANNELS)
+    bank.close(5)
+    expect(bank.openNew()).toBe(true)
+    await main.answer('new')
+    expect(bank.undoClose()).toBe('full')
+    expect(bank.shown.id).toBe('new')
+    expect(main.of('rest')).toEqual([['e', true]])
+    main.exit('b', 0)
+    await quiet()
+    expect(numbers()).not.toContain(2)
+    expect(bank.undoClose()).toBe('done')
+    expect(bank.shown).toMatchObject({ number: 2, id: 'e' })
+  })
+
+  it('TERM-11 has the size of the window as it is now', async () => {
+    const { bank, main, openMany, window, channel } = setup()
+    await openMany(2)
+    bank.close(2)
+    window.cols = 60
+    bank.resize({ cols: 60, rows: 6 })
+    expect(main.of('resize')).toEqual([['a', 60, 6]])
+    bank.undoClose()
+    expect(main.of('resize').at(-1)).toEqual(['b', 60, 6])
+    expect(channel(2).session.grid.cols).toBe(60)
+  })
+
+  it('CHAN-10 raises no calls while it waits, has no lamp, and nobody can turn to it', async () => {
+    const { bank, main, openMany, say, clock, events, numbers } = setup()
+    await openMany(3)
+    await say('b', '\x07')
+    expect(bank.calling).toEqual([2])
+    bank.close(2)
+    events.length = 0
+    expect(bank.calling).toEqual([])
+    await say('b', '\x07\x1b]9;done\x07')
+    expect(bank.calling).toEqual([])
+    expect(bank.calls).toBe(1)
+    expect(events.filter((event) => event.startsWith('call'))).toEqual([])
+    expect(bank.lamps(clock.time, false).lamps[1]).toBe(0)
+    bank.step(-1)
+    expect(bank.shown.number).toBe(1)
+    bank.show(2)
+    expect(bank.shown.id).toBeNull()
+    expect(main.of('spawn')).toHaveLength(4)
+    expect(numbers()).toEqual([1, 2, 3])
+  })
+
+  it('CHAN-10 does not come back when its shell has ended by itself', async () => {
+    const { bank, main, openMany, channel, clock, quiet, images, events } = setup()
+    await openMany(3)
+    clock.time += 60
+    const dispose = vi.spyOn(channel(2).session, 'dispose')
+    bank.close(2)
+    events.length = 0
+    main.exit('b', 0)
+    await quiet()
+    expect(dispose).toHaveBeenCalledTimes(1)
+    expect(images.get(2)?.dispose).toHaveBeenCalledTimes(1)
+    expect(bank.undoClose()).toBe('none')
+    expect(events).toEqual([])
+  })
+
+  it('CHAN-10 nor when it has failed', async () => {
+    const { bank, main, openMany, quiet, images } = setup()
+    await openMany(2)
+    bank.close(2)
+    main.exit('b', 1)
+    await quiet()
+    expect(images.get(2)?.dispose).toHaveBeenCalledTimes(1)
+    expect(bank.undoClose()).toBe('none')
+    expect(bank.living).toEqual(bank.open)
+  })
+
+  it('CHAN-10 is ended with the last one that is open', async () => {
+    const { bank, main, openMany, timers } = setup()
+    await openMany(3)
+    bank.close(1)
+    bank.close(2)
+    expect(main.of('kill')).toEqual([])
+    bank.close(3)
+    expect(main.of('kill').flat().toSorted()).toEqual(['a', 'b', 'c'])
+    expect(bank.undoClose()).toBe('none')
+    expect(timers.pending).toBe(0)
+  })
+
+  it('NFR-09 only so many wait, however many are closed', async () => {
+    const { bank, main, openMany } = setup()
+    await openMany(MAX_CHANNELS)
+    for (let number = 1; number <= MOST_CLOSED + 1; number += 1) bank.close(number)
+    expect(main.of('kill')).toEqual([['a']])
+    expect(bank.living).toHaveLength(MAX_CHANNELS - 1)
+  })
+
+  it('PHOS-01 is among those whose settings are kept up to date', async () => {
+    const { bank, openMany, channel } = setup()
+    await openMany(2)
+    const [one, two] = [channel(1), channel(2)]
+    bank.close(1)
+    expect(bank.open).toEqual([two])
+    expect([...bank.living]).toEqual([two, one])
+  })
+
+  it('waits no longer than a test says', async () => {
+    const { bank, main, openMany } = setup()
+    await openMany(2)
+    bank.close(2)
+    bank.passTime(UNDO_SECONDS)
+    expect(main.of('kill')).toEqual([['b']])
+  })
+})
+
+describe('channels from before the restart', () => {
+  it('APP-17 opens them with their numbers, and starts the one that is shown first', async () => {
+    const { bank, main, numbers, events, quiet } = setup({ open: [2, 3, 7], shown: 3 })
+    expect(numbers()).toEqual([2, 3, 7])
+    expect(bank.shown.number).toBe(3)
+    let isThere = false
+    void bank.start().then(() => { isThere = true })
+    expect(main.remembered).toEqual([3])
+    await main.answer('c')
+    expect(isThere).toBe(true)
+    expect(main.remembered).toEqual([3, 2, 7])
+    await main.answer('b')
+    await main.answer('g')
+    await quiet()
+    expect(bank.open.map(({ id }) => id)).toEqual(['b', 'c', 'g'])
+    expect(events).toEqual(['show 3 after none', 'title 3 zsh', 'title 2 zsh', 'title 7 zsh'])
+    expect(bank.shown.number).toBe(3)
+    // Any other is a new one.
+    bank.openNew()
+    expect(main.remembered.at(-1)).toBeNull()
+  })
+
+  it('APP-17 leaves out one that was closed before its turn', async () => {
+    const { bank, main, quiet } = setup({ open: [1, 2, 3], shown: 1 })
+    void bank.start()
+    bank.close(2)
+    await main.answer('a')
+    await quiet()
+    expect(main.remembered).toEqual([1, 3])
+  })
+
+  it('APP-17 starts the others, too, when the shell of the first one cannot be started', async () => {
+    const { bank, main } = setup({ open: [1, 2], shown: 2 })
+    void bank.start()
+    await main.refuse('no shell')
+    expect(bank.shown.state).toBe('failed')
+    expect(main.remembered).toEqual([2, 1])
+  })
+
+  it('TERM-11 starts those in the background with the size of the window', async () => {
+    const { bank, main, window, channel } = setup({ open: [1, 2], shown: 1 })
+    window.cols = 70
+    void bank.start()
+    await main.answer('a')
+    expect(main.of('spawn')).toEqual([[70, 6], [70, 6]])
+    expect(channel(2).session.grid.cols).toBe(70)
   })
 })
 
@@ -668,9 +920,11 @@ describe('reports', () => {
     expect(channel(1).fault).toBe(true)
     expect(bank.shown.title).toBe('zsh')
     expect(bank.shown.fault).toBe(false)
+    expect(channel(1).isWorking).toBe(false)
     await say('a', '\x1b]0;\x07\x1b]133;C\x07')
     expect(channel(1).title).toBe('zsh')
     expect(channel(1).fault).toBe(false)
+    expect([channel(1).isWorking, bank.shown.isWorking]).toEqual([true, false])
   })
 
   it('CLIP-01 come with their channel, too, when a program copies', async () => {
@@ -774,7 +1028,7 @@ describe('calls', () => {
     await quiet()
     expect(bank.calling).toEqual([])
     expect(onChange).toHaveBeenCalledTimes(1)
-    expect(events).toEqual([])
+    expect(events).toEqual(['closed 1'])
     expect(bank.calls).toBe(1)
     bank.show(1)
     expect(bank.shown.calling).toBe(false)
@@ -805,5 +1059,63 @@ describe('lamps CHAN-08', () => {
     expect(next - clock.time).toBeGreaterThan(0.5)
     expect(bank.lamps(next + 0.001, false).lamps[0]).toBe(first.lamps[1])
     expect(bank.nextChange(clock.time, true)).toBe(Number.POSITIVE_INFINITY)
+  })
+})
+
+describe('progress', () => {
+  const report = (text: string): string => `\x1b]9;4;${text}\x07`
+
+  it('TERM-15 is told by the lamp of its channel, without a call', async () => {
+    const { bank, openMany, say, clock, channel, events } = setup()
+    await openMany(3)
+    const dim = bank.lamps(clock.time, false).lamps[0]
+    await say('a', report('1;30'))
+    expect(events).toEqual(['progress 1'])
+    const glowing = bank.lamps(clock.time, false).lamps[0]
+    expect(glowing).toBeGreaterThan(dim ?? 1)
+    expect(glowing).toBeLessThan(1)
+    expect(bank.busy).toEqual([1])
+    expect(bank.calling).toEqual([])
+    expect(channel(1).progress.at(clock.time)).toEqual({ state: 'value', value: 30 })
+    expect(channel(2).progress.at(clock.time)).toBeNull()
+  })
+
+  it('TERM-14 the lamps look again when a silent program is given up', async () => {
+    const { bank, openMany, say, clock } = setup()
+    await openMany(2)
+    await say('a', report('3'))
+    bank.lamps(clock.time, false)
+    const next = bank.nextChange(clock.time, false)
+    expect(next).toBe(clock.time + 60)
+    bank.lamps(next, false)
+    expect(bank.busy).toEqual([])
+  })
+
+  it.each([
+    ['ends', 0],
+    ['fails', 1],
+  ])('TERM-14 goes with a shell that %s', async (_, exitCode) => {
+    const { bank, main, openMany, say, clock, quiet, events } = setup()
+    await openMany(1)
+    await say('a', report('1;30'))
+    bank.lamps(clock.time, false)
+    events.length = 0
+    main.exit('a', exitCode)
+    await quiet()
+    expect(events[0]).toBe('progress 1')
+    clock.time += 1
+    expect(bank.shown.progress.at(clock.time)).toBeNull()
+  })
+
+  it('TERM-14 goes with a channel that is closed', async () => {
+    const { bank, openMany, say, clock } = setup()
+    await openMany(2)
+    await say('b', report('1;30'))
+    bank.lamps(clock.time, false)
+    bank.close(2)
+    clock.time += 1
+    bank.lamps(clock.time, false)
+    expect(bank.busy).toEqual([])
+    expect(bank.nextChange(clock.time, false)).toBe(Infinity)
   })
 })

@@ -1,8 +1,10 @@
+import type { OptionAsAlt } from '@shared/settings'
 import type { TerminalSession } from '../terminal/terminal-session'
 import { encodeKittyText } from './encode-kitty-key'
 import { encodePaste } from './encode-paste'
 import { createKeyReports } from './key-reports'
 import type { KeyboardLayout } from './keyboard-layout'
+import { createOptionKeys } from './option-as-alt'
 import { cellToPoint, type ScreenGeometry } from './point-to-cell'
 
 export interface KeyboardInputOptions {
@@ -13,7 +15,11 @@ export interface KeyboardInputOptions {
   readonly onPaste: () => void
   /** The menu carries this key out. It hears only what the page leaves alone. */
   readonly isShortcut: (event: KeyboardEvent) => boolean
+  /** Asked before a key is encoded. True when it is done with. */
+  readonly takesKey: (event: KeyboardEvent) => boolean
   readonly layout: KeyboardLayout
+  /** Which Option key is Alt (INPUT-21). */
+  readonly optionAsAlt: () => OptionAsAlt
   /** Aborting it removes every listener. */
   readonly signal: AbortSignal
 }
@@ -30,7 +36,10 @@ export interface AttachedKeyboard {
 export function attachKeyboard(options: KeyboardInputOptions): AttachedKeyboard {
   const { textarea, session, signal } = options
   const reports = createKeyReports({ modes: () => session.modes, layout: options.layout })
+  const optionKeys = createOptionKeys(options.optionAsAlt)
   let composing = false
+  /** Loses the focus and gets it back, which is nobody's business. */
+  let isRestarting = false
 
   const type = (data: string): void => {
     if (data === '') return
@@ -48,16 +57,44 @@ export function attachKeyboard(options: KeyboardInputOptions): AttachedKeyboard 
     textarea.style.top = `${y}px`
   }
 
+  /** A field that cannot be written to has no accents and no input method, so Alt and a dead key are a mere key. */
+  const followOption = (event: KeyboardEvent): void => {
+    optionKeys.follow(event)
+    textarea.readOnly = optionKeys.isAlt
+  }
+
+  const letOptionGo = (): void => {
+    optionKeys.letGo()
+    textarea.readOnly = false
+  }
+
+  /** Ends an accent that began before macOS knew of that. The key has been sent, and the next one is on its own. */
+  const dropAccent = (): void => {
+    isRestarting = true
+    textarea.blur()
+    textarea.focus({ preventScroll: true })
+    isRestarting = false
+    textarea.value = ''
+  }
+
   textarea.addEventListener('keydown', (event) => {
+    followOption(event)
     if (options.isShortcut(event)) return
-    const report = reports.down(event)
+    if (options.takesKey(event)) {
+      event.preventDefault()
+      return
+    }
+    const report = reports.down(event, optionKeys.isAlt)
     if (report === null) return
     event.preventDefault()
     if (report.isTyped) type(report.data)
     else session.send(report.data)
   }, { signal })
 
-  textarea.addEventListener('keyup', (event) => { session.send(reports.up(event)) }, { signal })
+  textarea.addEventListener('keyup', (event) => {
+    followOption(event)
+    session.send(reports.up(event, optionKeys.isAlt))
+  }, { signal })
 
   textarea.addEventListener('input', (event) => {
     // A composition that began before this was attached belongs to somebody else.
@@ -68,6 +105,10 @@ export function attachKeyboard(options: KeyboardInputOptions): AttachedKeyboard 
   }, { signal })
 
   textarea.addEventListener('compositionstart', () => {
+    if (optionKeys.isAlt) {
+      setTimeout(dropAccent)
+      return
+    }
     composing = true
     // The candidate window of an input method opens where the textarea is.
     moveToCursor()
@@ -91,8 +132,10 @@ export function attachKeyboard(options: KeyboardInputOptions): AttachedKeyboard 
     options.onPaste()
   }, { signal })
 
-  textarea.addEventListener('focus', () => { session.setFocused(true) }, { signal })
+  textarea.addEventListener('focus', () => { if (!isRestarting) session.setFocused(true) }, { signal })
   textarea.addEventListener('blur', () => {
+    if (isRestarting) return
+    letOptionGo()
     session.send(reports.letGo())
     session.setFocused(false)
   }, { signal })
@@ -101,6 +144,7 @@ export function attachKeyboard(options: KeyboardInputOptions): AttachedKeyboard 
 
   return {
     finish() {
+      letOptionGo()
       // Losing the focus ends it as it does in every other text field.
       if (composing) textarea.blur()
       if (composing) session.setPreedit('')

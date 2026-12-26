@@ -1,26 +1,40 @@
-import { CellFlag, type CellGrid } from '../../contracts/cell-grid'
+import { CellFlag, UNDERLINE_STYLES, underlineStyleOf, type CellGrid } from '../../contracts/cell-grid'
 import type { LinearRgb, Phosphor } from '../phosphor'
 import { CellColorCache } from './cell-style'
 import type { AtlasGlyph, GlyphRequest } from './glyph-atlas'
 import { findLigatures, type LigatureTile } from './ligatures'
+import { packLight } from './packed-light'
 import { isAreaGlyph } from './procedural-glyphs'
 
 /** Size of the `Cell` struct in text.wgsl. */
 export const CELL_BYTES = 48
 const CELL_WORDS = CELL_BYTES / 4
 
-/** Bits of `Cell.flags` in text.wgsl. */
+/** Bits of `Cell.flags_page` in text.wgsl; its upper half is the page of the atlas. */
 export const DrawFlag = {
   Underline: 1 << 0,
   Strikethrough: 1 << 1,
   Blink: 1 << 2,
-  /** The glyph brings its own colours; `glyph_color` only scales them. */
+  /** The glyph brings its own colours. */
   Colored: 1 << 3,
+  Overline: 1 << 4,
+  /** A coloured glyph with less light. */
+  Faint: 1 << 8,
 } as const
+/** Three bits of the flags: the place of the underline's kind in UNDERLINE_STYLES. */
+export const UNDERLINE_SHIFT = 5
+const PAGE_SHIFT = 16
 
-const EMOJI: LinearRgb = [1, 1, 1]
-const DIM_EMOJI: LinearRgb = [0.45, 0.45, 0.45]
+const LINES = CellFlag.Underline | CellFlag.Strikethrough | CellFlag.Overline
 const UNLIT: LinearRgb = [0, 0, 0]
+
+/** The bits of the lines of a cell. */
+function drawnLines(flags: number): number {
+  const style = underlineStyleOf(flags)
+  return (style === null ? 0 : DrawFlag.Underline | (UNDERLINE_STYLES.indexOf(style) << UNDERLINE_SHIFT))
+    | ((flags & CellFlag.Strikethrough) === 0 ? 0 : DrawFlag.Strikethrough)
+    | ((flags & CellFlag.Overline) === 0 ? 0 : DrawFlag.Overline)
+}
 
 export interface PackInput {
   readonly grid: CellGrid
@@ -68,7 +82,8 @@ export class CellPacker {
       const char = grid.chars[index] ?? ''
       const flags = grid.flags[index] ?? 0
       const hidden = (flags & CellFlag.Invisible) !== 0
-      const { glyph: light, field } = this.#colors.colorsOf(grid, index, isAreaGlyph(char), phosphor)
+      const isArea = isAreaGlyph(char)
+      const { glyph: light, field } = this.#colors.colorsOf(grid, index, isArea, phosphor)
       const glyph = hidden || char === '' || char === ' ' || (flags & CellFlag.WideTail) !== 0
         ? null
         : glyphFor({
@@ -79,23 +94,22 @@ export class CellPacker {
             ...(tile === undefined ? {} : { tile }),
           })
 
-      let draw = 0
-      if (!hidden && flags & CellFlag.Underline) draw |= DrawFlag.Underline
-      if (!hidden && flags & CellFlag.Strikethrough) draw |= DrawFlag.Strikethrough
+      const hasLines = !hidden && (flags & LINES) !== 0
+      let draw = hasLines ? drawnLines(flags) : 0
       if (!hidden && flags & CellFlag.Blink) draw |= DrawFlag.Blink
-      if (glyph?.colored === true) draw |= DrawFlag.Colored
+      if (glyph?.colored === true) draw |= flags & CellFlag.Dim ? DrawFlag.Colored | DrawFlag.Faint : DrawFlag.Colored
       blinking ||= (draw & DrawFlag.Blink) !== 0 && (glyph !== null || (draw & ~DrawFlag.Blink) !== 0)
 
       const age = ageOf(grid.changedAt[index] ?? Number.NEGATIVE_INFINITY)
       if (glyph !== null) youngest = Math.min(youngest, age)
 
       const at = index * CELL_WORDS
-      floats.set(glyph?.colored === true ? (flags & CellFlag.Dim ? DIM_EMOJI : EMOJI) : light, at)
+      floats.set(light, at)
       floats[at + 3] = age
       floats.set(field ?? UNLIT, at + 4)
-      words[at + 7] = draw
+      words[at + 7] = draw | ((glyph?.page ?? 0) << PAGE_SHIFT)
       words[at + 8] = glyph === null ? 0 : glyph.x | (glyph.y << 16)
-      words[at + 9] = glyph?.page ?? 0
+      words[at + 9] = hasLines ? packLight(this.#colors.lineOf(grid, index, isArea, phosphor)) : 0
       words[at + 10] = glyph === null ? 0 : glyph.width | (glyph.height << 16)
       words[at + 11] = glyph === null ? 0 : (glyph.left & 0xffff) | (glyph.top << 16)
     }

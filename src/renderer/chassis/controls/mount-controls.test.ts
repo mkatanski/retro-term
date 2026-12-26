@@ -26,11 +26,11 @@ let controls: Controls
 let root: HTMLElement
 
 const show = (settings: Partial<Settings> = {}, leds = DARK): void =>
-  controls.update(LAYOUT, { ...DEFAULT_SETTINGS, ...settings }, leds, ONE_CHANNEL, { calling: [], settingsOpen: false, keys: FACES, drawer: IN })
+  controls.update(LAYOUT, { ...DEFAULT_SETTINGS, ...settings }, leds, ONE_CHANNEL, { calling: [], busy: [], settingsOpen: false, keys: FACES, drawer: IN })
 /** Channels 1, 2 and 5 are open and 2 is shown. */
 const THREE_OPEN: ChannelState = { active: 2, lamps: [0.3, 1, 0, 0, 0.3, 0, 0, 0] }
 const showChannels = (channels: ChannelState, calling: readonly number[] = []): void =>
-  controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, channels, { calling, settingsOpen: false, keys: FACES, drawer: IN })
+  controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, channels, { calling, busy: [], settingsOpen: false, keys: FACES, drawer: IN })
 
 const find = (selector: string): HTMLElement => {
   const element = root.querySelector<HTMLElement>(selector)
@@ -137,7 +137,7 @@ describe('widgets (A11Y-02)', () => {
     expect(knob().style.width).toBe(`${circle.radius * 2}px`)
     expect(named('switch', 'Sound').style.top).toBe(`${LAYOUT.speaker.y}px`)
     const small = computeLayout({ width: 800, height: 600 })
-    controls.update(small, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: false, keys: FACES, drawer: IN })
+    controls.update(small, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], busy: [], settingsOpen: false, keys: FACES, drawer: IN })
     expect(parseFloat(keyAt(4).style.left)).toBeCloseTo(small.keys[3]?.x ?? Number.NaN, 1)
   })
 })
@@ -338,7 +338,7 @@ describe('name plate (PANEL-01)', () => {
     plate().click()
     expect(handlers.onSettings).toHaveBeenCalledTimes(1)
     expect(plate().getAttribute('aria-expanded')).toBe('false')
-    controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: true, keys: FACES, drawer: IN })
+    controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], busy: [], settingsOpen: true, keys: FACES, drawer: IN })
     expect(plate().getAttribute('aria-expanded')).toBe('true')
   })
 
@@ -355,7 +355,7 @@ describe('name plate (PANEL-01)', () => {
     expect(controls.visuals.plateIn).toBe(true)
     pointer(document.body, 'pointerup')
     expect(controls.visuals.plateIn).toBe(false)
-    controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: true, keys: FACES, drawer: IN })
+    controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], busy: [], settingsOpen: true, keys: FACES, drawer: IN })
     expect(controls.visuals.plateIn).toBe(true)
   })
 
@@ -629,7 +629,7 @@ describe('CTRL-11 the drawer', () => {
   const tray = (): HTMLElement => find('[data-testid="controls"]')
   const strips = (): boolean[] => [...root.querySelectorAll<HTMLElement>('.rt-drag')].map((strip) => strip.hasAttribute('hidden'))
   const slide = (layout: typeof FULL, isOpen: boolean, out: number): void =>
-    controls.update(layout, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: false, keys: FACES, drawer: { isOpen, out } })
+    controls.update(layout, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], busy: [], settingsOpen: false, keys: FACES, drawer: { isOpen, out } })
 
   it('holds the controls, and cannot be reached while it is in', () => {
     slide(FULL, false, 0)

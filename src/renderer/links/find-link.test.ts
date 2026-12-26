@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { paletteColor } from '../terminal'
 import { createTestSession, type TestSession } from '../terminal/testing'
 import { findLink } from './find-link'
 
@@ -98,6 +99,38 @@ describe('findLink', () => {
     },
   )
 
+  it('LINK-03 COLOR-07 an address ends before text whose colour a program has made that of its background', async () => {
+    const test = createTestSession(60, 4)
+    await test.frame('https://good.com\x1b[31;44m.evil.example/x\x1b[0m')
+    expect(at(test, 3, 0)?.target).toBe('https://good.com.evil.example/x')
+    await test.frame('\x1b]4;1;#123456;4;#123456\x07')
+    expect(at(test, 3, 0)?.target).toBe('https://good.com')
+    expect(at(test, 20, 0)).toBeNull()
+  })
+
+  it.each([['a true colour of the same value', '\x1b[38;2;10;10;10m'], ['ANSI 8 of the same value, which may be fainter', '\x1b[90m']])(
+    'LINK-03 COLOR-04 tells where an address leads that goes from a changed ANSI colour, which can be read, on in %s', async (_, style) => {
+      const test = createTestSession(60, 4)
+      await test.frame(`\x1b]4;1;#0a0a0a;8;#0a0a0a\x07\x1b[31mhttps://good.com${style}.evil.example/x\x1b[0m \x1b[31mhttps://one.example/`)
+      expect(at(test, 3, 0)).toMatchObject({ target: 'https://good.com.evil.example/x', isHidden: true })
+      expect(at(test, 36, 0)).toMatchObject({ target: 'https://one.example/', isHidden: false })
+    })
+
+  it('LINK-03 with the usual colours an ANSI colour and a true colour of the same value are one look, for they are drawn alike', async () => {
+    const test = createTestSession(60, 4)
+    const [r, g, b] = [paletteColor(1) >> 16, (paletteColor(1) >> 8) & 0xff, paletteColor(1) & 0xff]
+    await test.frame(`\x1b[31mhttps://good.com\x1b[38;2;${r};${g};${b}m/all/of/it`)
+    expect(at(test, 3, 0)).toMatchObject({ target: 'https://good.com/all/of/it', isHidden: false })
+  })
+
+  it('LINK-03 COLOR-04 a black that a program has made of an ANSI colour can be read on the glass, but not on a field of its own', async () => {
+    const test = createTestSession(60, 4)
+    await test.frame('\x1b]4;1;#000000\x07https://good.com\x1b[31m.evil.example/x\x1b[0m\r\nhttps://good.com\x1b[31;41m.evil.example/x\x1b[0m\r\nhttps://good.com\x1b[38;2;0;0;0m.evil.example/x')
+    expect(at(test, 3, 0)).toMatchObject({ target: 'https://good.com.evil.example/x', isHidden: true })
+    expect(at(test, 3, 1)?.target).toBe('https://good.com')
+    expect(at(test, 3, 2)?.target).toBe('https://good.com')
+  })
+
   it('LINK-03 tells where an address leads that changes its colour, for the rest may be too faint to see', async () => {
     const test = createTestSession(60, 4)
     await test.feed('https://good.com\x1b[38;2;9;9;9m.evil.example/x\x1b[0m \x1b[4;33mhttps://one.example/\x1b[0m')
@@ -122,7 +155,7 @@ describe('findLink', () => {
       lines.read += 1
       return getLine(line)
     } } } }
-    expect(findLink({ engine, links: test.session.links }, { col: 5, row: 12 })).toBeNull()
+    expect(findLink({ engine, links: test.session.links, palette: test.session.palette }, { col: 5, row: 12 })).toBeNull()
     expect(lines.read).toBeGreaterThan(0)
     expect(lines.read).toBeLessThan(200)
   })

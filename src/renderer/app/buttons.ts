@@ -15,7 +15,10 @@ export interface ButtonBoardOptions {
   readonly shown: () => ScreenKind
   /** The window has a space of macOS to itself. */
   readonly isFullScreen: () => boolean
-  readonly find: { readonly isOpen: boolean; readonly close: () => void }
+  /** Secure keyboard entry is on by hand (SEC-03). */
+  readonly isSecureByHand: () => boolean
+  readonly find: { readonly mode: 'field' | 'copy' | null; readonly close: () => void }
+  readonly palette: { readonly isOpen: boolean }
   readonly command: (command: MenuCommand) => void
   readonly windowCommand: (command: WindowCommand) => void
   /** Into the shell of the channel shown, as if it had been typed. */
@@ -29,6 +32,8 @@ export interface ButtonBoard {
   faces(t: number): readonly ButtonFace[]
   /** Index of the key that its shortcut holds down for a moment, or -1. */
   struck(t: number): number
+  /** Nothing would come of pressing this key, 1..BUTTON_COUNT. */
+  readonly isIdle: (number: number) => boolean
   /** When a key comes up again by itself. */
   nextChange(t: number): number
   /** With the mouse, 1..BUTTON_COUNT. */
@@ -42,7 +47,7 @@ export interface ButtonBoard {
 }
 
 export function createButtonBoard(options: ButtonBoardOptions): ButtonBoard {
-  const { now, settings, shown, isFullScreen, find, onChange } = options
+  const { now, settings, shown, isFullScreen, isSecureByHand, find, palette, onChange } = options
   let claims: ReadonlyMap<number, KeyClaim> = new Map()
   /** Pressed with the mouse, and the program that has to hear of its release, whoever owns the key by then. */
   let held: { readonly number: number; readonly claim: KeyClaim | null } | null = null
@@ -51,11 +56,14 @@ export function createButtonBoard(options: ButtonBoardOptions): ButtonBoard {
   const switches: Partial<Record<ButtonCommand, () => boolean>> = {
     settings: () => shown() === 'settings',
     radar: () => shown() === 'radar',
-    find: () => find.isOpen,
+    find: () => find.mode === 'field',
+    'copy-mode': () => find.mode === 'copy',
+    palette: () => palette.isOpen,
     'toggle-sound': () => settings().sound,
     'toggle-boot-sequence': () => settings().bootSequence,
     'toggle-compact': () => settings().compact,
     'full-screen': isFullScreen,
+    'secure-input': isSecureByHand,
     'phosphor-color': () => settings().phosphor === 'color',
     'phosphor-ice': () => settings().phosphor === 'ice',
     'phosphor-green': () => settings().phosphor === 'green',
@@ -67,7 +75,7 @@ export function createButtonBoard(options: ButtonBoardOptions): ButtonBoard {
   const run = (command: CommandId): void => {
     const forMain = WINDOW_COMMANDS.find((name) => name === command)
     // For the menu it means the line once more; a key that is lit goes out.
-    if (command === 'find' && find.isOpen) find.close()
+    if (command === 'find' && find.mode === 'field') find.close()
     else if (isMenuCommand(command)) options.command(command)
     else if (forMain !== undefined) options.windowCommand(forMain)
   }
@@ -89,6 +97,7 @@ export function createButtonBoard(options: ButtonBoardOptions): ButtonBoard {
   return {
     faces: (t) => settings().buttons.map((action, index) => faceOf(action, index, t)),
     struck: (t) => (strike !== null && t < strike.until ? strike.number - 1 : -1),
+    isIdle: (number) => !claims.has(number) && actionOf(number) === null,
     nextChange: (t) => (strike !== null && t < strike.until ? strike.until : Number.POSITIVE_INFINITY),
     press(number) {
       const claim = claims.get(number) ?? null

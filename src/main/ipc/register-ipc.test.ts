@@ -7,7 +7,7 @@ import { registerIpc, type IpcEndpoint } from './register-ipc'
 
 type Listener = (event: string, ...args: unknown[]) => unknown
 
-const INFO: AppInfo = { e2e: true, version: '1.0.0', skipBoot: true, simulateNoGpu: false, electron: '45', chrome: '156' }
+const INFO: AppInfo = { e2e: true, version: '1.0.0', skipBoot: true, simulateNoGpu: false, electron: '45', chrome: '156', scripting: true, sharedMemory: true }
 
 describe('registerIpc', () => {
   const calls: unknown[][] = []
@@ -31,20 +31,27 @@ describe('registerIpc', () => {
     registerIpc(endpoint, (event) => event === 'trusted', {
       info: INFO,
       ptys: {
-        spawn: (size) => {
+        open: (size) => {
           calls.push(['spawn', size])
-          return { id: 'one', pid: 1, shell: 'zsh', integrated: true, host: 'mac.local' }
+          return Promise.resolve({ id: 'one', pid: 1, shell: 'zsh', integrated: true, host: 'mac.local' })
         },
         write: (...args) => calls.push(['write', ...args]),
         resize: (...args) => calls.push(['resize', ...args]),
         ack: (...args) => calls.push(['ack', ...args]),
         kill: (...args) => calls.push(['kill', ...args]),
         job: (id) => Promise.resolve(id === 'one' ? 'sleep' : null),
+        rest: (...args) => calls.push(['rest', ...args]),
+      },
+      channels: {
+        restored: () => ({ open: [1, 3], shown: 3 }),
+        remember: (channels) => calls.push(['remember', channels]),
       },
       settings: new SettingsStore({ read: () => undefined, save: () => undefined }),
       clipboard: createMemoryClipboard(),
       onWindowCommand: (command) => calls.push(['window', command]),
       onCallsWaiting: (count) => calls.push(['calls', count]),
+      onDockProgress: (progress) => calls.push(['progress', progress]),
+      onScriptAnswer: (answer) => calls.push(['script answer', answer]),
       watchProcesses: (on) => calls.push(['watch', on]),
       captureShortcut: (on) => calls.push(['capture', on]),
       dropDownState: () => 'taken',
@@ -53,8 +60,17 @@ describe('registerIpc', () => {
         calls.push(['open', target])
         return Promise.resolve('opened')
       },
+      readPicture: (request) => {
+        calls.push(['picture', request])
+        return Promise.resolve(new Uint8Array([1]))
+      },
       popUpMenu: (context) => calls.push(['menu', context]),
       onWindowDrawn: () => calls.push(['drawn']),
+      secureInput: {
+        show: (id) => calls.push(['shown', id]),
+        touched: (id) => calls.push(['touched', id]),
+        toggle: () => ({ on: true, byHand: true }),
+      },
       api: { answer: (answer) => calls.push(['answer', answer]), notify: (notice) => calls.push(['notify', notice]) },
     })
   })
@@ -75,6 +91,7 @@ describe('registerIpc', () => {
     expect(calls).toEqual([
       ['spawn', { cols: 80, rows: 24 }],
       ['write', 'one', 'ls\r'],
+      ['touched', 'one'],
       ['resize', 'one', 100, 30],
       ['ack', 'one', 5],
       ['kill', 'one'],
@@ -87,6 +104,19 @@ describe('registerIpc', () => {
     expect(calls).toEqual([['spawn', { cols: 80, rows: 24, cwd: '/tmp/x' }], ['spawn', { cols: 80, rows: 24 }]])
   })
 
+  it('CHAN-10 passes on that a shell rests, and that it does not any more', () => {
+    send(IPC.ptyRest, 'one', true)
+    send(IPC.ptyRest, 'one', false)
+    expect(calls).toEqual([['rest', 'one', true], ['rest', 'one', false]])
+  })
+
+  it('APP-17 tells which channels come back, and hears of those that are open', async () => {
+    expect(await invoke(IPC.channelsRestored)).toEqual({ open: [1, 3], shown: 3 })
+    const channels = { open: [{ number: 2, id: 'one', folder: '/tmp' }], shown: 2 }
+    send(IPC.channelsOpen, channels)
+    expect(calls).toEqual([['remember', channels]])
+  })
+
   it('answers questions about shells and links', async () => {
     expect(await invoke(IPC.ptyJob, 'one')).toBe('sleep')
     expect(await invoke(IPC.ptyJob, 7)).toBeNull()
@@ -94,6 +124,24 @@ describe('registerIpc', () => {
     expect(await invoke(IPC.linkOpen, 'https://example.com')).toBe('opened')
     expect(await invoke(IPC.linkOpen, 'x'.repeat(5000))).toBe('refused')
     expect(calls).toEqual([['open', 'https://example.com']])
+  })
+
+  it('IMG-11 reads the file of a picture, and nothing for a malformed request', async () => {
+    const request = { path: '/tmp/a.png', offset: 0, size: 5, kind: 'temporary', isRaw: false }
+    expect(await invoke(IPC.pictureRead, { ...request, extra: 1 })).toEqual(new Uint8Array([1]))
+    for (const change of [{ path: 'a.png' }, { path: '/a\0b' }, { path: `/${'a'.repeat(5_000)}` }, { offset: -1 }, { size: 1.5 }, { size: '5' }, { kind: 'pipe' }, { kind: undefined }, { isRaw: undefined }]) {
+      expect(await invoke(IPC.pictureRead, { ...request, ...change })).toBeNull()
+    }
+    expect(await invoke(IPC.pictureRead)).toBeNull()
+    expect(calls).toEqual([['picture', request]])
+    await expect(invokeAs('stranger', IPC.pictureRead, request)).rejects.toThrow('unknown sender')
+  })
+
+  it('IMG-12 the name of shared memory need not look like a path, and nothing else may be one', async () => {
+    const request = { path: 'icat-1', offset: 0, size: 5, kind: 'memory', isRaw: true }
+    expect(await invoke(IPC.pictureRead, request)).toEqual(new Uint8Array([1]))
+    for (const change of [{ path: '' }, { path: 7 }, { path: 'a'.repeat(500) }, { kind: 'file' }]) expect(await invoke(IPC.pictureRead, { ...request, ...change })).toBeNull()
+    expect(calls).toEqual([['picture', request]])
   })
 
   it('NFR-06 passes on what the page tells about menus, drawing and programs, and drops the malformed', () => {
@@ -135,6 +183,24 @@ describe('registerIpc', () => {
     expect(await invoke(IPC.dropDownState)).toBe('taken')
   })
 
+  it('TERM-15 passes progress on', () => {
+    for (const progress of [0, 100, 'unknown', null]) send(IPC.dockProgress, progress)
+    expect(calls).toEqual([['progress', 0], ['progress', 100], ['progress', 'unknown'], ['progress', null]])
+  })
+
+  it('SEC-01 SEC-03 passes on which shell is shown and that the user wants secure input', async () => {
+    send(IPC.secureInputShow, 'one')
+    send(IPC.secureInputShow, null)
+    expect(calls).toEqual([['shown', 'one'], ['shown', null]])
+    expect(await invoke(IPC.secureInputToggle)).toEqual({ on: true, byHand: true })
+  })
+
+  it('SCRIPT-01 passes on what the page answers a script, and nothing that a script must not learn', () => {
+    const channel = { number: 1, id: 'one', title: 'zsh', folder: null, isWorking: false, isShown: true }
+    send(IPC.scriptAnswer, { ticket: 3, channels: [{ ...channel, text: 'secret' }] })
+    expect(calls).toEqual([['script answer', { ticket: 3, channels: [channel] }]])
+  })
+
   it('passes window commands on', () => {
     send(IPC.windowCommand, 'minimize')
     expect(calls).toEqual([['window', 'minimize']])
@@ -155,10 +221,20 @@ describe('registerIpc', () => {
     [IPC.ptyAck, ['one', '5']],
     [IPC.windowCommand, ['explode']],
     [IPC.ptyKill, [7]],
+    [IPC.secureInputShow, []],
+    [IPC.secureInputShow, [7]],
+    [IPC.ptyRest, ['one']],
+    [IPC.ptyRest, [7, true]],
+    [IPC.channelsOpen, [{ open: 'all', shown: 1 }]],
     [IPC.callsWaiting, [9]],
     [IPC.callsWaiting, [-1]],
+    [IPC.dockProgress, [101]],
+    [IPC.dockProgress, [0.5]],
+    [IPC.dockProgress, ['half']],
+    [IPC.dockProgress, []],
     [IPC.watchProcesses, ['yes']],
     [IPC.captureShortcut, []],
+    [IPC.scriptAnswer, [{ ticket: 1, channels: [{}] }]],
   ])('NFR-06 drops a malformed %s message', (channel, args) => {
     send(channel, ...args)
     expect(calls).toEqual([])
@@ -176,9 +252,9 @@ describe('registerIpc', () => {
 
   it('covers every channel that starts in the renderer', () => {
     const fromMain: string[] = [
-      IPC.ptyData, IPC.ptyExit, IPC.settingsChanged, IPC.menuCommand,
-      IPC.windowPlace, IPC.windowLowered, IPC.windowFullScreen, IPC.systemLoad, IPC.processes, IPC.dropDownChanged,
-      IPC.apiRequest, IPC.apiGone,
+      IPC.ptyData, IPC.ptyExit, IPC.settingsChanged, IPC.menuCommand, IPC.menuClosed,
+      IPC.windowPlace, IPC.windowLowered, IPC.windowFullScreen, IPC.systemLoad, IPC.processes, IPC.dropDownChanged, IPC.secureInputChanged,
+      IPC.apiRequest, IPC.apiGone, IPC.scriptRequest,
     ]
     expect([...handlers.keys(), ...listeners.keys()].sort()).toEqual(Object.values(IPC).filter((channel) => !fromMain.includes(channel)).sort())
   })

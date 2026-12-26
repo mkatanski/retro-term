@@ -21,6 +21,7 @@ export interface Link {
 export interface LinkedTerminal {
   readonly engine: ReadableTerminal
   readonly links: Pick<TerminalSession['links'], 'get'>
+  readonly palette: TerminalSession['palette']
 }
 
 /** The link that a cell of the screen belongs to (LINK-01). */
@@ -64,9 +65,9 @@ function findNumbered({ engine, links }: LinkedTerminal, { col, row }: CellPosit
   return { target: link.target, isHidden: true, parts }
 }
 
-function findWritten({ engine }: LinkedTerminal, { col, row }: CellPosition): Link | null {
+function findWritten({ engine, palette }: LinkedTerminal, { col, row }: CellPosition): Link | null {
   const { viewportY } = engine.buffer.active
-  const { text, characters } = readAround(engine, viewportY + row)
+  const { text, characters } = readAround(engine, viewportY + row, palette)
   const pointed = characters.find((character) => character.line === viewportY + row && col >= character.col && col < character.col + character.width)
   const address = pointed === undefined ? null : findAddress(text, pointed.at)
   if (address === null) return null

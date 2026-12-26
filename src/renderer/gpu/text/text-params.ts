@@ -6,10 +6,11 @@ import { MIN_TEXT_CONTRAST, resolveCellColors } from './cell-colors'
 import { cellStyle } from './cell-style'
 import { contrastRatio, luminance } from './color-space'
 import type { CellBox } from './grid-metrics'
+import { linePlaces } from './line-places'
 import { phosphorLight } from './phosphor-light'
 
 /** Size of the `TextParams` struct in text.wgsl. */
-export const PARAM_FLOATS = 44
+export const PARAM_FLOATS = 52
 /** A new character settles within this time; the shader has the same constant. */
 export const FLASH_SECONDS = 0.15
 const FLASH_GAIN = 0.8
@@ -84,6 +85,7 @@ export function packTextParams(target: Float32Array, input: TextParamsInput): vo
   const passed = Math.max(0, time - input.packedAt)
   const settled = flash === 0 || input.youngest + passed >= FLASH_SECONDS
   const blinkOn = !input.blinking || reducedMotion || isLitPhase(time)
+  const { underline, strike, overline, double, wave } = linePlaces(box)
   target.set([
     input.target.width, input.target.height, input.origin.x, input.origin.y,
     box.width, box.height, grid.cols, grid.rows,
@@ -93,8 +95,10 @@ export function packTextParams(target: Float32Array, input: TextParamsInput): vo
     ...phosphorLight(phosphor, luminance(phosphor.dim)), 0,
     ...phosphor.text, 0,
     ...phosphor.hot, 0,
-    box.baseline + box.pixel, box.baseline + 2 * box.pixel, box.baseline - 3 * box.pixel, box.baseline - 2 * box.pixel,
+    ...underline, ...strike,
     cursor.frame, settled ? FLASH_SECONDS : passed, flash, blinkOn ? 1 : 0,
-    phosphor.monochrome ? 1 : 0, 0, 0, 0,
+    phosphor.monochrome ? 1 : 0, box.pixel, ...overline,
+    ...double.upper, ...double.lower,
+    wave.centre, wave.amplitude, wave.thickness, 0,
   ])
 }

@@ -1,4 +1,5 @@
-import type { AppInfo, RetroTermBridge, WindowPlace } from '@shared/ipc'
+import { isMenuCommand, type MenuCommand } from '@shared/commands'
+import { WINDOW_COMMANDS, type AppInfo, type RestoredChannels, type RetroTermBridge, type WindowPlace } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
 import { createPrograms } from '../api'
 import { createAudioEngine } from '../audio'
@@ -13,6 +14,8 @@ import { curvatureFor, sagFor } from '../gpu/frame-uniforms'
 import { GpuUnavailableError } from '../gpu/gpu-device'
 import { createRenderer } from '../gpu/renderer'
 import { listenForFiles, type ScreenGeometry } from '../input'
+import { createLookUp } from '../look-up'
+import { createPalette } from '../palette'
 import { createSettingsPanel } from '../panel'
 import { createStage } from '../scene'
 import { createAnnouncer, createMirror } from '../terminal'
@@ -24,12 +27,15 @@ import { createChannelCloser } from './channel-closer'
 import { createChannels, failedLeds } from './channels'
 import { createButtonBoard } from './buttons'
 import { createCommands } from './commands'
+import { idleWith } from './deed-use'
 import { createDisplay } from './display'
+import { createDockFeed } from './dock-feed'
 import { createDrawer } from './drawer'
 import { typePaths } from './dropped-files'
 import { createEchoMeter } from './echo-meter'
 import { createFrameLoop } from './frame-loop'
 import { createHeldKeys } from './held-keys'
+import { createHistoryFitter } from './history-fitter'
 import { createLatestOnly } from './latest-only'
 import { createLifecycle, type AppState } from './lifecycle'
 import { createLiveSettings } from './live-settings'
@@ -38,6 +44,7 @@ import { createMessage } from './message'
 import { createMirrorFeed } from './mirror-feed'
 import { findPage } from './page'
 import { createPainter } from './painter'
+import { createPasteGuard } from './paste-guard'
 import { createPhosphorDial } from './phosphor-dial'
 import { createProgramClipboard } from './program-clipboard'
 import { createProgramLink } from './program-link'
@@ -46,6 +53,10 @@ import { createSeededRandom } from './random'
 import { createRepeatLimit } from './repeat-limit'
 import { createScreenPictures } from './screen-pictures'
 import { createScreens, type Cover } from './screens'
+import { createScripted } from './scripted'
+import { createSecureInput } from './secure-input'
+import { createSecureSign } from './secure-sign'
+import { createSelectionKey } from './selection-key'
 import { createSettingsEffects } from './settings-effects'
 import { createSettingsStore } from './settings-store'
 import { createStatus } from './status'
@@ -73,11 +84,11 @@ const lampsAt = ({ active, lamps }: ChannelState, power: number): ChannelState =
  * The app lives as long as its window, so nothing here is ever taken apart.
  */
 export async function startApp(window: Window, bridge: RetroTermBridge): Promise<void> {
-  const [info, stored] = await Promise.all([bridge.app.info(), bridge.settings.get()])
-  assemble(window, bridge, info, stored)
+  const [info, stored, restored] = await Promise.all([bridge.app.info(), bridge.settings.get(), bridge.channels.restored()])
+  assemble(window, bridge, info, stored, restored)
 }
 
-function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored: Settings): void {
+function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored: Settings, restored: RestoredChannels | null): void {
   const { document } = window
   const page = findPage(document)
   const clock = createBrowserClock(window)
@@ -203,20 +214,29 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     },
   })
   const bank = createChannels({
-    bridge, now, wake, settings, screens, lifecycle, mirror, status, director, audio, osd, echo, keys,
+    bridge, clock, restored, wake, settings, screens, lifecycle, mirror, status, director, audio, osd, echo, keys,
     page: { setChannel: page.setChannel, setTitle: createLatestOnly({ clock, pause: TITLE_PAUSE, write: page.setTitle }) },
     view: () => view,
+    hasSharedMemory: info.sharedMemory,
     hasFocus: () => document.hasFocus(),
     attach: (session) => {
       find.attach(session)
+      palette.attach()
       user.attach(session)
       announcer.attach(session)
       programs.switched()
       settings.switched()
+      secureInput.look()
     },
     onOutput: () => { radar.touched(now()) },
+    onProgress: () => { tellDock() },
     onCopy: copyForProgram,
   })
+  const tellDock = createDockFeed({ clock, progress: () => bank.shown.progress, send: (progress) => { bridge.app.setDockProgress(progress) } })
+  const secureInput = createSecureInput({
+    bridge: bridge.secureInput, bank, notice: (text) => { osd.notice(text, now()) }, say: page.setSecureInput, onChange: wake,
+  })
+  const secureSign = createSecureSign()
   const radar = createRadarScreen({
     system: bridge.system, now, wake, idleMinutes: () => settings.current.idleMinutes, setSummary: (text) => { page.setRadar(text) },
   })
@@ -234,6 +254,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
         else tuner.answer()
       }
     },
+    hasScripting: info.scripting,
     captureShortcut: (on) => { bridge.shortcuts.capture(on) },
     copy: (text) => {
       bridge.clipboard.writeText(text).catch((error: unknown) => { console.warn('The clipboard could not be used', error) })
@@ -256,8 +277,17 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     onChange: wake,
     now,
   })
-  const effects = createSettingsEffects({ now, page, channels: () => bank.open, director, audio, osd, panel, fitView })
-  const links = createLinks({ window, surface: page.surface, geometry: () => find.uncovered(geometry()), bridge, osd, now, wake, terminal: () => bank.shown.session })
+  const fitHistory = createHistoryFitter({
+    sessions: () => bank.living.map(({ session }) => session), lines: () => settings.current.historyLines, isChoosing: () => screens.shown === 'settings',
+  })
+  const effects = createSettingsEffects({ now, page, channels: () => bank.living, director, audio, osd, panel, fitView, fitHistory })
+  /** Where text may still be pointed at: beside what lies over the terminal. */
+  const openGlass = (): ScreenGeometry => palette.uncovered(find.uncovered(geometry()))
+  const lookUp = createLookUp({ window, surface: page.surface, geometry: openGlass, files: () => bank.shown })
+  const links = createLinks({
+    window, surface: page.surface, geometry: openGlass, bridge, osd, lookUp, now, wake, terminal: () => bank.shown.session,
+    isBusy: () => find.pointer !== null || palette.isOpen || user.isDragging,
+  })
   const pictureOf = createScreenPictures({
     bootSession: () => boot?.screen.session ?? null,
     channel: () => bank.shown,
@@ -265,7 +295,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     radar,
     programs,
     links,
-    isSearching: () => find.isOpen,
+    isSearching: () => find.isOpen || palette.isOpen,
     view: () => view,
     settings: () => settings.current,
     reducedMotion: () => reducedMotion.matches,
@@ -274,28 +304,77 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
 
   // --- Who works it ---
 
+  /** Only one of the find line, copy mode and the palette lies over the terminal at a time, and only over the terminal. */
+  const mayLieOver = (): boolean => screens.shown === 'terminal' && !lifecycle.isEnding
+  const onLieOver = (isOpen: boolean): void => {
+    page.setBusy(isOpen)
+    if (!isOpen) focusShown()
+  }
   const maySearchOn = createRepeatLimit()
   const find = createFind({
     elements: page.find, surface: page.surface, now, geometry,
-    mayOpen: () => screens.shown === 'terminal' && !lifecycle.isEnding,
-    mayStep: (t) => maySearchOn(t, keys.isRepeating),
+    mayOpen: mayLieOver,
+    mayStep: (t, isLate = false) => maySearchOn(t, isLate || keys.isRepeating),
     onToggle: (isOpen) => {
-      page.setFinding(isOpen)
-      if (!isOpen) focusShown()
+      if (isOpen) palette.dismiss()
+      onLieOver(isOpen)
+    },
+    dropKey: () => { keys.drop() },
+    onTyped,
+    onCopy: copyText,
+    onChange: wake,
+  })
+  const mayTurnList = createRepeatLimit()
+  const mayJump = createRepeatLimit()
+  const palette = createPalette({
+    elements: page.palette, surface: page.surface, now, geometry,
+    settings: () => store.current,
+    channels: () => bank.open,
+    mayOpen: mayLieOver,
+    isHeld: () => keys.isRepeating,
+    mayTurn: (t) => mayTurnList(t, keys.isRepeating),
+    idleNow: () => {
+      const { number, session } = bank.shown
+      return idleWith({
+        settings: settings.current, stored: store.current, dpr: view.dpr,
+        hasSelection: !session.selection.isEmpty, hasPrompts: session.promptLines.length > 0, hasOutput: session.hasOutput,
+        isFullScreenProgram: session.modes.alternateScreen, openChannels: bank.open.length, canReopen: bank.canReopen,
+        shownChannel: number, calls: bank.calling.filter((calling) => calling !== number).length,
+        mayCover, isKeyIdle: buttons.isIdle,
+      })
+    },
+    perform: (deed) => {
+      if (deed.kind === 'channel') tuner.show(deed.number)
+      else if (deed.kind === 'setting') {
+        panel.goTo(deed.row, now())
+        screens.cover('settings')
+      } else {
+        const forMain = WINDOW_COMMANDS.find((name) => name === deed.command)
+        if (forMain !== undefined) bridge.window.command(forMain)
+        else if (isMenuCommand(deed.command)) commandFromMenu(deed.command)
+      }
+    },
+    terminal: () => bank.shown.session,
+    onToggle: (isOpen) => {
+      if (isOpen) find.dismiss()
+      onLieOver(isOpen)
     },
     dropKey: () => { keys.drop() },
     onTyped,
     onChange: wake,
   })
+  const closer = createChannelCloser({
+    bank, now, jobOf: (id) => bridge.pty.job(id), confirms: () => settings.current.confirmClose,
+    ask: (question, seconds) => {
+      osd.notice(question, now(), seconds)
+      wake()
+    },
+    show: (number) => { tuner.show(number) },
+  })
   const tuner = createTuner({
     bank, screens, skipBoot: lifecycle.skipBoot, now, isRepeating: () => keys.isRepeating, onFull: () => { osd.notice('ALL CHANNELS IN USE', now()) },
-    closeShown: createChannelCloser({
-      bank, now, jobOf: (id) => bridge.pty.job(id), confirms: () => settings.current.confirmClose,
-      ask: (question, seconds) => {
-        osd.notice(question, now(), seconds)
-        wake()
-      },
-    }),
+    onNoneClosed: () => { osd.notice('NO CHANNEL TO REOPEN', now()) },
+    closeShown: closer.close,
   })
   const turnPhosphor = createPhosphorDial({
     now, current: () => settings.current.phosphor, choose: (phosphor) => { settings.set({ phosphor }) }, isRepeating: () => keys.isRepeating,
@@ -305,7 +384,9 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     settings: () => settings.current,
     shown: () => screens.shown,
     isFullScreen: () => isFullScreen,
+    isSecureByHand: () => secureInput.isByHand,
     find,
+    palette,
     command: (name) => { command(name, 'key') },
     windowCommand: (name) => { bridge.window.command(name) },
     type: (text) => {
@@ -343,7 +424,10 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
   const callNotice = createCallNotice((text) => { osd.notice(text, now()) })
   const command = createCommands({
     settings, tuner, screens, clipboard: bridge.clipboard, degauss,
-    terminal: () => find.target ?? bank.shown.session,
+    // Copy mode hands a paste on to the shell under it.
+    pastesInto: () => (palette.isOpen || find.mode === 'field' ? null : bank.shown.session),
+    mayPaste: createPasteGuard({ osd, now, confirms: () => settings.current.confirmPaste, onAsk: wake }),
+    terminal: () => palette.target ?? find.target ?? bank.shown.session,
     dpr: () => view.dpr,
     focusControls: () => {
       drawer.summon()
@@ -356,7 +440,18 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
       },
       step: find.step,
     },
-    jumpToPrompt: (direction) => { bank.shown.session.jumpToPrompt(direction) },
+    toggleCopyMode: () => {
+      lifecycle.skipBoot()
+      find.toggleCopyMode()
+    },
+    togglePalette: () => {
+      lifecycle.skipBoot()
+      palette.toggle()
+    },
+    toggleSecureInput: secureInput.toggle,
+    jumpToPrompt: (direction) => {
+      if (!find.jumpToPrompt(direction) && mayJump(now(), keys.isRepeating)) bank.shown.session.jumpToPrompt(direction)
+    },
     pressButton: buttons.strike,
     isRepeating: () => keys.isRepeating,
   })
@@ -377,8 +472,16 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     },
     onPanelKey: onTyped,
     onPaste: () => { command('paste') },
+    takesKey: createSelectionKey({
+      isOn: () => settings.current.selectionKeys, selection: () => bank.shown.session.selection, copy: copyText, dropKey: () => { keys.drop() },
+    }),
+    reader: () => find.pointer,
     links,
     onMenu: links.popUp,
+    optionAsAlt: () => settings.current.optionAsAlt,
+    onSelected: () => {
+      if (settings.current.copyOnSelect) copyText(bank.shown.session.selection.take())
+    },
     onPointer: drawer.pointer,
     onEvent: wake,
   })
@@ -399,13 +502,18 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
   })
 
   link.connect(programs)
-  bridge.settings.onChange(store.receive)
-  bridge.menu.onCommand((name) => {
-    // Chosen with the mouse, it is the only sign that somebody is there.
-    radar.touched(now())
-    command(name)
-    wake()
+  const scripted = createScripted({ bank, tuner, requestClose: closer.request })
+  bridge.script.onRequest((request) => {
+    // Whoever gives an order wants to see the channel, and not the radar that comes back in the next frame.
+    if (request.deed.kind !== 'list') radar.touched(now())
+    void scripted(request).then((answer) => {
+      bridge.script.answer(answer)
+      wake()
+    })
   })
+  bridge.settings.onChange(store.receive)
+  bridge.menu.onClosed(lookUp.menuClosed)
+  bridge.menu.onCommand(commandFromMenu)
   bridge.system.onLoad((load) => {
     effects.loaded(load, settings.current)
     wake()
@@ -439,9 +547,27 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     wake()
   })
 
+  /** From the menu, with a shortcut or out of the palette. */
+  function commandFromMenu(name: MenuCommand): void {
+    // What it does may be meant for the field with the keyboard.
+    lookUp.release()
+    // Chosen with the mouse, it is the only sign that somebody is there.
+    radar.touched(now())
+    command(name)
+    wake()
+  }
+
   function mayCover(cover: Cover): boolean {
     // The channel says why its shell could not start.
     return hasPicture && !lifecycle.isEnding && (cover !== 'radar' || bank.shown.state !== 'failed')
+  }
+
+  /** What the user has copied with a key of ours. The menu copies as every app does, without a word. */
+  function copyText(text: string): void {
+    bridge.clipboard.writeText(text).then(() => {
+      osd.notice('COPIED', now())
+      wake()
+    }, (error: unknown) => { console.warn('The clipboard could not be used', error) })
   }
 
   /** Whoever types looks at the screen, and nothing may lie over it. */
@@ -455,6 +581,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     if (screens.shown === 'settings') panel.open(now())
     else if (screens.shown === 'radar') page.radar.focus({ preventScroll: true })
     else if (find.isOpen) find.focus()
+    else if (palette.isOpen) palette.focus()
     else page.focusInput()
   }
 
@@ -463,10 +590,15 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     const t = now()
     const isCovered = shown !== 'terminal'
     find.dismiss()
+    palette.dismiss()
     programs.screenChanged(previous, t)
     settings.switched()
     user.setCovered(isCovered)
-    if (previous === 'settings') panel.close(t)
+    if (previous === 'settings') {
+      panel.close(t)
+      fitHistory()
+    }
+    if (!isCovered) bank.shown.session.comeUp()
     // One may have been installed since the last time.
     if (shown === 'settings') void bridge.shells.list().then((shells) => { panel.setShells(shells) })
     tendRadar()
@@ -554,20 +686,22 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     const idleNext = watchIdleTime(t)
     tendRadar()
     const { shown } = screens
+    secureInput.look()
     find.advance()
-    const picture = find.apply(pictureOf(shown, t), t)
+    const picture = palette.apply(find.apply(pictureOf(shown, t), t), t)
     const channels = bank.lamps(t, reducedMotion.matches)
     const leds = programs.leds(bank.shown.state === 'failed' ? failedLeds(director.leds(t)) : director.leds(t), t)
     const faces = buttons.faces(t)
     const drawerOut = drawer.look(t)
     controls.update(view.layout, settings.current, leds, channels, {
-      calling: bank.calling, settingsOpen: shown === 'settings', keys: faces, drawer: { isOpen: drawer.isOpen, out: drawerOut },
+      calling: bank.calling, busy: bank.busy, settingsOpen: shown === 'settings', keys: faces, drawer: { isOpen: drawer.isOpen, out: drawerOut },
     })
     callNotice.look(bank.calling, view.layout.drawer === null ? isThere(view.layout.leds[CALL_LAMP]) : drawer.isOpen)
     const notice = osd.text(t)
     // The settings have a line of their own for it.
     const hasOsd = shown !== 'settings'
     page.setOsd(hasOsd ? notice : '')
+    page.setProgress(shown === 'terminal' ? bank.shown.progress.at(t) : null)
     const signal = director.signal(t, settings.current)
     last = { picture, channels, signal }
 
@@ -577,7 +711,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
         time: t,
         grid: hasOsd ? osd.apply(picture.grid, picture.cursor, t) : picture.grid,
         cursor: picture.cursor,
-        vectors: picture.vectors,
+        vectors: secureSign.draw(picture.vectors, secureInput.isOn, view.layout, t),
         images: picture.images,
         plates: picture.plates,
         settings: settings.current,
@@ -597,7 +731,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
       view: { layout: view.layout, dpr: view.dpr, fontSize: picture.fontSize },
       // Pictures taken by tests are SDR and would cut off anything brighter.
       headroom: highDynamicRange.matches && !info.e2e ? HDR_HEADROOM : 1,
-      animating: picture.animating || director.isAnimating(t),
+      animating: picture.animating || director.isAnimating(t) || secureSign.isMoving(t),
       calm: picture.calm,
     })
     echo.frame(performance.now(), drawn)

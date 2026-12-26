@@ -54,6 +54,22 @@ describe('A11Y-05 what a screen reader hears', () => {
     expect(await print('a long line that wraps\r\n漢字漢字漢字漢字\r\n')).toEqual([['a long line that wraps', '漢字漢字漢字漢字']])
   })
 
+  it('TERM-16 says nothing when the history gets shorter or longer', async () => {
+    open(40, 5, 500)
+    await print(count(1, 400))
+    // Behind a full-screen program nobody looks.
+    for (const [begin, end] of [['', ''], ['\x1b[?1049h', '\x1b[?1049l']] as const) {
+      await print(begin)
+      test.session.setHistory(10)
+      expect(await print('')).toEqual([])
+      expect(await print(`${end}next\r\n`)).toEqual([['next']])
+      test.session.setHistory(500)
+      expect(await print('')).toEqual([])
+      expect(await print(count(1, 2))).toEqual([['line 1', 'line 2']])
+      await print(count(3, 400))
+    }
+  })
+
   it('goes on while the output scrolls and old lines are dropped', async () => {
     open(40, 5, 10)
     for (let index = 0; index < 60; index += 2) {

@@ -1,4 +1,5 @@
 import type { IBufferLine } from '@xterm/headless'
+import { comparable } from './whole-signs'
 
 /** The text of one row and where each of its units stands. */
 export interface RowText {
@@ -39,7 +40,7 @@ export function readRow(line: IBufferLine, next: IBufferLine | null, ignoresCase
     const chars = cell?.getChars() ?? ''
     if (width === 0 || chars === '') continue
     while (end < col) add(' ', end, 1)
-    add(withCase(chars.slice(0, MOST_UNITS).normalize('NFC'), ignoresCase), col, width)
+    add(withCase(comparable(chars.slice(0, MOST_UNITS)), ignoresCase), col, width)
   }
   const last = lastColumn(end, line, next)
   while (end < last) add(' ', end, 1)

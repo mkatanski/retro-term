@@ -18,12 +18,13 @@ async function encodeIterm(canvas: OffscreenCanvas, cells: number): Promise<stri
   return `\x1b]1337;File=inline=1${size}:${toBase64(new Uint8Array(await file.arrayBuffer()))}\x07`
 }
 
-function encodeKitty({ width, height, data }: ImageData, cells: number): string {
+/** `control`: what the command does, and with which picture. */
+export function encodeKitty({ width, height, data }: ImageData, control: string): string {
   const text = toBase64(new Uint8Array(data.buffer))
   let output = ''
   for (let at = 0; at < text.length; at += KITTY_CHUNK) {
-    const control = at === 0 ? `a=T,q=2,f=32,s=${width},v=${height}${cells > 0 ? `,c=${cells}` : ''},` : ''
-    output += `\x1b_G${control}m=${at + KITTY_CHUNK < text.length ? 1 : 0};${text.slice(at, at + KITTY_CHUNK)}\x1b\\`
+    const first = at === 0 ? `${control},f=32,s=${width},v=${height},` : ''
+    output += `\x1b_G${first}m=${at + KITTY_CHUNK < text.length ? 1 : 0};${text.slice(at, at + KITTY_CHUNK)}\x1b\\`
   }
   return output
 }
@@ -62,5 +63,5 @@ export async function encodePicture(protocol: PictureProtocol, canvas: Offscreen
   if (protocol === 'iterm') return encodeIterm(canvas, cells)
   const image = canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height)
   if (image === undefined) throw new Error('No canvas to read')
-  return protocol === 'kitty' ? encodeKitty(image, cells) : encodeSixel(image)
+  return protocol === 'kitty' ? encodeKitty(image, `a=T,q=2${cells > 0 ? `,c=${cells}` : ''}`) : encodeSixel(image)
 }

@@ -18,6 +18,8 @@ export interface LinkPointer {
   look(session: TerminalSession | null): Link | null
   /** Where the pointer is, in cells. */
   readonly cell: CellPosition | null
+  /** Null beside the text. */
+  readonly cellAt: (place: Place) => CellPosition | null
   /** The target of the link that a press with Cmd is meant for. */
   pressed(event: MouseEvent): string | null
   /** The target of the link at a place, whatever is held. */
@@ -75,6 +77,7 @@ export function createLinkPointer({ window, surface, geometry, onChange }: LinkP
     get cell() {
       return place === null ? null : cellAt(place)
     },
+    cellAt,
     pressed(event) {
       if (!event.metaKey) return null
       const cell = cellAt(event)

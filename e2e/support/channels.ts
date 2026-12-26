@@ -1,11 +1,12 @@
 import { appendFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, type JSHandle, type Locator, type Page } from '@playwright/test'
+import { UNDO_SECONDS } from '../../src/renderer/channels/closed-channels'
 import { MAX_CHANNELS } from '../../src/shared/commands'
 import type { SignalState } from '../../src/renderer/contracts/signal'
 import type { Terminal } from './terminal'
 
-export type LampState = 'free' | 'open' | 'shown' | 'calling'
+export type LampState = 'free' | 'open' | 'busy' | 'shown' | 'calling'
 
 /** The lamp of a channel at the switch; a click on it goes there. */
 export const lamp = (term: Terminal, number: number): Locator => term.page.getByTestId(`channel-${number}`)
@@ -37,6 +38,9 @@ export async function closeBusyChannel(term: Terminal, program: string): Promise
   await expect(term.osd).toHaveText(`${program.toUpperCase()} IS RUNNING - AGAIN TO CLOSE`)
   await term.shortcut('Cmd+W')
 }
+
+/** So long that no channel closed until now can come back (CHAN-09). */
+export const undoTimePasses = (term: Terminal): Promise<void> => term.passTime(UNDO_SECONDS)
 
 /** Prints what the test wants, when the test wants it, whichever channel is on the screen. */
 export interface Wire {
@@ -110,7 +114,7 @@ export function keyRepeat(page: Page): Promise<void> {
  */
 export async function holdShortcut(term: Terminal, keys: readonly string[], seconds: number): Promise<number> {
   const { keyboard } = term.page
-  const accelerator = keys.map((key) => (key === 'Meta' ? 'Cmd' : key)).join('+')
+  const accelerator = keys.map((key) => (key === 'Meta' ? 'Cmd' : key.replace('Arrow', ''))).join('+')
   const until = Date.now() + seconds * 1_000
   let repeats = 0
   for (const key of keys) await keyboard.down(key)

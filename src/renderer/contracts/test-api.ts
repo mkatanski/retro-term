@@ -1,5 +1,6 @@
 import type { ApiAnswer, ApiCall, ApiNotice, MonitorKey, ScenePlace } from '@shared/api'
 import type { ChassisLayout } from '../chassis/layout'
+import type { UnderlineStyle } from './cell-grid'
 import type { GridMetrics } from './render'
 import type { ScreenImage } from './pictures'
 import type { ChannelState, SignalState } from './signal'
@@ -41,6 +42,16 @@ export interface TestStats {
   readonly held: readonly MonitorKey[]
 }
 
+/** Cells side by side with the same line below them. */
+export interface UnderlinedText {
+  readonly row: number
+  readonly col: number
+  readonly text: string
+  readonly style: UnderlineStyle
+  /** 0xRRGGBB, null for the colour of the text. */
+  readonly color: number | null
+}
+
 /** Programs without the socket: what main would pass on, straight to the page. */
 export interface ProgramsTestApi {
   /** `client` is any number, `channel` the one that it runs in; without it the one on the tube. */
@@ -53,9 +64,11 @@ export interface ProgramsTestApi {
 /** `window.retroTermTest`: exists only when AppInfo.e2e is true. */
 export interface RetroTermTestApi {
   stats(): TestStats
+  /** What is underlined in the terminal on the tube: the mirror has only the text. */
+  underlined(): readonly UnderlinedText[]
   /** Destroys the GPU device as a driver reset would. */
   loseGpuDevice(): void
-  /** From now on the app behaves as if this many more seconds had passed with nothing happening: for burn-in and the radar. */
+  /** From now on the app behaves as if this many more seconds had passed with nothing happening: for burn-in, the radar and channels that are closed. */
   passTime(seconds: number): void
   readonly programs: ProgramsTestApi
 }

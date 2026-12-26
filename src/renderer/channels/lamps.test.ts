@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BLINK_SECONDS, channelLamps, nextBlink, type LampScene } from './lamps'
 
-const scene: LampScene = { open: [1, 2, 5], shown: 2, calling: [], callingSince: 0 }
+const scene: LampScene = { open: [1, 2, 5], shown: 2, busy: [], calling: [], callingSince: 0 }
 
 describe('channelLamps CHAN-08', () => {
   it('are dark for free channels, dim for open ones and bright for the one shown', () => {
@@ -24,6 +24,22 @@ describe('channelLamps CHAN-08', () => {
     expect(at(10 + BLINK_SECONDS + 0.01)).toEqual([1, 1])
     // A frame may carry the time of just before the call.
     expect(at(9.99)).toEqual([1, 1])
+  })
+
+  it('TERM-15 glow steadily between open and shown for channels with progress', () => {
+    const busy: LampScene = { ...scene, busy: [2, 5] }
+    const [open, shown, , , working] = channelLamps(busy, 0, false).lamps
+    expect(shown).toBe(1)
+    expect(working).toBeGreaterThan((open ?? 1) + 0.15)
+    expect(working).toBeLessThan(0.85)
+    for (const t of [0.4, 0.8, 1.2]) expect(channelLamps(busy, t, false).lamps[4]).toBe(working)
+    expect(nextBlink(busy, 3, false)).toBe(Number.POSITIVE_INFINITY)
+  })
+
+  it('TERM-15 a call outranks progress, and blinks as deep as ever', () => {
+    const both: LampScene = { ...scene, busy: [5], calling: [5], callingSince: 0 }
+    expect(channelLamps(both, 0, false).lamps[4]).toBe(1)
+    expect(channelLamps(both, BLINK_SECONDS / 2 + 0.01, false).lamps[4]).toBe(channelLamps(scene, 0, false).lamps[0])
   })
 
   it('NFR-08 blink more slowly than once a second', () => {

@@ -2,8 +2,8 @@
 
 A real macOS terminal (Electron) whose whole window is a worn 1979-style CRT monitor: the user's own login zsh/bash in a real PTY, drawn with raw WebGPU. vim, htop, tmux, ssh, less and Claude Code must work.
 
-- Requirements: `docs/PRD.md` (IDs are stable; P0 = prototype, V2 to V4 = later versions, all done; P1 = later).
-- Plans and DOM contracts: `docs/superpowers/plans/2026-12-24-prototype.md`, then `2026-12-24-monitor-v2.md` and `2026-12-25-monitor-v3.md` (with measurements). Forms of the chassis: `docs/superpowers/specs/2026-12-25-chassis-forms-design.md`. Settings screen: `docs/design/settings-screen.md`.
+- Requirements: `docs/PRD.md` (IDs are stable; P0 = prototype, V2 to V5 = later versions, all done; P1 = later). What V5 has postponed, and which checks need a person: `docs/PRD-V5.md`.
+- Plans and DOM contracts: `docs/superpowers/plans/2026-12-24-prototype.md`, then `2026-12-24-monitor-v2.md`, `2026-12-25-monitor-v3.md` and `2026-12-26-monitor-v5.md` (with measurements). Forms of the chassis: `docs/superpowers/specs/2026-12-25-chassis-forms-design.md`. Settings screen: `docs/design/settings-screen.md`.
 - Interface for programs: `docs/api.md` (a test keeps it in step with the schema), client library and examples in `sdk/`.
 - Visual target: `docs/reference/target-look.png` ("similar", not a copy). No film or game names, logos, sounds or assets.
 - Repo files are written in English. The owner wants no questions: decide, and record the decision (PRD section 10).
@@ -22,7 +22,8 @@ pnpm test src/renderer/chassis/layout.test.ts
 pnpm build && pnpm test:e2e   # Playwright; it runs out/, so rebuild after every source change
 pnpm test:e2e -g INPUT-10     # one test by title / requirement ID
 pnpm shot chassis .lab/chassis.png 1283 861   # lab scene in a hidden window
-pnpm dist                     # unsigned .app in release/
+pnpm dist                     # unsigned .app in release/, with the native addon
+node scripts/build-native.mjs # after pnpm build: the addon alone, or e2e skips shared memory (IMG-12)
 ```
 
 macOS arm64/x64 only. pnpm 12, Electron 45 (Chrome 156, Node 24).
@@ -32,16 +33,18 @@ macOS arm64/x64 only. pnpm 12, Electron 45 (Chrome 156, Node 24).
 | Path | Owns |
 |---|---|
 | `src/shared/` | IPC contract (`ipc.ts`), settings schema and sanitising (`settings.ts`), every command and its default shortcut (`commands.ts`), `accelerator.ts`; `api/`: schema of the interface for programs |
-| `src/main/` | window, PTY sessions (batching, backpressure), shell integration, settings store, menu; `drop-down/`, `dock/`, `shortcuts/` (global key), `system/` (CPU load, processes); `api/` (socket, tokens, budgets), `window/` (bounds, minimum, full screen), `shell/` (which shells there are, launch), `close/` (asks before a job is ended), `links/` (what may be opened); `connect-window.ts` wires them to the page |
+| `src/main/` | window, PTY sessions (batching, backpressure), shell integration, settings store, menu; `drop-down/`, `dock/`, `shortcuts/` (global key), `system/` (CPU load, processes); `api/` (socket, tokens, budgets), `window/` (bounds, minimum, full screen), `shell/` (which shells there are, launch, whether a folder is there), `close/` (asks before a job is ended), `links/` (what may be opened), `channels/` (which channels come back after a restart), `secure-input/` (whether a password is read, the switch of macOS), `look-up/` (dictionary, Quick Look), `files/` (`follow-path.ts`), `pictures/` and `shared-memory/` (pictures that programs name), `scripting/` (AppleScript: event to order, who may give one), `native/` (loads the addon, null without it); `connect-window.ts` wires them to the page |
+| `native/` | addon in Objective-C and C: Apple events and who sends them, shared memory; `testing/`: helpers of the tests. The dictionary is `build/Retro-Term.sdef` |
 | `src/preload/` | typed `window.retroTerm` bridge, the renderer's only way out |
 | `src/renderer/contracts/` | `CellGrid`, signal/LED state, pass interfaces |
 | `src/renderer/terminal/` | `@xterm/headless` wrapper -> `CellGrid`, selection, text mirror |
-| `src/renderer/channels/` | up to 8 shells, one tuned in: open, switch, activity, close |
+| `src/renderer/channels/` | up to 8 shells, one tuned in: open, switch, activity, close and bring back |
 | `src/renderer/calls/` | "done" and "waiting" signals: which command, notification or title calls, and when a call is answered |
-| `src/renderer/images/` | iTerm2, sixel and kitty pictures: scanning, limits, decoding, line by line drawing |
+| `src/renderer/images/` | iTerm2, sixel and kitty pictures: scanning, limits, decoding, line by line drawing, films, placements and placeholders |
 | `src/renderer/api/` | what programs hold: values, lamps, keys, scenes, OSD; who wins, and how fast it may change |
 | `src/renderer/scene/` | elements and widgets that programs draw; the sonar of the radar is one of them |
-| `src/renderer/links/`, `find/` | addresses under the pointer; the search line and its matches |
+| `src/renderer/links/`, `find/`, `look-up/` | addresses under the pointer; the search line and its matches; the word or file under the pointer |
+| `src/renderer/copy/`, `palette/`, `progress/` | copy mode; the list of commands, channels and settings; the line of light that shows how far a program is |
 | `src/renderer/panel/` | settings screen: `catalog/` (rows, words), `model/`, `draw/`, `figures/` |
 | `src/renderer/radar/` | idle radar of the running processes |
 | `src/renderer/input/` | key (old and kitty encoding), mouse and paste encoders, dropped paths, hidden textarea |
@@ -49,7 +52,7 @@ macOS arm64/x64 only. pnpm 12, Electron 45 (Chrome 156, Node 24).
 | `src/renderer/chassis/` | `layout.ts`, procedural chassis pass (cached to a texture), the drawer with the controls where there is no housing, DOM controls |
 | `src/renderer/effects/` | director (power, glitch, LEDs), boot sequence, OSD |
 | `src/renderer/audio/` | WebAudio synth |
-| `src/renderer/app/` | composition root (`app.ts`), who has the tube (`screens.ts`), channel switching (`tuner.ts`), the user's settings with what programs hold on top (`live-settings.ts`), the five keys (`buttons.ts`), when the drawer comes out (`drawer.ts`) |
+| `src/renderer/app/` | composition root (`app.ts`), who has the tube (`screens.ts`), channel switching (`tuner.ts`), the user's settings with what programs hold on top (`live-settings.ts`), the five keys (`buttons.ts`), when the drawer comes out (`drawer.ts`), what scripts have done (`scripted.ts`) |
 | `src/renderer/lab/` | visual lab, one file per scene in `lab/scenes/` |
 | `sdk/` | client library for Node without dependencies, types, examples |
 | `e2e/` | Playwright `_electron` tests |
@@ -62,18 +65,23 @@ macOS arm64/x64 only. pnpm 12, Electron 45 (Chrome 156, Node 24).
 
 ## Product invariants
 
-- Option is not Meta: Option+letter types Polish characters (ą ć ę ł ń ó ś ź ż). Dead keys and IME go through the textarea.
+- Option is not Meta: Option+letter types Polish characters (ą ć ę ł ń ó ś ź ż). Dead keys and IME go through the textarea. Only the user's own choice makes a side Alt (`optionAsAlt`, off).
+- No key is taken from the shell, except one `y` while something is selected with the mouse, in view and not copied yet (SEL-06).
 - AMBER (default), GREEN, ICE and P7 are strictly one phosphor (ANSI maps to intensity plus slight hue shift); COLOR shows true colour.
 - Effects never delay input or PTY data. Effect level `off` means crisp text on a flat raster; `prefers-reduced-motion` forces no flicker, glitch or rolling.
 - Sound is off by default.
 - The chassis never changes its size with the window, only with the setting `chassisSize`. The minimum window is `smallestWindow(form)`.
 - Full screen is what macOS reports (a space of its own), never a window that is as large as the display.
-- Exactly one of boot log, terminal, settings and radar has the tube, the keys and the mouse. Output of all channels is parsed meanwhile.
-- At most 3 flashes a second (NFR-08), whatever the user holds down: this covers channel steps, degauss and glitches too.
+- Exactly one of boot log, terminal, settings and radar has the tube, the keys and the mouse. Output of all channels is parsed meanwhile. Find line, copy mode and palette lie over the terminal, one at a time.
+- A closed channel lives on for 10 s (CHAN-09): what must reach every terminal goes through `bank.living`, not `bank.open`.
+- Main stores number, shell and folder of a channel, never text, titles or commands (APP-18).
+- Secure keyboard entry counts for the whole Mac: only `electron-secure-switch.ts` touches it, never a test (SEC-04).
+- At most 3 flashes a second (NFR-08), whatever the user holds down: this covers channel steps, degauss, glitches, films, changed colours and scripts too. Light and red count each for itself.
 - The text of a program's notification is shown nowhere, it only calls (CALL-06). What programs send is bounded in time and memory (NFR-09).
 - Every setting and every command has a row on the settings screen; a new key of `Settings` without a row does not compile.
 - What a program sets through the interface is held, never stored, and gone when the program is, however it ends. The user's hand wins. The settings screen shows and changes only what the user has set (`store.current`); everything else reads `settings.current`.
 - No call of the interface may read the screen, the clipboard or other channels, or type into a shell (API-06).
+- A script can do no more: it never types, reads text or uses the clipboard (SCRIPT-02, SCRIPT-04). Orders from programs in our own channels, or of unclear origin, are refused, and a channel that may be busy is never closed without asking (SCRIPT-03).
 - Links open with Cmd+click only, through main; what would run is shown in the Finder (LINK-04).
 - Shell integration (zsh ZDOTDIR shim, bash `--init-file`, OSC 133 exit codes) must never break user config; on failure start a plain shell.
 
@@ -88,14 +96,14 @@ macOS arm64/x64 only. pnpm 12, Electron 45 (Chrome 156, Node 24).
 - e2e uses a temporary HOME and user-data dir, never the developer's files or real clipboard.
 - Automated runs never show a window or steal focus. A hidden window (`show: false`, `backgroundThrottling: false`) still renders WebGPU and screenshots with alpha.
 
-Test hooks (env, read by main only): `RETRO_TERM_E2E=1` (hidden window, boot off, in-memory clipboard, seeded randomness, `window.retroTermTest`), `RETRO_TERM_BOOT=1` (boot back on), `RETRO_TERM_USER_DATA` (settings dir), `RETRO_TERM_SHELL` (shell path), `RETRO_TERM_NO_GPU=1` (no adapter), `RETRO_TERM_LOAD=0..1` (pretended CPU load), `RETRO_TERM_TAKEN=<accelerator>` (macOS refuses this global key). In e2e the Dock, the global shortcut, the drop-down, full screen (`retroTermMain.fullScreen.set(true)`), the dialog before closing, the opening of links and the pop-up menu are doubles (`globalThis.retroTermMain`). `retroTermTest.passTime(seconds)` turns the clock of calls and radar; start jobs with `startJob` first, since a command only counts once the app knows that it runs.
+Test hooks (env, read by main only): `RETRO_TERM_E2E=1` (hidden window, boot off, in-memory clipboard, seeded randomness, `window.retroTermTest`), `RETRO_TERM_BOOT=1` (boot back on), `RETRO_TERM_USER_DATA` (settings dir), `RETRO_TERM_SHELL` (shell path), `RETRO_TERM_NO_GPU=1` (no adapter), `RETRO_TERM_LOAD=0..1` (pretended CPU load), `RETRO_TERM_TAKEN=<accelerator>` (macOS refuses this global key). In e2e the Dock, the global shortcut, the drop-down, full screen (`retroTermMain.fullScreen.set(true)`), the dialog before closing, the opening of links, the pop-up menu, the dictionary and Quick Look (`lookUp`), secure keyboard entry (`secureInput`) and Apple events (`appleEvents`) are doubles (`globalThis.retroTermMain`). No test sends an Apple event to a real app. `retroTermTest.passTime(seconds)` turns the clock of calls, radar and closed channels; start jobs with `startJob` first, since a command only counts once the app knows that it runs.
 
 ## Looking at visuals
 
 ```bash
 pnpm shot device-check .lab/check.png             # sanity: lab, GPU and screenshot path work
 pnpm shot '<scene>?phosphor=green' .lab/x.png     # options reach the scene as URL params
-pnpm shot 'monitor?chassis=full-screen&drawer=1&size=1.3' .lab/x.png 1470 956   # housing (default), compact, full-screen
+pnpm shot 'monitor?chassis=full-screen&drawer=1&size=1.3' .lab/x.png 1470 956   # housing (default), compact, full-screen; secure=1: the padlock
 ```
 
 A scene is `src/renderer/lab/scenes/<name>.ts` default-exporting a `LabScene`. Open the PNG and compare it with the reference (1283x861). After any shader or chassis change, look; passing tests do not show what it looks like.
@@ -118,12 +126,17 @@ A scene is `src/renderer/lab/scenes/<name>.ts` default-exporting a `LabScene`. O
 - TypeScript stays on 6.0.x: typescript-eslint 8 needs `< 6.1`.
 - Finder-launched apps get a minimal PATH, so the shell must be a login shell.
 - The preload is bundled as CJS (`preload.cjs`) with deps inlined, because of the sandbox.
-- `terminal/xterm-repairs.ts`, `terminal/repeat-limit.ts` and `terminal/osc-links.ts` reach into xterm (`_core._inputHandler`, there also `_oscLinkService`), and the count of unread answers into node-pty (`_writeStream._writeQueue`). Check both on every upgrade; the repairs can go once xterm has fixed #6196 and #6063 and moves markers rightly when long lines are wrapped anew in a full scrollback.
+- These files of `src/renderer/terminal/` reach into xterm (`_core`): `xterm-repairs`, `row-repairs`, `print-repairs`, `color-repairs`, `repeat-limit`, `cluster-limit`, `osc-links`, `capability-queries`, `erase-watch`, `history-length`, `placeholder`. So does the count of unread answers into node-pty (`_writeStream._writeQueue`). Check them all on every upgrade; the repairs can go once xterm has fixed #6196 and #6063 and moves markers rightly when long lines are wrapped anew in a full scrollback.
 - xterm keeps its rows in a ring: with a full buffer `getLine(length)` is the first row again. Follow wrapped rows with `continuation()` only.
 - A cap on output must count everything written: a repeated character brings its combining marks along.
 - `radar.painted()` is called only after a frame was really drawn.
 - `@xterm/headless` public `modes` lacks SGR mouse (1006) and cursor visibility (25): track them with parser handlers.
 - macOS `/etc/zshrc` derives `HISTFILE` from `ZDOTDIR`; the zsh shim must not move the user's history.
-- fish and nushell are not installed here, so their tests are skipped; whoever has them runs `every-shell.test.ts` and `other-shells.test.ts`.
+- fish, nushell and elvish are not installed here, so their tests are skipped; whoever has them runs `every-shell.test.ts` and `other-shells.test.ts`.
 - AppKit resizes 2 pt to either side of the window's border: the visible edge must be the border, without a margin.
 - bash ignores `--init-file` in a login shell, so the init file sources `/etc/profile` and the login file itself.
+- Main never touches a path that output has named with `fs.*Sync` or `realpath`: a server that is gone holds up all windows. Use `followPath`, or a process of its own (`shell/start-check.ts`).
+- `textColor`, `backColor` and `readAround` need the palette of the session, since programs may set colours (OSC 4).
+- Whatever closes the find line, copy mode or the palette calls `keys.drop()`, or a held key types into the shell.
+- `ps` finds no program between two of a loop: whether a shell is at work, its marks (`Channel.isWorking`) or the modes of its terminal (`pty/at-prompt.ts`) tell.
+- `native/sender.c` uses calls of macOS that are not documented; when they go, every script is refused. The dictionary is packed only with the addon: without our handlers the answers of Cocoa end Electron.

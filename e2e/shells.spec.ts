@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import { isAbsolute, join } from 'node:path'
 import { openChannel, showChannel } from './support/channels'
 import { PROMPT } from './support/app'
 import { expect, test } from './support/fixtures'
@@ -7,6 +9,8 @@ import { SettingsScreen } from './support/settings-screen'
 const PROFILE = `PS1='${PROMPT} '\n`
 /** RETRO_TERM_SHELL would win over the setting. */
 const CHOSEN = { RETRO_TERM_SHELL: undefined }
+
+const ELVISH = ['/opt/homebrew/bin', '/usr/local/bin', ...(process.env.PATH ?? '').split(':').filter(isAbsolute)].map((dir) => join(dir, 'elvish')).find(existsSync)
 
 test('SHELL-01 SHELL-10 new channels get the shell of the settings, open ones keep theirs', async ({ launch }) => {
   const term = await launch({ env: CHOSEN, settings: { shell: '/bin/bash' }, files: { '.bash_profile': PROFILE } })
@@ -62,4 +66,24 @@ test('SHELL-11 bash reports a failed command, which lights the fault lamp', asyn
   await expect(term.led('fault')).toHaveAttribute('data-on', 'true')
   await term.run('true')
   await expect(term.led('fault')).toHaveAttribute('data-on', 'false')
+})
+
+test('SHELL-13 elvish reports failed commands and its folder, and goes from prompt to prompt', async ({ launch }) => {
+  test.skip(ELVISH === undefined, 'elvish is not installed')
+  const rc = `set edit:prompt = { print '${PROMPT} ' }\nset edit:rprompt = { nop }\nfn mine { echo from-the-user }\n`
+  const term = await launch({ env: CHOSEN, settings: { shell: ELVISH ?? '' }, files: { '.config/elvish/rc.elv': rc } })
+  expect(await term.run('mine')).toMatch(/^from-the-user$/m)
+  await term.run('false')
+  await expect(term.led('fault')).toHaveAttribute('data-on', 'true')
+  await term.run('cd /usr/share')
+  await expect(term.led('fault')).toHaveAttribute('data-on', 'false')
+  await openChannel(term, 2)
+  expect(await term.run('pwd')).toMatch(/^\/usr\/share$/m)
+  await term.run('seq 1 60; echo two')
+  await term.run('seq 1 60')
+  await term.shortcut('Cmd+Up')
+  await term.shortcut('Cmd+Up')
+  await term.waitForFirstRow((row) => row === `${PROMPT} seq 1 60; echo two`)
+  await term.run('exit')
+  await term.expectChannel(1)
 })

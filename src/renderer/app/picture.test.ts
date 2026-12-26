@@ -73,7 +73,7 @@ describe('createPictureMemory', () => {
     const memory = createPictureMemory()
     memory.remember({ ...INPUT, images: [IMAGE] }, AROUND)
     expect(memory.compare({ ...INPUT, images: [{ ...IMAGE }] }, AROUND)).toBe('none')
-    for (const images of [[], [{ ...IMAGE, revealed: 0.6 }], [{ ...IMAGE, y: 3 }], [IMAGE, IMAGE]]) {
+    for (const images of [[], [{ ...IMAGE, revealed: 0.6 }], [{ ...IMAGE, y: 3 }], [{ ...IMAGE, part: { x: 0, y: 0.5, width: 1, height: 0.5 } }], [IMAGE, IMAGE]]) {
       expect(memory.compare({ ...INPUT, images }, AROUND)).toBe('new')
     }
   })

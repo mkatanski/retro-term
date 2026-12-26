@@ -231,5 +231,11 @@ describe.each(BASHES)('bash integration of %s', (bash) => {
       await shell.waitFor('hooks:1:1')
       expect(commandMarks(shell)).toEqual(['C', 'D;1', 'C', 'D;0'])
     })
+
+    it('INPUT-16 says that arrows move the cursor along the line, but not where they take what is suggested', async () => {
+      const shell = await start(createHome({ '.bash_profile': BASHRC }), installed)
+      await shell.run('BLE_VERSION=0.4', PROMPT)
+      expect(shell.options('A')).toEqual(['cl=line', ''])
+    })
   })
 })

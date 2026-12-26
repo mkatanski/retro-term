@@ -2,8 +2,9 @@ import { spawn, type IPty } from 'node-pty'
 import { encodePtyInput } from './pty-input'
 import type { SpawnPty } from './pty-process'
 
-/** What is used here of the inside of node-pty, which tells nobody how much of its input is still waiting. */
+/** What is used here of the inside of node-pty, which tells nobody how much of its input is still waiting, nor the name of the terminal. */
 interface Internals {
+  readonly ptsName?: string
   readonly _writeStream?: { readonly _writeQueue?: { readonly length: number } }
 }
 
@@ -14,6 +15,7 @@ export const spawnNodePty: SpawnPty = (launch, size) => {
   const pty = spawn(launch.file, [...launch.args], { ...size, name: 'xterm-256color', cwd: launch.cwd, env: { ...launch.env } })
   return {
     pid: pty.pid,
+    terminal: (pty as IPty & Internals).ptsName ?? null,
     get unread() {
       return waitingWrites(pty)
     },

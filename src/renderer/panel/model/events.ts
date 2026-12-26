@@ -29,6 +29,8 @@ export type Happening =
   /** A click that only focuses: on a label, or from assistive technology. */
   | { readonly type: 'focus'; readonly row: string | null }
   | { readonly type: 'page'; readonly page: PageId }
+  /** Goes to a row wherever it is, also while the screen is closed (PAL-03). */
+  | { readonly type: 'go-to'; readonly row: string }
   | { readonly type: 'pick'; readonly row: string; readonly index: number }
   | { readonly type: 'flip'; readonly row: string }
   /** A slider's needle was taken; with a value, it jumps there first. */

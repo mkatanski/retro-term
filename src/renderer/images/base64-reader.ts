@@ -5,7 +5,7 @@ export interface Base64ReaderOptions {
   readonly allowance: PayloadReader['allowance']
   /** Null for data nobody needs. */
   readonly stream: Base64Stream | null
-  readonly end: () => string
+  readonly end: PayloadReader['end']
   readonly drop: () => string
 }
 

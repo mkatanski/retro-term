@@ -106,6 +106,10 @@ What a program sets belongs to its connection and is gone when that ends. With `
 the shell instead and stays until the shell ends, or until somebody calls [`release`](#release) with `keep`: all kept
 connections of a channel hold things in common. That is for scripts that set something and leave.
 
+A channel that the user closes can be brought back for ten seconds, and its shell and programs go on meanwhile. For the
+interface it is closed all the same: the monitor hangs up on its programs, what they held is gone, also with `keep`, and
+the token is refused with -32002. It is good again once the channel is back; a program may then connect anew.
+
 ### Where the variables do not reach
 
 - **tmux** gives a new pane the environment of its server. `set -ga update-environment ' RETRO_TERM_SOCKET RETRO_TERM_TOKEN'`

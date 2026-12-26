@@ -1,26 +1,19 @@
-import type { PtySpawnOptions, RetroTermBridge } from '@shared/ipc'
+import type { PtySpawnOptions, RestoredChannels, RetroTermBridge } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
-import type { ScreenImage } from '../contracts/pictures'
-import type { GridMetrics } from '../contracts/render'
+import type { ImageLayer } from '../images'
+import type { ProgressWatch } from '../progress'
 import type { TerminalSession } from '../terminal'
-
-/** The pictures of one channel, as images/ makes them. */
-export interface ImageLayer {
-  /** Takes picture data out of the stream and returns what the terminal must parse instead. */
-  receive(data: string): string
-  visible(t: number, metrics: GridMetrics, instantly: boolean): readonly ScreenImage[]
-  isAnimating(t: number): boolean
-  dispose(): void
-}
 
 /** A shell with everything that belongs to it. The same object for as long as the channel is open. */
 export interface Channel {
-  /** 1..MAX_CHANNELS; never changes. */
+  /** 1..MAX_CHANNELS. Only one that comes back after it was closed may get another one (CHAN-09). */
   readonly number: number
   /** PtySession.id of its shell; null until there is one. */
   readonly id: string | null
   readonly session: TerminalSession
   readonly images: ImageLayer
+  /** How far the program in it is (TERM-13). */
+  readonly progress: Pick<ProgressWatch, 'at' | 'nextChange'>
   /** Set by the shell or a program in it, else the name of the shell. */
   readonly title: string
   /** Name of the shell, e.g. "zsh". */
@@ -31,6 +24,8 @@ export interface Channel {
   readonly state: 'starting' | 'running' | 'failed'
   /** Why it failed, as written on its screen; '' otherwise. */
   readonly notice: string
+  /** Its shell says that it carries out a command. Never of a shell without marks. */
+  readonly isWorking: boolean
   /** The last command failed, or the shell itself. */
   readonly fault: boolean
   readonly calling: boolean
@@ -40,10 +35,14 @@ export interface ChannelBankOptions {
   readonly pty: RetroTermBridge['pty']
   /** Of the terminal on the screen. */
   readonly size: () => PtySpawnOptions
-  /** Makes the terminal of a new channel. Called for channel 1 while the bank itself is being made. */
+  /** Makes the terminal of a new channel. Called for the first ones while the bank itself is being made. */
   readonly create: (number: number) => { readonly session: TerminalSession; readonly images: ImageLayer }
   /** Seconds, on the clock of the `t` handed to the bank. */
   readonly now: () => number
+  /** On the same clock. Runs also while no frame is drawn. */
+  readonly later: (run: () => void, seconds: number) => () => void
+  /** The channels from before the restart (APP-17); null for one ordinary channel. */
+  readonly restored: RestoredChannels | null
   readonly callSettings: () => Pick<Settings, 'callAfter' | 'callPrograms'>
   /** Shown in a focused window. */
   readonly isSeen: (channel: Channel) => boolean
@@ -60,8 +59,12 @@ export interface ChannelBankOptions {
   readonly onCommand: (channel: Channel, exitCode: number | null) => void
   /** Once per call, not again while the channel is still calling. */
   readonly onCall: (channel: Channel) => void
+  /** Its progress is another one, or will be: see ProgressWatch.onChange. */
+  readonly onProgress: (channel: Channel) => void
   /** Something the lamps or the state of a channel depend on is different now. */
   readonly onChange: () => void
+  /** The user has closed this one and can bring it back for UNDO_SECONDS. Its neighbour is shown by now. */
+  readonly onClosed: (channel: Channel) => void
   /** The last shell has ended or was closed. Its channel stays shown, and nothing can be opened any more. */
   readonly onEmpty: (exitCode: number) => void
 }

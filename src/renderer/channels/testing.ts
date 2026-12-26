@@ -12,13 +12,15 @@ export interface FakeMain {
   readonly pending: number
   /** Where each shell was to start; null for wherever main likes. */
   readonly folders: readonly (string | null)[]
+  /** Which channel from before the restart each shell was to be; null for a new one. */
+  readonly remembered: readonly (number | null)[]
   /** Answers one of the pending requests, the oldest unless `index` says otherwise. */
   answer(id: string, index?: number): Promise<void>
   refuse(reason: string): Promise<void>
   data(id: string, data: string): void
   exit(id: string, exitCode: number): void
   /** The calls of one kind, without its name. */
-  of(kind: 'spawn' | 'write' | 'resize' | 'kill'): readonly (readonly unknown[])[]
+  of(kind: 'spawn' | 'write' | 'resize' | 'kill' | 'rest'): readonly (readonly unknown[])[]
 }
 
 interface Request {
@@ -37,6 +39,7 @@ export function createFakeMain(): FakeMain {
   const acknowledged = new Map<string, number>()
   const requests: Request[] = []
   const folders: (string | null)[] = []
+  const remembered: (number | null)[] = []
   const onData = new Set<(event: PtyDataEvent) => void>()
   const onExit = new Set<(event: PtyExitEvent) => void>()
 
@@ -48,15 +51,17 @@ export function createFakeMain(): FakeMain {
 
   return {
     pty: {
-      spawn: ({ cols, rows, cwd }) => {
+      spawn: ({ cols, rows, cwd, remembered: number }) => {
         calls.push(['spawn', cols, rows])
         folders.push(cwd ?? null)
+        remembered.push(number ?? null)
         return new Promise((resolve, reject) => { requests.push({ resolve, reject }) })
       },
       write: (...args) => { calls.push(['write', ...args]) },
       resize: (...args) => { calls.push(['resize', ...args]) },
       ack: (id, chars) => { acknowledged.set(id, (acknowledged.get(id) ?? 0) + chars) },
       kill: (id) => { calls.push(['kill', id]) },
+      rest: (...args) => { calls.push(['rest', ...args]) },
       job: (id) => Promise.resolve(id === 'busy' ? 'sleep' : null),
       onData: (listener) => {
         onData.add(listener)
@@ -69,6 +74,7 @@ export function createFakeMain(): FakeMain {
     },
     calls,
     folders,
+    remembered,
     acknowledged,
     get listeners() {
       return { data: onData.size, exit: onExit.size }
@@ -91,5 +97,49 @@ export function createFakeMain(): FakeMain {
       for (const listener of [...onExit]) listener({ id, exitCode })
     },
     of: (kind) => calls.filter(([name]) => name === kind).map(([, ...args]) => args),
+  }
+}
+
+/** The clock of the page in the hands of a test. */
+export interface FakeTimers {
+  readonly now: () => number
+  readonly later: (run: () => void, seconds: number) => () => void
+  /** Lets time pass, and runs what is due by then, in order. */
+  readonly pass: (seconds: number) => void
+  /** Runs whatever waits now, before its time. */
+  readonly runEarly: () => void
+  readonly pending: number
+}
+
+export function createFakeTimers(start = 0): FakeTimers {
+  let time = start
+  let timers: readonly { readonly at: number; readonly run: () => void }[] = []
+
+  return {
+    now: () => time,
+    later: (run, seconds) => {
+      const timer = { at: time + seconds, run }
+      timers = [...timers, timer]
+      return () => { timers = timers.filter((other) => other !== timer) }
+    },
+    pass(seconds) {
+      const until = time + seconds
+      for (;;) {
+        const [next] = timers.filter(({ at }) => at <= until).sort((one, other) => one.at - other.at)
+        if (next === undefined) break
+        timers = timers.filter((other) => other !== next)
+        time = Math.max(time, next.at)
+        next.run()
+      }
+      time = until
+    },
+    runEarly() {
+      const early = timers
+      timers = []
+      for (const { run } of early) run()
+    },
+    get pending() {
+      return timers.length
+    },
   }
 }

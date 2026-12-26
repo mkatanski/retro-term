@@ -15,6 +15,7 @@ struct Picture {
   revealed: f32,        // device px from the top, whole lines; at least the height once the picture is complete
   seed: f32,
   pad: vec2f,
+  part: vec4f,          // what of the picture the rect shows: x, y, width, height, 0..1
 }
 
 struct Corner {
@@ -78,23 +79,33 @@ fn bayer(cell: vec2u) -> f32 {
   return (f32(4u * fine + coarse) + 0.5) / 16.0 - 0.5;
 }
 
-fn sample_picture(p: vec2f, rect: vec4f) -> vec4f {
-  let uv = (p - rect.xy) / rect.zw;
-  let step = 1.0 / rect.zw;
+// Where a tap may lie so that nothing beside the part shines in. The edge of the whole picture takes care of itself.
+fn within(part: vec4f, footprint: vec2f) -> vec4f {
+  let size = vec2f(textureDimensions(picture_tex));
+  // Half a texel of the smaller version of the picture that the sampler takes for this footprint.
+  let inset = 0.5 * exp2(ceil(max(0.0, log2(max(footprint.x * size.x, footprint.y * size.y))))) / size;
+  let end = part.xy + part.zw;
+  return vec4f(select(part.xy + inset, vec2f(-1.0), part.xy <= vec2f(0.0)), select(end - inset, vec2f(2.0), end >= vec2f(1.0)));
+}
+
+fn sample_picture(p: vec2f, rect: vec4f, part: vec4f) -> vec4f {
+  let step = part.zw / rect.zw;
+  let uv = part.xy + (p - rect.xy) * step;
   // Four taps, each for a quarter of the area this pixel covers, are sharper than one for all of it.
   let dx = vec2f(step.x * 0.5, 0.0);
   let dy = vec2f(0.0, step.y * 0.5);
   let offset = step * 0.25;
+  let area = within(part, step * 0.5);
   return 0.25 * (
-    textureSampleGrad(picture_tex, picture_sampler, uv + offset * vec2f(-1.0, -1.0), dx, dy)
-    + textureSampleGrad(picture_tex, picture_sampler, uv + offset * vec2f(1.0, -1.0), dx, dy)
-    + textureSampleGrad(picture_tex, picture_sampler, uv + offset * vec2f(-1.0, 1.0), dx, dy)
-    + textureSampleGrad(picture_tex, picture_sampler, uv + offset * vec2f(1.0, 1.0), dx, dy));
+    textureSampleGrad(picture_tex, picture_sampler, clamp(uv + offset * vec2f(-1.0, -1.0), area.xy, area.zw), dx, dy)
+    + textureSampleGrad(picture_tex, picture_sampler, clamp(uv + offset * vec2f(1.0, -1.0), area.xy, area.zw), dx, dy)
+    + textureSampleGrad(picture_tex, picture_sampler, clamp(uv + offset * vec2f(-1.0, 1.0), area.xy, area.zw), dx, dy)
+    + textureSampleGrad(picture_tex, picture_sampler, clamp(uv + offset * vec2f(1.0, 1.0), area.xy, area.zw), dx, dy));
 }
 
 // Premultiplied light.
 fn picture_light(p: vec2f, picture: Picture) -> vec4f {
-  let color = sample_picture(p, picture.rect);
+  let color = sample_picture(p, picture.rect, picture.part);
   if (color.a <= 0.0) { return vec4f(0.0); }
   if (screen.monochrome < 0.5) {
     // White of a picture is no brighter than hot text; colours keep their hue and their proportions.

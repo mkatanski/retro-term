@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { CellFlag, createCellGrid, type CellGrid } from '../../contracts/cell-grid'
+import { CellFlag, createCellGrid, UNDERLINE_STYLES, underlineFlags, type CellGrid } from '../../contracts/cell-grid'
 import { hexToLinear, PHOSPHORS } from '../phosphor'
-import { CELL_BYTES, CellPacker, DrawFlag, type PackedCells } from './cell-buffer'
+import { CELL_BYTES, CellPacker, DrawFlag, UNDERLINE_SHIFT, type PackedCells } from './cell-buffer'
 import type { AtlasGlyph, GlyphRequest } from './glyph-atlas'
+import { unpackLight } from './packed-light'
 
 const phosphor = PHOSPHORS.amber
 const GLYPH: AtlasGlyph = { page: 3, x: 40, y: 80, width: 17, height: 21, left: -2, top: 5, colored: false }
@@ -12,6 +13,8 @@ interface Cell {
   readonly age: number
   readonly field: readonly number[]
   readonly flags: number
+  /** Light of the line below the text. */
+  readonly line: readonly number[]
   readonly atlas: { x: number; y: number; page: number; width: number; height: number; left: number; top: number }
 }
 
@@ -23,9 +26,10 @@ function readCell({ data }: PackedCells, index: number): Cell {
     glyph: floats(0),
     age: view.getFloat32(12, true),
     field: floats(16),
-    flags: view.getUint32(28, true),
+    flags: view.getUint16(28, true),
+    line: unpackLight(view.getUint32(36, true)),
     atlas: {
-      x: view.getUint16(32, true), y: view.getUint16(34, true), page: view.getUint32(36, true),
+      x: view.getUint16(32, true), y: view.getUint16(34, true), page: view.getUint16(30, true),
       width: view.getUint16(40, true), height: view.getUint16(42, true), left: view.getInt16(44, true), top: view.getInt16(46, true),
     },
   }
@@ -47,7 +51,7 @@ describe('CellPacker', () => {
   it('writes glyph place, colour and age of a cell', () => {
     const { cell, requests } = setUp((grid) => { grid.chars[5] = 'a'; grid.changedAt[5] = 99.75 })
     expect(cell(5)).toEqual({
-      glyph: TEXT, age: 0.25, field: DARK, flags: 0,
+      glyph: TEXT, age: 0.25, field: DARK, flags: 0, line: DARK,
       atlas: { x: 40, y: 80, page: 3, width: 17, height: 21, left: -2, top: 5 },
     })
     expect(requests).toEqual([{ grapheme: 'a', bold: false, italic: false, wide: false }])
@@ -85,6 +89,29 @@ describe('CellPacker', () => {
     expect(cell(2)).toMatchObject({ flags: DrawFlag.Underline, glyph: TEXT })
   })
 
+  it('TEXT-11 tells the shader which line it is, and of one above the text', () => {
+    const { cell } = setUp((grid) => {
+      UNDERLINE_STYLES.forEach((style, index) => { grid.flags[index] = CellFlag.DefaultFg | CellFlag.DefaultBg | underlineFlags(style) })
+      grid.flags[5] = CellFlag.DefaultFg | CellFlag.DefaultBg | CellFlag.Overline
+      grid.flags[6] = CellFlag.DefaultFg | CellFlag.DefaultBg | CellFlag.Overline | CellFlag.Invisible | underlineFlags('curly')
+    })
+    expect(UNDERLINE_STYLES.map((_, index) => cell(index).flags)).toEqual(UNDERLINE_STYLES.map((_, index) => DrawFlag.Underline | (index << UNDERLINE_SHIFT)))
+    expect([cell(5).flags, cell(6).flags]).toEqual([DrawFlag.Overline, 0])
+  })
+
+  it('TEXT-12 a line has its own light if it has a colour, else that of the text', () => {
+    const { cell } = setUp((grid) => {
+      grid.chars.fill('x')
+      grid.underlineColor.fill(0xff0000)
+      grid.flags[0] = CellFlag.DefaultFg | CellFlag.DefaultBg | underlineFlags('curly') | CellFlag.UnderlineColored
+      grid.flags[1] = CellFlag.DefaultFg | CellFlag.DefaultBg | underlineFlags('curly')
+    })
+    const nearly = (light: readonly number[]) => light.map((value) => expect.closeTo(value, 2) as number)
+    expect(cell(0).glyph).toEqual(TEXT)
+    expect(cell(0).line).not.toEqual(nearly(phosphor.text))
+    expect(cell(1).line).toEqual(nearly(phosphor.text))
+  })
+
   it('swaps colours of inverse and of selected cells, and swaps back when both apply', () => {
     const { cell } = setUp((grid) => {
       grid.chars.fill('x')
@@ -114,8 +141,10 @@ describe('CellPacker', () => {
       grid.flags[0] = CellFlag.DefaultBg
       grid.flags[1] = CellFlag.DefaultBg | CellFlag.Dim
     }, { ...GLYPH, colored: true })
-    expect(cell(0)).toMatchObject({ flags: DrawFlag.Colored, glyph: [1, 1, 1] })
-    expect(cell(1).glyph[0]).toBeLessThan(0.6)
+    expect(cell(0).flags).toBe(DrawFlag.Colored)
+    expect(cell(1).flags).toBe(DrawFlag.Colored | DrawFlag.Faint)
+    // Lines at an emoji are lines of the text.
+    expect(cell(0).glyph).toEqual(setUp((grid) => { grid.chars.fill('x'); grid.fg.fill(0x0000ff); grid.flags[0] = CellFlag.DefaultBg }).cell(0).glyph)
   })
 
   it('draws solid shapes in the colour of a matching field', () => {

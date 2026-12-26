@@ -1,5 +1,6 @@
 import type { ApiAnswer, ApiNotice, ApiRequest } from './api'
 import type { CommandId, MenuCommand } from './commands'
+import type { ScriptAnswer, ScriptRequest } from './scripting'
 import type { Settings } from './settings'
 
 export type { MenuCommand } from './commands'
@@ -14,8 +15,12 @@ export const IPC = {
   ptyData: 'pty:data',
   ptyExit: 'pty:exit',
   ptyJob: 'pty:job',
+  ptyRest: 'pty:rest',
+  channelsRestored: 'channels:restored',
+  channelsOpen: 'channels:open',
   shells: 'shells:list',
   linkOpen: 'links:open',
+  pictureRead: 'pictures:read',
   settingsGet: 'settings:get',
   settingsSet: 'settings:set',
   settingsChanged: 'settings:changed',
@@ -23,22 +28,29 @@ export const IPC = {
   clipboardWrite: 'clipboard:write',
   menuCommand: 'menu:command',
   menuPopUp: 'menu:pop-up',
+  menuClosed: 'menu:closed',
   windowCommand: 'window:command',
   windowPlace: 'window:place',
   windowLowered: 'window:lowered',
   windowFullScreen: 'window:full-screen',
   windowDrawn: 'window:drawn',
   callsWaiting: 'app:calls-waiting',
+  dockProgress: 'app:dock-progress',
   systemLoad: 'system:load',
   watchProcesses: 'system:watch-processes',
   processes: 'system:processes',
   captureShortcut: 'shortcuts:capture',
   dropDownState: 'shortcuts:drop-down-state',
   dropDownChanged: 'shortcuts:drop-down-changed',
+  secureInputShow: 'secure-input:show',
+  secureInputToggle: 'secure-input:toggle',
+  secureInputChanged: 'secure-input:changed',
   apiRequest: 'api:request',
   apiAnswer: 'api:answer',
   apiNotice: 'api:notice',
   apiGone: 'api:gone',
+  scriptRequest: 'script:request',
+  scriptAnswer: 'script:answer',
 } as const
 
 export interface AppInfo {
@@ -52,6 +64,10 @@ export interface AppInfo {
   /** Versions of what the app runs on, for the settings screen. */
   readonly electron: string
   readonly chrome: string
+  /** Whether scripts can reach the app at all: only a packed one has a dictionary (SCRIPT-01). */
+  readonly scripting: boolean
+  /** Whether pictures can be read from shared memory: only when the app was built with its addon (IMG-12). */
+  readonly sharedMemory: boolean
 }
 
 /** A process of the user, for the radar. */
@@ -83,6 +99,27 @@ export interface PtySize {
 export interface PtySpawnOptions extends PtySize {
   /** Where the shell starts. The home directory when it is left out or not there. */
   readonly cwd?: string
+  /** A number of RestoredChannels: the shell this channel had, where it was, instead of `cwd`. Main knows both. */
+  readonly remembered?: number
+}
+
+/** The channels that come back after a restart (APP-17), in ascending order. At least one. */
+export interface RestoredChannels {
+  readonly open: readonly number[]
+  /** One of `open`. */
+  readonly shown: number
+}
+
+/** The channels as they are, for the next start. None once the user has closed the last one. */
+export interface OpenChannels {
+  readonly open: readonly {
+    readonly number: number
+    /** PtySession.id of its shell. */
+    readonly id: string
+    /** Where the shell says it is; null when it has not said so, or means another machine. */
+    readonly folder: string | null
+  }[]
+  readonly shown: number
 }
 
 export interface PtySession {
@@ -129,11 +166,50 @@ export interface ShellList {
 /** `shown`: opening it would have run something, so the Finder shows where it is. */
 export type LinkOutcome = 'opened' | 'shown' | 'refused'
 
+/** What may be files, as read from the text of a channel (APP-16). Main finds out whether one is there. */
+export interface NamedFiles {
+  /** PtySession.id of the shell. */
+  readonly session: string
+  /** Where that shell is; null when it has not said so. */
+  readonly folder: string | null
+  /** The likeliest first. */
+  readonly names: readonly string[]
+}
+
 /** What the menu under the pointer is about. */
 export interface PopUpContext {
   readonly hasSelection: boolean
   /** The target of the link under the pointer, or null. */
   readonly link: string | null
+  /** The word under the pointer (APP-16). The page has it selected until the menu is closed. */
+  readonly word?: string
+  /** Left out where the text is that of another host. */
+  readonly files?: NamedFiles
+}
+
+/** Whole percent; 'unknown' when it cannot be told how far something is, null when there is nothing to show. */
+export type DockProgress = number | 'unknown' | null
+
+/** Secure keyboard entry of macOS: while it is on, no other app can listen to the keys (SEC-01). */
+export interface SecureInputState {
+  readonly on: boolean
+  /** The user has switched it on, and it stays so for as long as the window has the keyboard (SEC-03). */
+  readonly byHand: boolean
+}
+
+export type PictureFileKind = 'file' | 'temporary' | 'memory'
+
+/** A picture that a program names the file of instead of sending it (kitty graphics protocol). */
+export interface PictureFileRequest {
+  /** With `memory` the name of an object in shared memory. */
+  readonly path: string
+  /** Which bytes of the file; `size` 0 stands for all the others. */
+  readonly offset: number
+  readonly size: number
+  /** The program wants a temporary one deleted afterwards, and so does it with shared memory. Main does so only when it was made for that. */
+  readonly kind: PictureFileKind
+  /** Bare pixels, which nobody can tell from the content of any other file. */
+  readonly isRaw: boolean
 }
 
 export type Unsubscribe = () => void
@@ -144,6 +220,8 @@ export interface RetroTermBridge {
     info(): Promise<AppInfo>
     /** How many channels are calling. Main shows it on the Dock icon while another app is in front; 0 takes it back. */
     setCallsWaiting(count: number): void
+    /** How far the program in the channel shown is. Main shows it on the Dock icon while another app is in front. */
+    setDockProgress(progress: DockProgress): void
   }
   readonly pty: {
     spawn(options: PtySpawnOptions): Promise<PtySession>
@@ -155,8 +233,16 @@ export interface RetroTermBridge {
     kill(id: string): void
     /** Name of the program that has the terminal, or null while it is the shell itself. */
     job(id: string): Promise<string | null>
+    /** The user has closed its channel, which may come back within seconds: it goes on, but counts for nothing (CHAN-10). */
+    rest(id: string, on: boolean): void
     onData(listener: (event: PtyDataEvent) => void): Unsubscribe
     onExit(listener: (event: PtyExitEvent) => void): Unsubscribe
+  }
+  readonly channels: {
+    /** Null for a start with one ordinary channel. */
+    restored(): Promise<RestoredChannels | null>
+    /** Nothing else is ever stored of them (APP-18). */
+    remember(channels: OpenChannels): void
   }
   readonly shells: {
     list(): Promise<ShellList>
@@ -168,6 +254,8 @@ export interface RetroTermBridge {
   readonly files: {
     /** Where a file that was dropped on the page lies; '' for one that is not on the disk. */
     pathOf(file: File): string
+    /** What is in the file of a picture; null whatever the reason that it is not to be had. */
+    readPicture(request: PictureFileRequest): Promise<Uint8Array<ArrayBuffer> | null>
   }
   readonly settings: {
     get(): Promise<Settings>
@@ -182,6 +270,8 @@ export interface RetroTermBridge {
     onCommand(listener: (command: MenuCommand) => void): Unsubscribe
     /** Opens the context menu at the pointer. What is chosen comes back as a command. */
     popUp(context: PopUpContext): void
+    /** That menu is gone, and what was chosen in it is done. */
+    onClosed(listener: () => void): Unsubscribe
   }
   readonly window: {
     command(command: WindowCommand): void
@@ -207,6 +297,14 @@ export interface RetroTermBridge {
     dropDownState(): Promise<DropDownState>
     onDropDownState(listener: (state: DropDownState) => void): Unsubscribe
   }
+  /** Main alone decides: it goes off even when the page is gone. */
+  readonly secureInput: {
+    /** The shell on the tube, by PtySession.id; null while there is none. Only its passwords count. */
+    show(id: string | null): void
+    /** Switches it on by hand, or off again. Returns what holds now. */
+    toggle(): Promise<SecureInputState>
+    onChange(listener: (state: SecureInputState) => void): Unsubscribe
+  }
   /** Programs that work the monitor (docs/api.md). Main has checked who they are and what they say. */
   readonly api: {
     onRequest(listener: (request: ApiRequest) => void): Unsubscribe
@@ -214,6 +312,11 @@ export interface RetroTermBridge {
     notify(notice: ApiNotice): void
     /** A client has left: everything it held is to go. */
     onGone(listener: (client: number) => void): Unsubscribe
+  }
+  /** Scripts of the user (SCRIPT-02). Main has checked who they are and what they want; one request at a time. */
+  readonly script: {
+    onRequest(listener: (request: ScriptRequest) => void): Unsubscribe
+    answer(answer: ScriptAnswer): void
   }
 }
 

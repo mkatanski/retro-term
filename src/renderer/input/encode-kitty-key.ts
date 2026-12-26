@@ -29,16 +29,19 @@ function onlyCodePoint(text: string | undefined): number | undefined {
   return others.length === 0 ? first?.codePointAt(0) : undefined
 }
 
+/** Held together with an Option key that is Alt (INPUT-21). */
+const hasAlt = ({ altKey, isAlt }: KittyKey): boolean => altKey && isAlt === true
+
 /** What the key types, if anything. Option only chooses the character (INPUT-02). */
-const textOf = ({ key, ctrlKey, metaKey }: KittyKey): string | null => (ctrlKey || metaKey || isNamedKey(key) ? null : key)
+const textOf = (event: KittyKey): string | null => (event.ctrlKey || event.metaKey || hasAlt(event) || isNamedKey(event.key) ? null : event.key)
 
 /** The character on the key itself, as nothing but this key would type it. */
 function plainCharacter(event: KittyKey, layout: KeyboardLayout): string {
   const { key, code, shiftKey, altKey } = event
   const small = key.toLowerCase()
-  const isOwn = !altKey || textOf(event) !== null
+  const isOwn = !altKey || hasAlt(event) || textOf(event) !== null
   if (isOwn && (!shiftKey || small !== key)) return small
-  if (isOwn && altKey) return key
+  if (isOwn && altKey && !hasAlt(event)) return key
   return layout(code) ?? small
 }
 
@@ -98,7 +101,7 @@ export function encodeKittyKey(event: KittyKey, action: KeyAction, modes: KeyMod
     if (LIFELINE.includes(event.key) && !(event.isNumpad && toldApart)) return old()
     if (event.metaKey && LINE_KEYS.includes(event.key)) return old()
     // Only held and released keys were asked for: what has one of the old codes keeps it when it is pressed.
-    if (!toldApart && action === 'press' && (event.key === 'Escape' || (event.ctrlKey && !isNamedKey(event.key)))) return old()
+    if (!toldApart && action === 'press' && (event.key === 'Escape' || ((event.ctrlKey || hasAlt(event)) && !isNamedKey(event.key)))) return old()
   }
 
   const named: FunctionalKey | undefined = (event.isNumpad && toldApart ? keypadKey(event) : undefined) ?? modifierKey(event) ?? functionalKey(event)

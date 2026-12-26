@@ -18,6 +18,8 @@ export interface ApiService {
   readonly variables: (session: string) => Readonly<Record<string, string>>
   /** This shell has ended: its token opens nothing any more. */
   readonly endSession: (session: string) => void
+  /** Its channel is closed but may come back (CHAN-10): until then its programs are let go and its token rests. */
+  readonly rest: (session: string, on: boolean) => void
   /** Off: nothing listens, and everybody is let go. */
   readonly turn: (on: boolean) => void
   readonly answer: (answer: ApiAnswer) => void
@@ -31,7 +33,12 @@ export function createApiService({ folders, onRequest, onGone }: ApiServiceOptio
   const path = createSocketFolder(folders)
   if (path === null) console.warn('Programs cannot connect to the monitor: no folder for the socket in', folders.join(', '))
   const tokens = new SessionTokens()
-  const hub = new ApiHub({ findSession: (token) => tokens.find(token), onRequest, onGone, now: () => performance.now() / 1000 })
+  const resting = new Set<string>()
+  const findSession = (token: string): string | null => {
+    const session = tokens.find(token)
+    return session !== null && resting.has(session) ? null : session
+  }
+  const hub = new ApiHub({ findSession, onRequest, onGone, now: () => performance.now() / 1000 })
   const server = path === null ? null : new ApiServer(path, (wire) => hub.connect(wire))
 
   const turn = (on: boolean): void => {
@@ -46,7 +53,14 @@ export function createApiService({ folders, onRequest, onGone }: ApiServiceOptio
     variables: (session) => (path === null ? {} : { [API_SOCKET_VARIABLE]: path, [API_TOKEN_VARIABLE]: tokens.issue(session) }),
     endSession: (session) => {
       tokens.revoke(session)
+      resting.delete(session)
       hub.endSession(session)
+    },
+    rest: (session, on) => {
+      if (on) {
+        resting.add(session)
+        hub.endSession(session)
+      } else resting.delete(session)
     },
     turn,
     answer: (answer) => { hub.answer(answer) },

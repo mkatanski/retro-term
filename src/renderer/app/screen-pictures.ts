@@ -5,7 +5,9 @@ import { createCellGrid, type CellGrid, type CursorState } from '../contracts/ce
 import type { ScreenArea } from '../contracts/pictures'
 import type { ControlId, GridMetrics, RenderInput } from '../contracts/render'
 import type { ScreenKind } from '../contracts/test-api'
+import { createStrokeMix } from '../gpu/pictures'
 import type { SettingsPanel } from '../panel'
+import { createProgressLine } from '../progress'
 import type { StageView } from '../scene'
 import type { TerminalSession } from '../terminal'
 import type { Links } from './links'
@@ -30,7 +32,7 @@ export interface ScreenPicture extends Pick<RenderInput, 'grid' | 'cursor' | 've
 export interface ScreenPicturesOptions {
   /** Null once the boot sequence is over, or when there is none. */
   readonly bootSession: () => TerminalSession | null
-  readonly channel: () => Pick<Channel, 'session' | 'images'>
+  readonly channel: () => Pick<Channel, 'session' | 'images' | 'progress'>
   readonly panel: Pick<SettingsPanel, 'frame' | 'fontSize' | 'metrics' | 'isAnimating' | 'nextChange'>
   readonly radar: Pick<RadarScreen, 'frame' | 'nextChange'>
   /** Scenes that programs show (4.28). */
@@ -76,7 +78,7 @@ export function createScreenPictures(options: ScreenPicturesOptions): (shown: Sc
 
   /** The terminal as last seen under a scene, and since when. */
   let under: { readonly grid: CellGrid; readonly revision: number; readonly cursor: CursorState; readonly since: number } | null = null
-  /** Whether nobody types and nothing is printed: then only the scene moves, and keeps to the idle rate (SCENE-05). */
+  /** Whether nobody types and nothing is printed: then only a scene or a film moves, and keeps to the idle rate (SCENE-05). */
   const isResting = ({ grid, cursor }: ScreenPicture, t: number): boolean => {
     if (under?.grid !== grid || under.revision !== grid.revision || under.cursor !== cursor) under = { grid, revision: grid.revision, cursor, since: t }
     return t - Math.max(under.since, presentAt()) > ATTENTION_SECONDS
@@ -89,7 +91,7 @@ export function createScreenPictures(options: ScreenPicturesOptions): (shown: Sc
   }
 
   /** The scenes of the channel over its text (SCENE-02). The terminal knows nothing of them. */
-  const withScenes = (picture: ScreenPicture, t: number): ScreenPicture => {
+  const withScenes = (picture: ScreenPicture, t: number, calm: boolean): ScreenPicture => {
     const stage = programs.stage('terminal')
     if (stage === null || isSearching()) return picture
     const { cursor, metrics } = picture
@@ -100,21 +102,41 @@ export function createScreenPictures(options: ScreenPicturesOptions): (shown: Sc
       ...frame,
       cursor: covered.some((area) => isIn(area, cursor)) ? hide(cursor) : cursor,
       plates: covered.map((area) => onScreen(area, metrics)),
-      next: stage.nextChange(t),
-      calm: isResting(picture, t),
+      next: Math.min(picture.next, stage.nextChange(t)),
+      calm,
+    }
+  }
+
+  const progressLine = createProgressLine()
+  const mix = createStrokeMix()
+  /** The progress of the program above it all (TERM-13): where it is, there is never any text. */
+  const withProgress = (picture: ScreenPicture, plain: ScreenPicture, t: number): ScreenPicture => {
+    const { session, progress } = channel()
+    const { layout, metrics: { originX } } = view()
+    const line = progressLine.frame(t, session, progress.at(t), { width: layout.screen.width, scale: layout.scale, originX, still: isStill() })
+    if (line === null) return picture
+    const next = progressLine.nextChange(t)
+    return {
+      ...picture, vectors: mix(picture.vectors, line), next: Math.min(picture.next, next), calm: picture.calm || (Number.isFinite(next) && isResting(plain, t)),
     }
   }
 
   const terminal = (t: number): ScreenPicture => {
     const { session, images } = channel()
     const picture = ofSession(session)
-    return withScenes({
+    const { slowScan, phosphor } = settings()
+    // Films are what a program shows and no effect of the tube: only who wants less motion sees them stand still.
+    const shown = images.visible(t, picture.metrics, { instantly: isStill() || !slowScan, still: reducedMotion(), isMonochrome: phosphor !== 'color' })
+    const plain = {
       ...picture,
       // What stands in front of the text stands in front of the line under a link, too.
-      grid: links.draw(picture.grid, session),
-      images: images.visible(t, picture.metrics, isStill() || !settings().slowScan),
+      grid: links.draw(picture.grid, session, { images: shown, metrics: picture.metrics }),
+      images: shown,
       animating: images.isAnimating(t),
-    }, t)
+      next: images.nextChange(),
+    }
+    const isAtRest = isResting(plain, t)
+    return withProgress(withScenes({ ...plain, calm: isAtRest && plain.next !== NEVER }, t, isAtRest), plain, t)
   }
 
   let blank = createCellGrid(0, 0)

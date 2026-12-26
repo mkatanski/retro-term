@@ -90,6 +90,13 @@ export function naturalFrame(picture: PixelSize, { cell }: ScreenSize): PictureF
   return frame(picture.width / cell.width, picture.height / cell.height)
 }
 
+/** The picture in the middle of a box of whole cells, as large as its shape allows. */
+export function fittedFrame(picture: PixelSize, { cols, rows }: Pick<PictureFrame, 'cols' | 'rows'>, { cell }: ScreenSize): PictureFrame {
+  const scale = Math.min((cols * cell.width) / picture.width, (rows * cell.height) / picture.height)
+  const [width, height] = [(picture.width * scale) / cell.width, (picture.height * scale) / cell.height]
+  return { cols, rows, left: (cols - width) / 2, top: (rows - height) / 2, width, height }
+}
+
 export interface KittySize {
   /** Cells to scale the picture to; 0 when not given. */
   readonly cols: number

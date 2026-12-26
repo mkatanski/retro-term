@@ -10,9 +10,10 @@ export function integrateShell(
   env: Readonly<Record<string, string>>,
   integration: ShellIntegration | null,
 ): Pick<ShellLaunch, 'args' | 'env' | 'integrated'> {
-  const plain = { args: ['-l'], env, integrated: false }
+  const kind = shellKind(shell)
+  const plain = { args: kind === 'elvish' ? [] : ['-l'], env, integrated: false }
   if (integration === null) return plain
-  switch (shellKind(shell)) {
+  switch (kind) {
     case 'zsh': {
       if (!isReadable(zshEnvFile(integration))) return plain
       const userDir = env.ZDOTDIR === undefined ? {} : { RETRO_TERM_ZDOTDIR: env.ZDOTDIR }
@@ -28,6 +29,9 @@ export function integrateShell(
     case 'nushell':
       // Marks, exit codes and the working directory are what it sends itself, unless the user has turned that off.
       return { args: ['--login'], env, integrated: true }
+    case 'elvish':
+      // It knows nothing of login shells, and older ones not even the flag.
+      return isReadable(integration.elvishInit) ? { args: ['-rc', integration.elvishInit], env, integrated: true } : plain
     case 'other':
       return plain
   }

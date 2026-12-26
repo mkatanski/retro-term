@@ -1,5 +1,5 @@
 import { FONT_SIZES, type PhosphorId } from '@shared/settings'
-import { CellFlag, createCellGrid, type CellGrid } from '../../contracts/cell-grid'
+import { CellFlag, createCellGrid, UNDERLINE_STYLES, underlineFlags, type CellGrid } from '../../contracts/cell-grid'
 import { toOklch } from '../../gpu/text/color-space'
 import { createTextLab, type Pixels, type TextLab } from '../../gpu/text/lab/show-text'
 import { PHOSPHORS, srgbToLinear, type LinearRgb } from '../../gpu/phosphor'
@@ -92,6 +92,38 @@ async function checkSeams(context: LabContext): Promise<void> {
   }
 }
 
+/** TEXT-11: every line goes on from cell to cell without a seam, and no two kinds look the same. */
+async function checkLines(context: LabContext): Promise<void> {
+  for (const font of FONT_SIZES) {
+    const lab = await createTextLab(withOptions(context, { font }))
+    const grid = gridOf(lab)
+    UNDERLINE_STYLES.forEach((style, row) => {
+      grid.flags.fill(CellFlag.DefaultFg | CellFlag.DefaultBg | underlineFlags(style), row * grid.cols, (row + 1) * grid.cols)
+    })
+    const { width, data } = await lab.read(grid)
+    const { originX, originY, cellWidth, cellHeight } = lab.pass.metrics
+    const px = (length: number): number => Math.round(length * context.dpr)
+    const [left, top, columns, height] = [px(originX), px(originY), px(cellWidth), px(cellHeight)]
+    const pictures = UNDERLINE_STYLES.map((style, row) => {
+      const column = (x: number): number[] => Array.from({ length: height }, (_, y) => data[((top + row * height + y) * width + left + x) * 4] ?? 0)
+      const cell = Array.from({ length: columns }, (_, x) => column(x))
+      const step = (x: number): number => Math.max(...column(x).map((value, y) => Math.abs(value - (column(x + 1)[y] ?? 0))))
+      for (let x = columns; x < columns * 6; x++) {
+        expect(column(x).every((value, y) => value === cell[x % columns]?.[y]), `TEXT-11: ${style} is not the same in every cell, font ${font}`)
+      }
+      if (style === 'curly') {
+        const within = Math.max(...Array.from({ length: columns - 1 }, (_, x) => step(x)))
+        expect(step(columns - 1) <= within, `TEXT-11: a seam in the wave, font ${font}`)
+      }
+      return cell.flat().join()
+    })
+    // At one px a dot of the font the wave is straight.
+    const isCoarse = px(cellWidth) === 5
+    expect(new Set(pictures).size === UNDERLINE_STYLES.length - (isCoarse ? 1 : 0), `TEXT-11: two kinds of line look the same, font ${font}`)
+    lab.pass.dispose()
+  }
+}
+
 /** CRT-05: 1.8 times the light at first, settled after 0.15 s, and no flash when the whole screen changes. */
 async function checkFlash(context: LabContext): Promise<void> {
   const lab = await createTextLab(withOptions(context, {}))
@@ -144,6 +176,7 @@ const scene: LabScene = {
     await checkAtlas(context)
     await checkTruecolor(context)
     await checkSeams(context)
+    await checkLines(context)
     await checkFlash(context)
     for (const phosphor of ['amber', 'green', 'ice'] as const) await checkEmojiHue(context, phosphor)
     const lab = await createTextLab(context)

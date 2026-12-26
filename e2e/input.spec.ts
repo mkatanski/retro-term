@@ -21,6 +21,20 @@ test('INPUT-02 Option+letter sends Polish letters as UTF-8 with no escape', asyn
   expect(await receivedLine(term, () => typeWithOption(term.page, POLISH))).toBe(hex(POLISH))
 })
 
+test('INPUT-21 the left Option is Alt, the right one types Polish letters', async ({ launch }) => {
+  const term = await launch({ settings: { optionAsAlt: 'left' } })
+  const { keyboard } = term.page
+  await term.start('stty raw -echo; print -r -- RAW; dd bs=1 count=4 2>/dev/null | xxd -p; stty sane')
+  await term.waitForText(/^RAW$/m)
+  await keyboard.down('AltLeft')
+  await keyboard.press('b')
+  await keyboard.up('AltLeft')
+  await keyboard.down('AltRight')
+  await typeWithOption(term.page, 'ą')
+  await keyboard.up('AltRight')
+  await term.waitForText(new RegExp(`${hex('\x1bbą')}`))
+})
+
 test('INPUT-03 a dead key composes a single letter', async ({ term }) => {
   const typed = await receivedLine(term, async () => {
     await compose(term.page, '´')

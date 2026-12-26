@@ -19,6 +19,8 @@ export interface Osd {
   readonly offer: (label: string, value: number | string, t: number) => boolean
   /** Anything else worth telling, such as "CHANNEL 2" or "COIL IS HOT". `seconds`: until it is gone, when that matters. */
   notice(text: string, t: number, seconds?: number): void
+  /** Takes back the last thing told: it no longer holds. */
+  clear(): void
   /** Shows this whenever there is nothing newer to tell, until it is null (LINK-03). */
   hold(note: HeldNote | null): void
   /** "BRIGHTNESS 60", or '' when hidden. */
@@ -50,6 +52,7 @@ const copyOf = (grid: CellGrid, revision: number): CellGrid => ({
   chars: grid.chars.slice(),
   fg: grid.fg.slice(),
   bg: grid.bg.slice(),
+  underlineColor: grid.underlineColor.slice(),
   flags: grid.flags.slice(),
   changedAt: grid.changedAt.slice(),
   revision,
@@ -81,6 +84,9 @@ export function createOsd(): Osd {
     },
     notice(text, t, seconds = HOLD_SECONDS + FADE_SECONDS) {
       say(text, [text], t, seconds - FADE_SECONDS)
+    },
+    clear() {
+      message = null
     },
     hold(note) {
       if (note === null) {

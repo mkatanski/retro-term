@@ -1,5 +1,6 @@
 import { acceleratorOf, belongsToMacOS } from '@shared/accelerator'
 import { commandWith, type ShortcutOverrides } from '@shared/commands'
+import type { OptionAsAlt } from '@shared/settings'
 import { isKey } from '../chassis/controls'
 import type { ScreenKind } from '../contracts/test-api'
 import { attachInput, createLiveLayout, type AttachedInput, type AttachInputOptions, type ScreenGeometry } from '../input'
@@ -38,8 +39,16 @@ export interface UserInputOptions {
   /** A key was pressed on the settings screen. */
   readonly onPanelKey: () => void
   readonly onPaste: () => void
+  /** A key of the terminal that is carried out here instead (SEL-06). */
+  readonly takesKey: NonNullable<AttachInputOptions['takesKey']>
+  /** Copy mode, while it reads with the mouse. */
+  readonly reader: NonNullable<AttachInputOptions['reader']>
   readonly links: NonNullable<AttachInputOptions['links']>
   readonly onMenu: (event: MouseEvent) => void
+  /** The mouse has selected something in the terminal, and let go. */
+  readonly onSelected: () => void
+  /** Which Option key is Alt (INPUT-21). */
+  readonly optionAsAlt: () => OptionAsAlt
   /** The mouse is there, CSS px in the window, or has left the window (null); `isPressed` while it holds a button. */
   readonly onPointer: (at: { readonly x: number; readonly y: number } | null, isPressed: boolean) => void
   /** Something happened that may be visible. */
@@ -53,13 +62,15 @@ export interface UserInput {
   setCovered(isCovered: boolean): void
   /** A drag may scroll on its own while the pointer rests. */
   readonly pointerIsDown: boolean
+  /** It is held for something of ours: a selection, a link, a knob. The program does not hear of it. */
+  readonly isDragging: boolean
   /** Milliseconds from each key event to the PTY write. */
   readonly latency: readonly number[]
 }
 
 /** Keyboard, mouse and focus of the window. */
 export function listenToUser(options: UserInputOptions): UserInput {
-  const { window, page, keys, shown, shortcuts, geometry, focusShown, onPresence, onWake, onTyped, onPanelKey, onPaste, links, onMenu, onPointer, onEvent } = options
+  const { window, page, keys, shown, shortcuts, geometry, focusShown, onPresence, onWake, onTyped, onPanelKey, onPaste, takesKey, reader, links, onMenu, onSelected, optionAsAlt, onPointer, onEvent } = options
   const { document, performance } = window
   const latency = createLatencyLog()
   const keyboard = createLiveLayout(window.navigator)
@@ -182,8 +193,12 @@ export function listenToUser(options: UserInputOptions): UserInput {
       geometry,
       onPaste,
       isShortcut: (event) => isShortcut(event) || isForMacOS(event),
+      takesKey,
       layout: keyboard.layout,
       links,
+      reader,
+      onSelected,
+      optionAsAlt,
       onMenu: (event) => {
         // The menu takes the release of the button for itself.
         pointerIsDown = false
@@ -216,6 +231,9 @@ export function listenToUser(options: UserInputOptions): UserInput {
     },
     get pointerIsDown() {
       return pointerIsDown
+    },
+    get isDragging() {
+      return pointerIsDown && attached?.isReporting !== true
     },
     latency: latency.values,
   }

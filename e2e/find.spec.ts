@@ -9,6 +9,7 @@ import { popUp, rightClick } from './support/pop-up'
 import type { Terminal } from './support/terminal'
 
 const field = (term: Terminal): Locator => term.page.getByRole('searchbox', { name: 'Find' })
+const copyMode = (term: Terminal): Locator => term.page.getByRole('application', { name: 'Copy mode' })
 const count = (term: Terminal): Locator => term.page.getByTestId('find-count')
 const firstRow = async (term: Terminal): Promise<string> => (await term.rows())[0] ?? ''
 
@@ -56,26 +57,64 @@ test('FIND-01 the matches are lit, the current one most of all', async ({ launch
   await expect.poll(async () => Math.abs((await light(older.row)) - dark) < dark * 0.1).toBe(true)
 })
 
-test('FIND-02 Return goes to older matches and Shift+Return to newer ones, around the ends', async ({ term }) => {
+test('FIND-05 Up and Cmd+G go to older matches, Down and Cmd+Shift+G to newer ones, around the ends', async ({ term }) => {
   await term.run(LISTING)
   await openFind(term, 'cat ')
   await expect(count(term)).toHaveText('4 of 4')
   await expectInView(term, 'cat 200')
   for (const [number, cat] of [[3, 150], [2, 100], [1, 50], [4, 200]] as const) {
-    await term.press('Enter')
+    await term.press('ArrowUp')
     await expect(count(term)).toHaveText(`${number} of 4`)
     await expectInView(term, `cat ${cat}`)
   }
-  await term.press('Shift+Enter')
+  await term.press('ArrowDown')
   await expect(count(term)).toHaveText('1 of 4')
   await expectInView(term, 'cat 50')
   await term.shortcut('Cmd+Shift+G')
   await expect(count(term)).toHaveText('2 of 4')
   await term.shortcut('Cmd+G')
   await expect(count(term)).toHaveText('1 of 4')
+  await term.copy()
+  await expect.poll(() => term.clipboard(), 'nothing is selected in the field').toBe('cat ')
+  await term.typeText('5')
+  await expect(count(term), 'the caret has stayed at the end').toHaveText('1 of 1')
 })
 
-test('FIND-02 Cmd+G goes on after the line is closed', async ({ term }) => {
+test('FIND-06 Return takes the current match into copy mode, where Cmd+C and y copy it', async ({ term }) => {
+  await term.run(LISTING)
+  await openFind(term, 'cat ')
+  await expect(count(term)).toHaveText('4 of 4')
+  await term.press('Enter')
+  await expect(copyMode(term)).toBeFocused()
+  await expect(field(term)).toBeHidden()
+  await expectInView(term, 'cat 200')
+  await term.copy()
+  await expect.poll(() => term.clipboard()).toBe('cat ')
+  await term.setClipboard('')
+  await term.press('y')
+  await expect.poll(() => term.clipboard()).toBe('cat ')
+  await expect(term.input).toBeFocused()
+  await expect.poll(() => term.lastLine()).toBe('ready>')
+})
+
+test('FIND-07 after Return one Escape leaves the match in view, and nothing lit or selected', async ({ term }) => {
+  await term.run(LISTING)
+  await openFind(term, 'cat 1')
+  await expect(count(term)).toHaveText('2 of 2')
+  await term.press('ArrowUp')
+  await expectInView(term, 'cat 100')
+  await term.press('Enter')
+  await expect(copyMode(term)).toBeFocused()
+  await term.press('Escape')
+  await expect(term.input).toBeFocused()
+  await expectInView(term, 'cat 100')
+  await term.setClipboard('as before')
+  await term.copy()
+  await expect.poll(() => term.clipboard()).toBe('as before')
+  await term.run('echo still here')
+})
+
+test('FIND-08 Cmd+G without the line opens copy mode at the next match of the last search', async ({ term }) => {
   await term.run(LISTING)
   await term.shortcut('Cmd+G')
   await expect(field(term), 'nothing was looked for yet').toBeFocused()
@@ -84,14 +123,18 @@ test('FIND-02 Cmd+G goes on after the line is closed', async ({ term }) => {
   await term.press('Escape')
   await expect(term.input).toBeFocused()
   await term.shortcut('Cmd+G')
+  await expect(copyMode(term)).toBeFocused()
   await term.shortcut('Cmd+G')
   await expectInView(term, 'cat 150')
-  await expect(field(term)).toBeHidden()
   await term.shortcut('Cmd+Shift+G')
   await expectInView(term, 'cat 200')
   await term.copy()
   await expect.poll(() => term.clipboard()).toBe('cat ')
+  await term.setClipboard('')
+  await term.press('Escape')
+  await term.copy()
   await term.run('echo still here')
+  expect(await term.clipboard(), 'no selection is left behind').toBe('')
 })
 
 test('FIND-03 Escape puts the view back where it was, and nothing that was typed reached the shell', async ({ term }) => {
@@ -108,19 +151,6 @@ test('FIND-03 Escape puts the view back where it was, and nothing that was typed
   await expect(term.input).toBeFocused()
   await term.press('Enter')
   await expect.poll(async () => (await term.lines()).slice(-2), 'the prompt was empty').toEqual(['ready>', 'ready>'])
-})
-
-test('FIND-03 after Return, Escape stays at the match and selects it', async ({ term }) => {
-  await term.run(LISTING)
-  await openFind(term, 'cat 1')
-  await expect(count(term)).toHaveText('2 of 2')
-  await term.press('Enter')
-  await expectInView(term, 'cat 100')
-  await term.press('Escape')
-  await expect(term.input).toBeFocused()
-  await expectInView(term, 'cat 100')
-  await term.copy()
-  await expect.poll(() => term.clipboard()).toBe('cat 1')
 })
 
 test('FIND-03 output goes on being read and counted while the line is open', async ({ term }) => {

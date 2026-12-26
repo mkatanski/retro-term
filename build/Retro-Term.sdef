@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<!-- The codes are those of src/main/scripting/dictionary.ts; a test compares them. -->
+<dictionary title="Retro-Term Terminology">
+  <suite name="Retro-Term Suite" code="RTrm" description="The monitor and its channels. Off until it is turned on in the settings: PROGRAMS, APPLESCRIPT.">
+    <class name="application" code="capp" description="The monitor.">
+      <property name="name" code="pnam" type="text" access="r" description="The name of the application."/>
+      <property name="version" code="vers" type="text" access="r" description="Its version."/>
+      <property name="shown channel" code="RTsc" type="channel" access="r" description="The channel on the tube."/>
+      <element type="channel" access="r"/>
+    </class>
+    <class name="channel" code="RTch" plural="channels" description="A shell of its own. &quot;channel 3&quot; is the one with the number 3, whether or not there is a channel 2; &quot;last channel&quot; is the one with the highest number.">
+      <property name="id" code="ID  " type="integer" access="r" description="Its number on the monitor, 1 to 8."/>
+      <property name="title" code="RTti" type="text" access="r" description="What its shell calls itself."/>
+      <property name="folder" code="RTfo" type="text" access="r" description="The POSIX path of the folder its shell is in, or missing value when it has not said."/>
+      <property name="shown" code="RTsh" type="boolean" access="r" description="Whether it is on the tube."/>
+      <property name="busy" code="RTbu" type="boolean" access="r" description="Whether a program runs in it."/>
+    </class>
+    <command name="count" code="corecnte" description="Say how many channels there are.">
+      <direct-parameter type="specifier" description="The channels to count."/>
+      <parameter name="each" code="kocl" type="type" optional="yes" hidden="yes"/>
+      <result type="integer"/>
+    </command>
+    <command name="exists" code="coredoex" description="Say whether there is such a channel.">
+      <direct-parameter type="any" description="The channel."/>
+      <result type="boolean"/>
+    </command>
+    <command name="new channel" code="RTrmNewC" description="Open a channel and show it.">
+      <parameter name="in folder" code="RTfo" type="text" optional="yes" description="The POSIX path of the folder its shell starts in; else that of the channel shown."/>
+      <result type="channel" description="The new channel."/>
+    </command>
+    <command name="show" code="RTrmShow" description="Put a channel on the tube.">
+      <direct-parameter type="channel" description="The channel."/>
+    </command>
+    <command name="close" code="coreclos" description="Close a channel. When a program runs in it, the user is asked instead, and the script gets an error.">
+      <direct-parameter type="channel" description="The channel."/>
+    </command>
+    <command name="press" code="RTrmPres" description="Carry out a command of the menu.">
+      <direct-parameter type="text" description="Its name in the menu, such as &quot;Degauss&quot;. Not Copy, nor what types into a channel."/>
+    </command>
+  </suite>
+</dictionary>

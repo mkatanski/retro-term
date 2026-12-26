@@ -33,6 +33,11 @@ export class Reveal {
     this.endsAt = -Infinity
   }
 
+  /** The whole picture has been written. */
+  isOver(t: number): boolean {
+    return t >= this.endsAt
+  }
+
   isRunning(t: number): boolean {
     return this.startedAt !== null && t < this.endsAt
   }

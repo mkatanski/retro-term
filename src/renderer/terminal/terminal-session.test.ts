@@ -100,6 +100,8 @@ describe('TerminalSession: TERM-08 replies', () => {
     ['status', '\x1b[5n', '\x1b[0n'],
     ['a mode', '\x1b[?2026$p', '\x1b[?2026;2$y'],
     ['pixel mouse, which we do not have', '\x1b[?1016$p', '\x1b[?1016;0$y'],
+    ['TEXT-09 clusters, which are always on', '\x1b[?2027$p', '\x1b[?2027;3$y'],
+    ['TEXT-09 clusters after a program turned them off', '\x1b[?2027l\x1b[?2027$p', '\x1b[?2027;3$y'],
   ])('answers a query for %s', async (_name, query, answer) => {
     const { sent, feed } = createTestSession()
     await feed(query)
@@ -134,7 +136,7 @@ describe('TerminalSession: TERM-08 replies', () => {
 
   it('NFR-09 answers nothing to clipboard, title and window queries', async () => {
     const { sent, feed } = createTestSession()
-    await feed('\x1b]2;rm -rf x\x07\x1b[21t\x1b[20t\x1b[18t\x1b[14t\x1b]52;c;?\x07\x1b]52;c;cm0=\x07\x1b]4;1;?\x07')
+    await feed('\x1b]2;rm -rf x\x07\x1b[21t\x1b[20t\x1b[18t\x1b[14t\x1b]52;c;?\x07\x1b]52;c;cm0=\x07\x1b]5;1;?\x07\x1b]12;?\x07')
     expect(sent).toEqual([])
   })
 })
@@ -168,6 +170,16 @@ describe('TerminalSession: events', () => {
     const run = (exit: string): string => `\x1b]133;A\x07% \x1b]133;B\x07cmd\r\n\x1b]133;C\x07out\r\n\x1b]133;D${exit}\x07`
     await feed(run(';0') + run(';1') + run(';130;aid=7') + run(''))
     expect(log).toEqual(['start', 'exit 0', 'start', 'exit 1', 'start', 'exit 130', 'start', 'exit 0'])
+  })
+
+  it('SCRIPT-03 knows whether the shell carries out a command', async () => {
+    const { session, feed } = createTestSession()
+    const told: boolean[] = []
+    for (const mark of ['', 'A', 'B', 'C', 'D;0', 'A', 'D', 'C', 'A']) {
+      await feed(`\x1b]133;${mark}\x07`)
+      told.push(session.isCommandRunning)
+    }
+    expect(told).toEqual([false, false, false, true, false, false, false, true, false])
   })
 
   it('SHELL-05 reports nothing for a prompt at which no command ran', async () => {

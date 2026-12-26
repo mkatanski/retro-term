@@ -2,6 +2,7 @@ import type { Locator } from '@playwright/test'
 import type { Rect } from '../src/renderer/chassis/layout'
 import { pageClockPasses } from './support/away'
 import { expect, test } from './support/fixtures'
+import { SettingsScreen } from './support/settings-screen'
 import type { Terminal } from './support/terminal'
 
 // The window, the registrar of global shortcuts and the Dock are doubles in main, which touch nothing and write
@@ -61,7 +62,7 @@ const expectGone = (term: Terminal): Promise<void> =>
 async function openWindowPage(term: Terminal): Promise<void> {
   await term.shortcut('Cmd+,')
   await term.expectScreen('settings')
-  await term.press('5')
+  await new SettingsScreen(term).page('Window')
   await expect(term.settingsPanel.getByRole('button', { name: 'Drop-down key' })).toBeFocused()
 }
 

@@ -15,6 +15,13 @@ export const HELP: Readonly<Record<string, string>> = {
   slowScan: 'Pictures appear line by line instead of at once.',
   idleMinutes: 'Shows the running processes when nothing happens.',
   radar: 'Closes this screen and shows the process radar.',
+  restoreChannels: 'After a restart: their numbers, shells and folders.',
+  selectionKeys: 'Y copies what the mouse has selected, once.',
+  copyOnSelect: 'Letting go of the mouse copies what it selected.',
+  confirmPaste: 'Asks first when pasted lines would run at once.',
+  secureInput: 'No other app can listen while a password is typed.',
+  optionAsAlt: 'This Option key sends ESC and types no accents.',
+  historyLines: 'A channel may take 18 MB for each 10 thousand.',
   sound: 'Every sound the monitor makes.',
   volume: 'Loudness of everything.',
   hum: 'Share of the mains hum in it.',
@@ -30,7 +37,9 @@ export const HELP: Readonly<Record<string, string>> = {
   shell: 'Channels opened from now on start it.',
   confirmClose: 'Asks first when a command is still running.',
   clipboardWrite: 'Programs may fill the clipboard, but never read it.',
+  pictureFiles: 'Programs may show a picture by naming its file.',
   api: 'Programs may work the monitor and draw on it.',
+  scripting: 'Scripts of apps may open, show and close channels.',
   button: 'What this key of the chassis does when it is pressed.',
   service: 'For a bug report. RETURN copies all the lines.',
   restore: 'Puts every setting and shortcut back. Asks first.',
@@ -48,6 +57,9 @@ export const SHELL_HELP = {
   /** Of a shell that gets no marks (SHELL-12). */
   plain: 'It runs, but the monitor does not see its commands.',
 } as const
+
+/** Where no script can reach the app. */
+export const SCRIPTING_HELP = { missing: 'This copy of the app was built without AppleScript.' } as const
 
 /** What the list of a key's meanings says about them. */
 export const BUTTON_HELP = {
@@ -73,6 +85,7 @@ export const WORDS: Readonly<Record<string, readonly string[]>> = {
   fontSize: ['font', 'zoom'],
   ligatures: ['font', 'arrows'],
   api: ['socket', 'game', 'sonar', 'sdk'],
+  scripting: ['automation', 'osascript', 'script'],
   clipboardWrite: ['clipboard', 'osc 52'],
   confirmClose: ['quit', 'job'],
   shell: ['zsh', 'bash', 'login'],
@@ -83,6 +96,14 @@ export const WORDS: Readonly<Record<string, readonly string[]>> = {
   bootSequence: ['start'],
   loadReaction: ['cpu'],
   slowScan: ['images', 'scan'],
+  restoreChannels: ['restart', 'session', 'tabs'],
+  selectionKeys: ['yank', 'vi', 'clipboard'],
+  copyOnSelect: ['clipboard', 'mouse'],
+  confirmPaste: ['clipboard', 'newline'],
+  secureInput: ['password', 'sudo', 'secure keyboard entry'],
+  optionAsAlt: ['meta', 'escape', 'accents'],
+  historyLines: ['scrollback', 'buffer', 'memory'],
+  pictureFiles: ['kitty', 'images'],
   idleMinutes: ['idle', 'processes', 'screensaver'],
   callAfter: ['notify', 'done'],
   callPrograms: ['bell', 'claude'],

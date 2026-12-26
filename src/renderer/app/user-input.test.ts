@@ -35,9 +35,11 @@ function setup(first: ScreenKind = 'terminal') {
     },
     onTyped: () => { log.push('typed') },
     onPanelKey: () => { log.push('panel key') },
-    onPaste: () => undefined,
+    takesKey: () => false, reader: () => null, onPaste: () => undefined,
     links: { pressed: () => null, open: () => undefined },
     onMenu: () => { log.push('menu') },
+    onSelected: () => { log.push('selected') },
+    optionAsAlt: () => 'off',
     onPointer: (at, isPressed) => { seen.push(at === null ? 'away' : `${at.x},${at.y}${isPressed ? ' pressed' : ''}`) },
     onEvent: () => undefined,
   })
@@ -70,6 +72,23 @@ describe('listenToUser', () => {
     app.knob.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 9, clientY: 10 }))
     document.documentElement.dispatchEvent(new PointerEvent('pointerleave'))
     expect(app.seen).toEqual(['5,6', '7,8 pressed', '9,10', 'away'])
+  })
+
+  it('INPUT-22 tells a drag of the user from one that the program of the terminal gets', async () => {
+    expect(app.user.isDragging).toBe(false)
+    press(app.surface)
+    expect(app.user.isDragging, 'selects').toBe(true)
+    mouse(app.surface, 'mouseup')
+    window.dispatchEvent(new PointerEvent('pointerup'))
+    expect(app.user.isDragging).toBe(false)
+    await app.one.feed('\x1b[?1002h\x1b[?1006h')
+    press(app.surface)
+    expect(app.user.pointerIsDown).toBe(true)
+    expect(app.user.isDragging, 'reported').toBe(false)
+    mouse(app.surface, 'mouseup')
+    window.dispatchEvent(new PointerEvent('pointerup'))
+    press(app.knob)
+    expect(app.user.isDragging, 'turns a knob').toBe(true)
   })
 
   it('CHAN-01 sends keys to the terminal shown only', () => {

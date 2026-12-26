@@ -12,6 +12,8 @@ export interface CellStyle {
   readonly dim: boolean
   /** Inverse or selected (but not both). */
   readonly swapped: boolean
+  /** Contrast on the raster below which text must not fall, where `fg` is an ANSI colour that a program has changed. */
+  readonly floor?: 'visible' | 'readable' | null
   /** The glyph is an area (block, Powerline) that has to match a neighbouring field, not text to be read. */
   readonly solid: boolean
 }
@@ -27,6 +29,8 @@ export const MIN_TEXT_CONTRAST = 3
 /** Target slightly above the promised minimum, so rounding on the GPU cannot fall below it. */
 const CONTRAST_TARGET = 3.02
 const READABLE_TARGET = 4.6
+/** The same for an ANSI colour that a program has made darker than ours are, with room for what has burnt in (TUBE-01). */
+const KEPT_TARGET = 4.9
 /** Contrast of text against background is offset by this much in the WCAG formula. */
 const AMBIENT = 0.05
 const BOLD_GAIN = 1.3
@@ -60,6 +64,8 @@ interface Limits {
   /** Least luminance of text on the bare raster. */
   readonly visible: number
   readonly readable: number
+  /** Least luminance of text in an ANSI colour that a program has changed. */
+  readonly kept: number
   /** Brightest light this tube gives. */
   readonly brightest: number
 }
@@ -70,6 +76,7 @@ function limitsOf(phosphor: Phosphor): Limits {
     base,
     visible: CONTRAST_TARGET * base - AMBIENT,
     readable: READABLE_TARGET * base - AMBIENT,
+    kept: KEPT_TARGET * base - AMBIENT,
     brightest: phosphor.monochrome ? luminance(phosphor.hot) : 1,
   }
 }
@@ -89,7 +96,7 @@ function readableOn(field: number, wanted: number, darker: boolean, free: boolea
 }
 
 /** In a one-phosphor tube a colour can only choose how hard the phosphor is driven, and tint it a little. */
-function monochromeColors({ fg, bg, bold, dim, solid }: CellStyle, phosphor: Phosphor): CellColors {
+function monochromeColors({ fg, bg, bold, dim, solid, floor = null }: CellStyle, phosphor: Phosphor): CellColors {
   const limits = limitsOf(phosphor)
   const textLuminance = luminance(phosphor.text)
   const light = (level: number, tint?: Tint): LinearRgb => phosphorLight(phosphor, level, tint)
@@ -111,7 +118,7 @@ function monochromeColors({ fg, bg, bold, dim, solid }: CellStyle, phosphor: Pho
     const drive = strength < READABLE_FROM
       ? lerp(visible, readable, strength / READABLE_FROM)
       : lerp(readable, brightest, (strength - READABLE_FROM) / (1 - READABLE_FROM))
-    level = drive ** 3
+    level = floor === 'readable' && bg === null ? Math.max(drive ** 3, limits.kept) : drive ** 3
   }
   if (bold) level = Math.min(limits.brightest, level * BOLD_GAIN)
   if (dim) level = Math.max(limits.visible, level * DIM_GAIN)
@@ -126,14 +133,14 @@ function monochromeColors({ fg, bg, bold, dim, solid }: CellStyle, phosphor: Pho
 }
 
 /** The colour tube shows what was asked for; only default and ANSI text is moved to where it can be read. */
-function fullColors({ fg, bg, bold, dim, solid }: CellStyle, phosphor: Phosphor): CellColors {
+function fullColors({ fg, bg, bold, dim, solid, floor = null }: CellStyle, phosphor: Phosphor): CellColors {
   const limits = limitsOf(phosphor)
   const field = bg === null ? null : hexToLinear(bg)
   const requested = fg === null ? phosphor.text : hexToLinear(fg)
   const hidden = fg !== null && fg === bg
-  const adjustable = !solid && !hidden && (fg === null || PALETTE_COLORS.has(fg))
+  const adjustable = !solid && !hidden && (fg === null || floor !== null || PALETTE_COLORS.has(fg))
   const original = luminance(requested)
-  let level = original
+  let level = adjustable && floor === 'readable' && field === null ? Math.max(original, limits.kept) : original
   if (bold && adjustable) level = Math.min(limits.brightest, level * BOLD_GAIN)
   if (dim) level = Math.max(Math.min(original, limits.visible), level * DIM_GAIN)
   if (adjustable) {

@@ -24,6 +24,7 @@ function setup() {
     osd: { show: note('osd') },
     panel: { settingsChanged: note('panel') },
     fitView: note('fit'),
+    fitHistory: note('history'),
   })
   const change = (patch: Partial<Settings>, by: 'monitor' | 'panel' | 'program' = 'monitor'): string[] => {
     log.length = 0
@@ -49,6 +50,10 @@ describe('createSettingsEffects', () => {
     const log = setup().change({ phosphor: 'green' })
     expect(log).toEqual(expect.arrayContaining(['osd PHOSPHOR GREEN 7', 'wobble 7', 'relay', 'one phosphor green', 'two phosphor green', 'page green full']))
     expect(setup().change({ glow: 1 })).not.toContain('relay')
+  })
+
+  it('TERM-16 another length of the history counts at once', () => {
+    expect(setup().change({ historyLines: 1_000 })).toContain('history')
   })
 
   it('PANEL-03 PANEL-09 the settings screen hears of every change, and its own ones are not announced', () => {

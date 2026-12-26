@@ -1,6 +1,6 @@
 import { readFileSync, renameSync } from 'node:fs'
 import { isRecord } from '../is-record'
-import { writeFileAtomic } from './write-file-atomic'
+import { ORDINARY_MODE, writeFileAtomic } from './write-file-atomic'
 
 /** A knob drag changes a setting many times a second; the disk sees it at most this often. */
 export const SAVE_DELAY_MS = 300
@@ -8,11 +8,13 @@ export const SAVE_DELAY_MS = 300
 /** A JSON object on disk. No problem with the file ever reaches the caller. */
 export class JsonFile {
   readonly #path: string
+  readonly #mode: number
   #unsaved: unknown
   #timer: NodeJS.Timeout | null = null
 
-  constructor(path: string) {
+  constructor(path: string, mode = ORDINARY_MODE) {
     this.#path = path
+    this.#mode = mode
   }
 
   /** The content, or undefined when there is none. A damaged file is kept next to it as `*.damaged`. */
@@ -39,7 +41,7 @@ export class JsonFile {
     clearTimeout(this.#timer)
     this.#timer = null
     try {
-      writeFileAtomic(this.#path, `${JSON.stringify(this.#unsaved, null, 2)}\n`)
+      writeFileAtomic(this.#path, `${JSON.stringify(this.#unsaved, null, 2)}\n`, this.#mode)
     } catch (error) {
       console.warn(`Could not save ${this.#path}:`, error)
     }

@@ -23,7 +23,16 @@ describe('the rows of the settings screen', () => {
   })
 
   it('PANEL-16 has a page for the shell, closing, the clipboard and the interface', () => {
-    expect(rowsOfPage('programs').map((row) => row.id)).toEqual(['shell', 'confirmClose', 'clipboardWrite', 'api'])
+    expect(rowsOfPage('programs').map((row) => row.id)).toEqual(['shell', 'confirmClose', 'clipboardWrite', 'pictureFiles', 'api', 'scripting'])
+  })
+
+  it('PANEL-18 has a page for selecting, pasting and typing', () => {
+    expect(rowsOfPage('typing').map((row) => row.id)).toEqual(['selectionKeys', 'copyOnSelect', 'confirmPaste', 'secureInput', 'optionAsAlt', 'historyLines'])
+    expect(rowsOfPage('behaviour').map((row) => row.id)).toContain('restoreChannels')
+    const row = rowOf('historyLines')
+    if (row === undefined) throw new Error('No row')
+    expect(valueText(row, DEFAULT_SETTINGS)).toBe('10')
+    expect(searchRows('password', DEFAULT_SETTINGS).map(({ id }) => id)).toEqual(['secureInput'])
   })
 
   it('PANEL-17 has the size of the chassis and the compact monitor on the page of the window', () => {

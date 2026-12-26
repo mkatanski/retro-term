@@ -9,8 +9,10 @@ import { luminance, meanColor, type Image, type Region } from './pixels'
 import type { Terminal } from './terminal'
 
 /** The stations of the dial, left to right; their digits open them. */
-export const PAGES = ['Picture', 'Behaviour', 'Sound', 'Calls', 'Window', 'Programs', 'Buttons', 'Keys', 'Service'] as const
+export const PAGES = ['Picture', 'Behaviour', 'Text & Keys', 'Sound', 'Calls', 'Window', 'Programs', 'Buttons', 'Keys', 'Service'] as const
 export type PageName = (typeof PAGES)[number]
+/** As the page calls itself in `data-page`. */
+export const pageId = (page: PageName): string => (page === 'Text & Keys' ? 'typing' : page.toLowerCase())
 
 /** Where things stand in a row, in cells (docs/design/settings-screen.md, section 2). */
 const LABEL = { col: 2, cols: 20 }
@@ -74,7 +76,7 @@ export class SettingsScreen {
   }
 
   tab(page: PageName): Locator {
-    return this.dialog.getByRole('tab', { name: page })
+    return this.dialog.getByRole('tab', { name: page, exact: true })
   }
 
   /** A row by the name of what it sets: a key of Settings, `key:` and a command, or a fact. */
@@ -127,7 +129,8 @@ export class SettingsScreen {
 
   /** Opens a page by its digit. */
   async page(page: PageName): Promise<void> {
-    await this.term.press(String(PAGES.indexOf(page) + 1))
+    // The tenth page is on 0.
+    await this.term.press(String((PAGES.indexOf(page) + 1) % 10))
     await expect(this.tab(page)).toHaveAttribute('aria-selected', 'true')
   }
 

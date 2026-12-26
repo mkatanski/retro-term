@@ -145,6 +145,13 @@ describe.each(PHOSPHOR_IDS)('ghostGain in %s (TUBE-01)', (id) => {
     })
   })
 
+  it('COLOR-07 COLOR-04 holds there, too, for ANSI colours that a program has made as dark as can be', () => {
+    for (const [floor, needed] of [['readable', 4.5], ['visible', 3]] as const) {
+      const text = luminance(resolveCellColors({ fg: 0, bg: null, bold: false, dim: false, swapped: false, solid: false, floor }, phosphor).glyph)
+      expect((text + raster + ghost + 0.05) / (raster + ghost + 0.05), floor).toBeGreaterThanOrEqual(needed)
+    }
+  })
+
   it('is off at 0 and without effects, and weaker in between', () => {
     expect(ghostGain(id, 0, 1)).toBe(0)
     expect(ghostGain(id, 1, 0)).toBe(0)

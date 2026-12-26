@@ -1,7 +1,10 @@
 import type { Settings } from '@shared/settings'
 import type { RoundRect } from '../chassis/layout'
 import type { ScreenKind } from '../contracts/test-api'
-import type { FindElements } from '../find'
+import type { LineElements } from '../find'
+import type { PaletteElements } from '../palette'
+import type { Progress } from '../progress'
+import { createProgressBar } from './progress-bar'
 
 export interface Page {
   readonly canvas: HTMLCanvasElement
@@ -11,20 +14,25 @@ export interface Page {
   readonly mirror: HTMLElement
   /** A screen reader reads out what is put here. */
   readonly announcer: HTMLElement
-  readonly find: FindElements
+  readonly find: LineElements
+  readonly palette: PaletteElements
   readonly message: HTMLElement
   /** What the radar shows, in words. It has the focus meanwhile, so that no input method takes the key that ends it. */
   readonly radar: HTMLElement
   readonly setState: (state: string) => void
   /** The terminal can only be reached while it is shown. */
   setScreen(screen: ScreenKind): void
-  /** Nothing can give the keyboard to the shell while the find line is there. */
-  setFinding(isOpen: boolean): void
+  /** Nothing can give the keyboard to the shell while the find line, copy mode or the palette has it. */
+  setBusy(isBusy: boolean): void
   readonly setChannel: (number: number) => void
   readonly setTitle: (title: string) => void
   setSettings(settings: Settings): void
   setOsd(text: string): void
   setRadar(text: string): void
+  /** For every frame; null for none. */
+  readonly setProgress: (progress: Progress | null) => void
+  /** '' while secure keyboard entry is off (SEC-02). */
+  readonly setSecureInput: (text: string) => void
   placeSurface(screen: RoundRect): void
   readonly focusInput: () => void
 }
@@ -42,6 +50,7 @@ export function findPage(document: Document): Page {
   const mirror = find('terminal-mirror', HTMLElement)
   const osd = find('osd', HTMLElement)
   const radar = find('radar', HTMLElement)
+  const secureInput = find('secure-input', HTMLElement)
   /** Writes only on change: these run every frame. */
   const say = (element: HTMLElement, text: string): void => {
     if (element.textContent !== text) element.textContent = text
@@ -53,7 +62,13 @@ export function findPage(document: Document): Page {
     surface,
     mirror,
     announcer: find('announcer', HTMLElement),
-    find: { line: find('find-line', HTMLElement), input: find('find', HTMLInputElement), count: find('find-count', HTMLElement) },
+    find: {
+      line: find('find-line', HTMLElement), input: find('find', HTMLInputElement), count: find('find-count', HTMLElement),
+      copy: { keys: find('copy-mode', HTMLElement), status: find('copy-line', HTMLElement) },
+    },
+    palette: {
+      line: find('palette', HTMLElement), input: find('palette-field', HTMLInputElement), list: find('palette-list', HTMLElement), count: find('palette-count', HTMLElement),
+    },
     message: find('message', HTMLElement),
     radar,
     setState(state) {
@@ -65,8 +80,8 @@ export function findPage(document: Document): Page {
       input.inert = isCovered
       mirror.inert = isCovered
     },
-    setFinding(isOpen) {
-      input.inert = isOpen
+    setBusy(isBusy) {
+      input.inert = isBusy
     },
     setChannel(number) {
       root.dataset.channel = String(number)
@@ -80,6 +95,8 @@ export function findPage(document: Document): Page {
     },
     setOsd: (text) => { say(osd, text) },
     setRadar: (text) => { say(radar, text) },
+    setProgress: createProgressBar(find('progress', HTMLElement)),
+    setSecureInput: (text) => { say(secureInput, text) },
     placeSurface({ x, y, width, height, radius }) {
       Object.assign(surface.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`, borderRadius: `${radius}px` })
     },

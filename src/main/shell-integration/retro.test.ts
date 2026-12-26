@@ -184,7 +184,8 @@ describe('API-09 the folder of commands', () => {
     const env = { HOME: home.path, ...pathWith(commands, SYSTEM) }
     expect(await run('/bin/sh', ['-c', 'cd "$HOME" && exec "$@"', 'sh', file, ...args], env)).toMatchObject({ code: 0, out: 'fine\n' })
     home.remove()
-  })
+    // In a new home the make of macOS looks for its tools anew, which takes long on a busy machine.
+  }, 60_000)
 
   it('is left out when it cannot be written', () => {
     const plain = join(plainDir, 'file')

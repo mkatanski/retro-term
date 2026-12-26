@@ -1,3 +1,6 @@
+export { ariaShortcut, plusText, spokenShortcut } from './catalog/caps'
+export { PAGE_SHORT, pageName, ROWS, type Row } from './catalog/rows'
+export { valueText } from './catalog/values'
 export { worksWithSettingsOpen } from './commands'
 export { panelFontSize, WIDE_COLS, WIDE_ROWS } from './panel-font-size'
 export { createSettingsPanel } from './settings-panel'

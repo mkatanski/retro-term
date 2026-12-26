@@ -1,2 +1,5 @@
+export { createPictureFiles } from './picture-files'
+export { createComposer } from './frame-composer'
+export { createLightMeter } from './frame-light'
 export { createImageLayer, type ImageLayer, type ImageLayerOptions } from './image-layer'
 export { createImageStore, type ImageStore, type ImageStoreOptions } from './image-store'

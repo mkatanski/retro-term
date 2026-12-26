@@ -23,8 +23,8 @@ export interface ShellLauncherOptions {
 /** Decides anew for every session how to start the user's shell. */
 export function createShellLauncher(options: ShellLauncherOptions): (request: LaunchRequest) => ShellLaunch {
   const { env, home, accountShell, chosenShell, version, lang, integration, extraEnv = () => ({}) } = options
-  return ({ id, cwd }) => {
-    const file = findShell({ env, chosen: chosenShell(), account: accountShell }, isExecutableFile)
+  return ({ id, cwd, shell }) => {
+    const file = findShell({ env, before: shell, chosen: chosenShell(), account: accountShell }, isExecutableFile)
     const shellEnv = { ...buildShellEnv({ inherited: env, shell: file, version, lang }), ...extraEnv(id) }
     return { file, name: basename(file), cwd: [cwd, home].find((folder) => folder !== null && canStartIn(folder)) ?? '/', ...integrateShell(file, shellEnv, integration) }
   }

@@ -72,3 +72,45 @@ describe('KBD-01 key reports', () => {
     expect(setup(31).reports.down(event('Dead', 'KeyE', { altKey: true }))).toBeNull()
   })
 })
+
+describe('INPUT-21 an Option key that is Alt', () => {
+  const pressed = (flags: number, key: string, code: string, extra: Partial<KeyEventLike> = {}): string | undefined =>
+    setup(flags).reports.down(event(key, code, { altKey: true, ...extra }), true)?.data
+
+  it.each<[string, string, string, Partial<KeyEventLike>, string]>([
+    ['a letter', '∫', 'KeyB', {}, '\x1bb'],
+    ['with Shift', 'ı', 'KeyB', { shiftKey: true }, '\x1bB'],
+    ['with Caps Lock', 'ı', 'KeyB', { getModifierState: (name) => name === 'CapsLock' }, '\x1bB'],
+    ['a sign', '≥', 'Period', {}, '\x1b.'],
+    ['a sign with Shift', '˘', 'Period', { shiftKey: true }, '\x1b>'],
+    ['with Ctrl', 'å', 'KeyA', { ctrlKey: true }, '\x1b\x01'],
+    ['a dead key', 'Dead', 'KeyN', { keyCode: 229 }, '\x1bn'],
+    ['Enter', 'Enter', 'Enter', {}, '\x1b\r'],
+    ['Tab', 'Tab', 'Tab', {}, '\x1b\t'],
+    ['Backspace', 'Backspace', 'Backspace', {}, '\x1b\x7f'],
+    ['the arrows still go by words', 'ArrowLeft', 'ArrowLeft', {}, '\x1bb'],
+  ])('sends ESC and the key: %s', (_, key, code, extra, bytes) => {
+    expect(pressed(0, key, code, extra)).toBe(bytes)
+  })
+
+  it('leaves the keys of the menu and of an input method alone', () => {
+    expect(pressed(0, '∫', 'KeyB', { metaKey: true })).toBeUndefined()
+    expect(pressed(0, 'に', 'KeyN', { isComposing: true, keyCode: 229 })).toBeUndefined()
+  })
+
+  it('is reported as a modifier to a program that uses the kitty protocol', () => {
+    expect(pressed(1, '∫', 'KeyB')).toBe(`${CSI}98;3u`)
+    expect(pressed(1, '‡', 'Digit7', { shiftKey: true })).toBe(`${CSI}55;4u`)
+    expect(pressed(5, '‡', 'Digit7', { shiftKey: true })).toBe(`${CSI}55:38;4u`)
+    expect(pressed(31, 'Dead', 'KeyE', { keyCode: 229 }), 'without a text').toBe(`${CSI}101;3u`)
+    expect(pressed(2, '∫', 'KeyB'), 'only releases were asked for').toBe('\x1bb')
+  })
+
+  it('tells of the release with the key that was pressed', () => {
+    const { reports } = setup(10)
+    reports.down(event('∫', 'KeyB', { altKey: true }), true)
+    expect(reports.up(event('∫', 'KeyB', { altKey: true }), true)).toBe(`${CSI}98;3:3u`)
+    reports.down(event('∫', 'KeyB', { altKey: true }), true)
+    expect(reports.up(event('b', 'KeyB'), false), 'Option was let go first').toBe(`${CSI}98;1:3u`)
+  })
+})

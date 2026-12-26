@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { OptionAsAlt } from '@shared/settings'
 import { computeLayout } from '../chassis/layout'
 import type { GridMetrics } from '../contracts/render'
 import { CURVATURE_FULL } from '../gpu/crt-geometry'
@@ -21,6 +22,8 @@ let surface: HTMLDivElement
 let input: AttachedInput
 let activity: string[]
 let pastes: number
+let selected: string[]
+let optionAsAlt: OptionAsAlt
 
 beforeEach(() => {
   test = createTestSession(COLS, ROWS)
@@ -29,6 +32,8 @@ beforeEach(() => {
   document.body.replaceChildren(textarea, surface)
   activity = []
   pastes = 0
+  selected = []
+  optionAsAlt = 'off'
   input = attachInput({
     textarea,
     surface,
@@ -36,6 +41,8 @@ beforeEach(() => {
     geometry: () => ({ layout, metrics, curvature: CURVATURE_FULL, sag: 0 }),
     onActivity: (kind) => activity.push(kind),
     onPaste: () => { pastes += 1 },
+    optionAsAlt: () => optionAsAlt,
+    onSelected: () => { selected.push(test.session.selection.text()) },
   })
 })
 
@@ -255,6 +262,77 @@ describe('attachInput: INPUT-03 composition', () => {
   })
 })
 
+describe('attachInput: INPUT-21 Option as Alt', () => {
+  const option = (side: 'Left' | 'Right', type: 'keydown' | 'keyup' = 'keydown'): void => {
+    textarea.dispatchEvent(new KeyboardEvent(type, { key: 'Alt', code: `Alt${side}`, altKey: type === 'keydown', bubbles: true, cancelable: true }))
+  }
+  const composition = (type: string, data: string): void => { textarea.dispatchEvent(new CompositionEvent(type, { bubbles: true, data })) }
+
+  it('sends ESC and the letter with the side that was chosen, and what the layout gives with the other', () => {
+    optionAsAlt = 'left'
+    option('Left')
+    key({ key: '∫', code: 'KeyB', altKey: true })
+    option('Left', 'keyup')
+    option('Right')
+    key({ key: 'ą', code: 'KeyA', altKey: true })
+    option('Right', 'keyup')
+    expect(test.sent.filter(Boolean)).toEqual(['\x1bb', 'ą'])
+  })
+
+  it.each<[OptionAsAlt, string, string]>([['off', '∫', '∫'], ['right', '∫', '\x1bb'], ['both', '\x1bb', '\x1bb']])('%s', (sides, left, right) => {
+    optionAsAlt = sides
+    for (const side of ['Left', 'Right'] as const) {
+      option(side)
+      key({ key: '∫', code: 'KeyB', altKey: true })
+      option(side, 'keyup')
+    }
+    expect(test.sent.filter(Boolean)).toEqual([left, right])
+  })
+
+  it('begins no accent: while it is held the field takes no text, and a dead key is a key', () => {
+    optionAsAlt = 'left'
+    option('Left')
+    expect(textarea.readOnly).toBe(true)
+    expect(key({ key: 'Dead', code: 'KeyE', altKey: true, keyCode: 229 })).toBe(false)
+    option('Left', 'keyup')
+    expect(textarea.readOnly).toBe(false)
+    option('Right')
+    expect(textarea.readOnly).toBe(false)
+    expect(key({ key: 'Dead', code: 'KeyE', altKey: true, keyCode: 229 })).toBe(true)
+    expect(test.sent.filter(Boolean)).toEqual(['\x1be'])
+  })
+
+  it('drops an accent that began all the same, without a word to the program about the focus', async () => {
+    await test.frame('\x1b[?1004h')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    textarea.focus()
+    test.sent.length = 0
+    optionAsAlt = 'both'
+    option('Left')
+    key({ key: 'Dead', code: 'KeyE', altKey: true, keyCode: 229 })
+    composition('compositionstart', '')
+    composition('compositionupdate', '´')
+    textarea.addEventListener('blur', () => { composition('compositionend', '´') }, { once: true })
+    vi.runAllTimers()
+    option('Left', 'keyup')
+    expect(document.activeElement).toBe(textarea)
+    expect(textarea.value).toBe('')
+    key({ key: 'x', code: 'KeyX' })
+    expect(test.sent.filter(Boolean)).toEqual(['\x1be', 'x'])
+  })
+
+  it('forgets the key when the keyboard goes to somebody else', () => {
+    optionAsAlt = 'both'
+    textarea.focus()
+    option('Left')
+    textarea.blur()
+    expect(textarea.readOnly).toBe(false)
+    textarea.focus()
+    key({ key: '∫', code: 'KeyB', altKey: true })
+    expect(test.sent.filter(Boolean)).toEqual(['∫'])
+  })
+})
+
 describe('attachInput: clipboard and focus', () => {
   it('INPUT-07 hands a paste to the app instead of typing the system clipboard', () => {
     expect(textarea.dispatchEvent(new Event('paste', { bubbles: true, cancelable: true }))).toBe(false)
@@ -351,6 +429,91 @@ describe('attachInput: INPUT-05 selecting with the mouse', () => {
     expect(test.session.selection.text().split('\n').at(-1)).toBe('n1')
     mouse(window, 'mouseup', {})
     expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('attachInput: INPUT-20 what the mouse has selected', () => {
+  beforeEach(() => test.frame('git commit -m x\r\nsecond line'))
+
+  it('is told of when the button is let go, and not after a mere click', () => {
+    down(4, 0)
+    up(4, 0)
+    expect(selected).toEqual([])
+    down(4, 0)
+    move(9, 0)
+    expect(selected).toEqual([])
+    up(9, 0)
+    down(6, 0, { detail: 2 })
+    up(6, 0)
+    down(6, 0, { detail: 3 })
+    up(6, 0)
+    expect(selected).toEqual(['commit', 'commit', 'git commit -m x'])
+  })
+
+  it('is told of, too, when the button was released where nobody saw it', () => {
+    down(4, 0)
+    move(6, 0)
+    move(9, 0, { buttons: 0 })
+    expect(selected).toEqual(['com'])
+  })
+})
+
+describe('attachInput: INPUT-16 a click into the command', () => {
+  beforeEach(() => test.frame('\x1b]133;A;cl=m\x07% \x1b]133;B\x07git commit'))
+  const LEFT_5 = '\x1b[D'.repeat(5)
+
+  it('moves the cursor of the shell when the button is let go', () => {
+    down(7, 0)
+    expect(test.sent).toEqual([])
+    up(7, 0)
+    expect(test.sent).toEqual([LEFT_5])
+  })
+
+  it.each<[string, MouseEventInit]>([
+    ['Shift', { shiftKey: true }], ['Option', { altKey: true }], ['Cmd', { metaKey: true }], ['Ctrl', { ctrlKey: true }],
+    ['a second click', { detail: 2 }], ['another button', { button: 1 }],
+  ])('is left alone with %s', (_, init) => {
+    down(7, 0, init)
+    up(7, 0, init)
+    expect(test.sent).toEqual([])
+  })
+
+  it('is left alone after a drag, also one that comes back', () => {
+    down(7, 0)
+    move(9, 0)
+    up(9, 0)
+    down(7, 0)
+    move(9, 0)
+    move(7, 0)
+    up(7, 0)
+    expect(test.sent).toEqual([])
+  })
+
+  it('belongs to a program that has asked for the mouse', async () => {
+    await test.frame('\x1b[?1000h\x1b[?1006h')
+    down(7, 0)
+    up(7, 0)
+    expect(test.sent).toEqual(['\x1b[<0;8;1M', '\x1b[<0;8;1m'])
+  })
+})
+
+describe('attachInput: INPUT-19 Cmd and three clicks', () => {
+  const click = (col: number, row: number, detail: number): void => {
+    down(col, row, { detail, metaKey: true })
+    up(col, row, { detail, metaKey: true })
+  }
+
+  it('select all that the command there has printed', async () => {
+    await test.frame('\x1b]133;A\x07% one\r\n\x1b]133;C\x07first row\r\nsecond\r\n\x1b]133;D;0\x07\x1b]133;A\x07% ')
+    for (const detail of [1, 2, 3]) click(2, 1, detail)
+    expect(test.session.selection.text()).toBe('first row\nsecond')
+    expect(test.session.selection.isFresh, 'y copies it').toBe(true)
+  })
+
+  it('do nothing more where the shell has set no marks', async () => {
+    await test.frame('% one\r\nfirst row\r\nsecond')
+    for (const detail of [1, 2, 3]) click(2, 1, detail)
+    expect(test.session.selection.text()).toBe('first')
   })
 })
 

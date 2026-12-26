@@ -66,7 +66,7 @@ test('INPUT-12 the right button opens a menu that works the terminal', async ({ 
   await term.run("clear; print -r -- 'alpha beta'")
   const word = await term.findCell('beta', /^alpha/)
   await rightClick(term, word)
-  await expect.poll(() => popUp(term)).toEqual({ shown: 1, labels: ['Copy', 'Paste', 'Select All', '-', 'Find', '-', 'Clear'], disabled: ['Copy'] })
+  await expect.poll(() => popUp(term)).toEqual({ shown: 1, labels: ['Look Up "beta"', '-', 'Copy', 'Paste', 'Select All', '-', 'Find', '-', 'Clear'], disabled: ['Copy'] })
   await term.clickCell({ row: word.row, col: word.col + 1 }, { clickCount: 2 })
   await rightClick(term, { row: word.row, col: 1 })
   await expect.poll(async () => (await popUp(term)).disabled).toEqual([])

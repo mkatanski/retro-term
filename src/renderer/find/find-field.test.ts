@@ -19,6 +19,7 @@ beforeEach(() => {
   field = createFindField({ line, input, count }, {
     onEdit: () => { events.push(`edit ${field.state.text}`) },
     onStep: (direction) => { events.push(direction === -1 ? 'older' : 'newer') },
+    onAccept: () => { events.push('accept') },
     onClose: () => { events.push('close') },
   })
 })
@@ -79,16 +80,16 @@ describe('FIND-01 the field', () => {
   })
 })
 
-describe('FIND-02 the keys of the field', () => {
-  it('Return goes to older matches, Shift+Return to newer ones, Escape closes', () => {
+describe('FIND-05 FIND-06 the keys of the field', () => {
+  it('Up goes to older matches, Down to newer ones, Return takes the current one, Escape closes', () => {
     field.open('')
-    expect([key('Enter'), key('Enter', { shiftKey: true }), key('Escape'), key('Tab')]).toEqual([false, false, false, false])
-    expect(events).toEqual(['older', 'newer', 'close'])
+    expect([key('ArrowUp'), key('ArrowDown'), key('Enter'), key('Escape'), key('Tab')]).toEqual([false, false, false, false, false])
+    expect(events).toEqual(['older', 'newer', 'accept', 'close'])
   })
 
   it('leaves the others to the field, and all of them to an input method', () => {
     field.open('')
-    expect([key('a'), key('ArrowLeft'), key('Backspace')]).toEqual([true, true, true])
+    expect([key('a'), key('ArrowLeft'), key('Backspace'), key('ArrowUp', { shiftKey: true }), key('ArrowDown', { metaKey: true })]).toEqual([true, true, true, true, true])
     expect([key('Enter', { isComposing: true }), key('Escape', { keyCode: 229 })]).toEqual([true, true])
     expect(events).toEqual([])
   })

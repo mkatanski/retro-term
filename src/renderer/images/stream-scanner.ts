@@ -7,8 +7,11 @@ export interface PayloadReader {
   readonly allowance: { left: number }
   /** Takes characters from `from` on; returns the index of the first one that cannot be part of the data, or `to`. */
   read(text: string, from: number, to: number): number
-  /** The sequence is complete. Returns what the terminal has to parse in its place. */
-  end(): string
+  /**
+   * The sequence is complete. Returns what the terminal has to parse in its place. When that takes a while, everything
+   * behind it waits, too.
+   */
+  end(): string | Promise<string>
   /** The sequence was cut off, damaged or too long. Returns what the terminal has to parse in its place. */
   drop(): string
 }
@@ -26,6 +29,8 @@ export interface StreamScannerOptions {
   /** The terminal is about to start over (RIS). */
   readonly reset: () => void
 }
+
+type Write = (text: string) => void
 
 interface Introducer {
   readonly pattern: RegExp
@@ -125,23 +130,65 @@ export class StreamScanner {
   private held = ''
   private sequence: Sequence | null = null
   private out = ''
+  /** What the sequence that has just ended still has to find out. */
+  private pause: Promise<string> | null = null
+  /** The output stands still until that is known; what has arrived since is in the queue. */
+  private isWaiting = false
+  private isClosed = false
+  private readonly queue: { readonly data: string; readonly write: Write }[] = []
 
   constructor(options: StreamScannerOptions) {
     this.options = options
   }
 
-  /** Returns what the terminal has to parse: `data` itself where there is nothing to take out. */
-  scan(data: string): string {
+  /** Passes on what the terminal has to parse, once for each piece and in order: `data` itself where there is nothing to take out. */
+  scan(data: string, write: Write): void {
+    if (this.isWaiting) {
+      this.queue.push({ data, write })
+      return
+    }
     if (this.sequence === null && this.held === '') {
       INTERESTING.lastIndex = 0
-      if (!INTERESTING.test(data)) return data
+      if (!INTERESTING.test(data)) {
+        write(data)
+        return
+      }
     }
     const text = this.held + data
     this.held = ''
+    this.work(text, 0, write)
+  }
+
+  /** What still waits is not needed any more. */
+  dispose(): void {
+    this.isClosed = true
+    this.queue.length = 0
+  }
+
+  private work(text: string, from: number, write: Write): void {
+    let at = from
+    while (at < text.length) {
+      at = this.sequence === null ? this.search(text, at) : this.resume(text, at, this.sequence)
+      const { pause } = this
+      if (pause === null) continue
+      this.pause = null
+      this.isWaiting = true
+      const next = at
+      void pause.catch(() => '').then((result) => { this.goOn(result, text, next, write) })
+      return
+    }
+    const { out } = this
     this.out = ''
-    let at = 0
-    while (at < text.length) at = this.sequence === null ? this.search(text, at) : this.resume(text, at, this.sequence)
-    return this.out
+    write(out)
+  }
+
+  private goOn(result: string, text: string, at: number, write: Write): void {
+    if (this.isClosed) return
+    this.isWaiting = false
+    this.out += result
+    this.work(text, at, write)
+    // Whatever has to wait again goes back into the queue, in the same order.
+    for (const waiting of this.queue.splice(0)) this.scan(waiting.data, waiting.write)
   }
 
   private search(text: string, from: number): number {
@@ -288,7 +335,9 @@ export class StreamScanner {
   }
 
   private finish(next: number): number {
-    this.out += this.sequence?.reader?.end() ?? ''
+    const result = this.sequence?.reader?.end() ?? ''
+    if (typeof result === 'string') this.out += result
+    else this.pause = result
     this.sequence = null
     return next
   }

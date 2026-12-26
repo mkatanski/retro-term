@@ -1,4 +1,5 @@
-export { createFind, type Find, type FindOptions, type FindTarget, type FindTerminal } from './find'
-export { createFindOverlay, type FindPicture } from './find-overlay'
-export type { FindElements } from './find-field'
+export { createFind, type Find, type FindOptions, type FindTarget, type FindTerminal, type LineElements } from './find'
+export { drawField, lettersOf, widthOf, type FieldState, type Letter } from './draw-field'
+export { createFindField, type FindElements } from './find-field'
+export { copyOf, createFindOverlay, type FindPicture } from './find-overlay'
 export { Hunt, type Direction } from './hunt'

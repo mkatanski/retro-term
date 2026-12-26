@@ -6,11 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryClipboard } from './clipboard/clipboard'
 import { connectWindow, type WindowServices } from './connect-window'
 import { readRunMode } from './run-mode'
+import { receiveAppleEvents } from './scripting/apple-events'
 import { SettingsStore } from './settings/settings-store'
 import { FakeRegistrar } from './shortcuts/fake-registrar'
 
 /** Stands in for macOS and Electron, so that the wiring of a real run can be tried without touching either. */
-const mac = vi.hoisted((): Mac => ({ log: [], active: true, busy: 0, listed: 0, app: null, screen: null, shortcuts: null, power: null, answerDialog: null }))
+const mac = vi.hoisted((): Mac => ({ log: [], active: true, busy: 0, listed: 0, app: null, screen: null, shortcuts: null, power: null, answerDialog: null, password: null }))
 interface Mac {
   /** What the user would notice. */
   readonly log: string[]
@@ -25,6 +26,8 @@ interface Mac {
   readonly power: unknown
   /** Presses a button of the dialog that is open. */
   answerDialog: ((button: number) => void) | null
+  /** The terminal in which a program reads a password. */
+  password: string | null
 }
 
 vi.mock('electron', () => ({
@@ -47,6 +50,7 @@ vi.mock('node:os', () => ({
   hostname: () => 'mac.local',
   cpus: () => [{ times: { user: mac.busy, nice: 0, sys: 0, irq: 0, idle: performance.now() * 2 - mac.busy } }],
 }))
+vi.mock('./secure-input/password-probe', () => ({ createPasswordProbe: () => (terminal: string) => Promise.resolve(terminal === mac.password) }))
 vi.mock('./system/list-processes', () => ({ listProcesses: () => Promise.resolve([{ pid: ++mac.listed }]) }))
 
 const HOME = { x: 200, y: 150, width: 1000, height: 700 }
@@ -81,6 +85,7 @@ class FakeWindow extends EventEmitter {
   setFullScreenable(): void { /* As above. */ }
   setFullScreen(on: boolean): void { mac.log.push(`full screen ${on}`) }
   minimize(): void { mac.log.push('minimize') }
+  setProgressBar(share: number): void { mac.log.push(`bar ${share}`) }
   show(): void {
     if (this.visible) return
     this.visible = true
@@ -110,6 +115,7 @@ describe('connectWindow in a real run', () => {
   let services: WindowServices
   let power: EventEmitter
   let jobs: string[]
+  let menuChanges: number
 
   const sentOn = (channel: string): unknown[] => sent.filter(([name]) => name === channel).map(([, payload]) => payload)
   const setActive = (active: boolean): void => {
@@ -121,13 +127,16 @@ describe('connectWindow in a real run', () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
-    Object.assign(mac, { log: [], active: true, busy: 0, listed: 0, answerDialog: null })
+    Object.assign(mac, { log: [], active: true, busy: 0, listed: 0, answerDialog: null, password: null })
     app = Object.assign(new EventEmitter(), {
       isPackaged: true,
+      name: 'Retro-Term',
+      getVersion: () => '5.0.0',
       isActive: () => mac.active,
       focus: () => { setActive(true) },
       hide: () => { setActive(false) },
       setActivationPolicy: () => undefined,
+      setSecureKeyboardEntryEnabled: (on: boolean) => { mac.log.push(`secure ${on}`) },
       dock: {
         bounce: () => mac.log.push('bounce'),
         cancelBounce: () => undefined,
@@ -147,6 +156,7 @@ describe('connectWindow in a real run', () => {
     shortcuts = new FakeRegistrar()
     power = new EventEmitter()
     jobs = []
+    menuChanges = 0
     Object.assign(mac, { app, screen, shortcuts, power })
     window = new FakeWindow()
     settings = new SettingsStore({ read: () => DEFAULT_SETTINGS, save: () => undefined })
@@ -158,6 +168,11 @@ describe('connectWindow in a real run', () => {
       clipboard: createMemoryClipboard(),
       send: (channel, payload) => sent.push([channel, payload]),
       jobs: () => Promise.resolve(jobs),
+      terminalOf: (id) => (id === 'gone' ? null : `/dev/${id}`),
+      onSecureInput: () => { menuChanges += 1 },
+      home: '/Users/me',
+      jobOf: () => Promise.resolve(null),
+      appleEvents: receiveAppleEvents(null),
     })
   })
   afterEach(() => {
@@ -267,6 +282,28 @@ describe('connectWindow in a real run', () => {
     expect(mac.log).toEqual(['badge 1', 'badge 2', 'bounce'])
     settings.set({ callDock: false })
     expect(mac.log.slice(3)).toEqual(['badge'])
+  })
+
+  it('TERM-15 shows progress on the Dock only while another app is in front, and only if that is wanted', () => {
+    services.onDockProgress(30)
+    expect(mac.log).toEqual([])
+    setActive(false)
+    services.onDockProgress('unknown')
+    services.onDockProgress(50)
+    settings.set({ callDock: false })
+    expect(mac.log).toEqual(['bar 0.3', 'bar 2', 'bar 0.5', 'bar -1'])
+  })
+
+  it('TERM-15 a lost page has no progress any more, nor has a closed window', async () => {
+    setActive(false)
+    services.onDockProgress(30)
+    services.onPageLost()
+    expect(mac.log).toEqual(['bar 0.3', 'bar -1'])
+    window.close()
+    await wait(500)
+    expect(window.isDestroyed()).toBe(true)
+    services.onDockProgress(40)
+    expect(mac.log).toHaveLength(2)
   })
 
   describe('KEYS-09 recording a shortcut', () => {
@@ -424,6 +461,83 @@ describe('connectWindow in a real run', () => {
     })
   })
 
+  describe('SEC-01 secure keyboard entry', () => {
+    const secure = (): string[] => mac.log.filter((entry) => entry.startsWith('secure'))
+    const readPassword = async (): Promise<void> => {
+      window.show()
+      window.emit('focus')
+      services.secureInput.show('ttys001')
+      mac.password = '/dev/ttys001'
+      services.secureInput.touched('ttys001')
+      await wait(500)
+    }
+
+    it('is on while a password is read in the channel shown, and tells the page and the menu', async () => {
+      await readPassword()
+      expect(secure()).toEqual(['secure true'])
+      mac.password = null
+      services.secureInput.touched('ttys001')
+      await wait(500)
+      expect(secure()).toEqual(['secure true', 'secure false'])
+      expect(sentOn(IPC.secureInputChanged)).toEqual([{ on: true, byHand: false }, { on: false, byHand: false }])
+      expect(menuChanges).toBe(2)
+    })
+
+    it.each([
+      ['the window loses the keyboard', () => { window.emit('blur') }],
+      // The window stays the main one, so only the page hears of it.
+      ['a panel of another program takes the keyboard', () => {
+        window.focused = false
+        window.webContents.emit('blur')
+      }],
+      ['another app is in front', () => { setActive(false) }],
+      ['the window is hidden', () => { window.hide() }],
+      ['the window is minimised', () => { window.emit('minimize') }],
+      ['the page is loaded anew or has crashed', () => { services.onPageLost() }],
+      ['the shell has ended', () => { services.secureInput.gone('ttys001') }],
+      ['the window is closed', () => { window.close() }],
+      ['the app quits without closing it', () => { app.emit('will-quit') }],
+      ['the setting is turned off', () => { settings.set({ secureInput: false }) }],
+    ])('goes off at once when %s', async (_when, happen) => {
+      await readPassword()
+      happen()
+      await wait(0)
+      expect(secure()).toEqual(['secure true', 'secure false'])
+      await wait(5000)
+      expect(secure()).toEqual(['secure true', 'secure false'])
+    })
+
+    it('comes back with the keyboard', async () => {
+      await readPassword()
+      window.emit('blur')
+      setActive(false)
+      window.focused = false
+      setActive(true)
+      await wait(500)
+      expect(secure()).toEqual(['secure true', 'secure false'])
+      window.emit('focus')
+      await wait(500)
+      expect(secure()).toEqual(['secure true', 'secure false'])
+      window.focused = true
+      window.webContents.emit('focus')
+      await wait(500)
+      expect(secure()).toEqual(['secure true', 'secure false', 'secure true'])
+    })
+
+    it('is off in a window that has not had the keyboard yet', async () => {
+      window.focused = false
+      const other = new FakeWindow()
+      other.focused = false
+      const hidden = connectWindow({
+        window: other as unknown as BrowserWindow, mode: readRunMode({}), settings, clipboard: createMemoryClipboard(),
+        send: () => undefined, jobs: () => Promise.resolve([]), terminalOf: () => null, onSecureInput: () => undefined, home: '/Users/me', jobOf: () => Promise.resolve(null), appleEvents: receiveAppleEvents(null),
+      })
+      expect(hidden.secureInput.toggle()).toEqual({ on: false, byHand: true })
+      await wait(500)
+      expect(secure()).toEqual([])
+    })
+  })
+
   it('lets go of everything with the window, whatever still happens until the app has quit', async () => {
     window.show()
     services.watchProcesses(true)
@@ -440,5 +554,43 @@ describe('connectWindow in a real run', () => {
     services.onWindowCommand('drop-down')
     await wait(5000)
     expect([sent, mac.log, shortcuts.registered]).toEqual([[], [], []])
+  })
+})
+
+describe('connectWindow in an automated run', () => {
+  it('SEC-04 never gets the switch of macOS, whatever happens', async () => {
+    vi.useFakeTimers()
+    const real = vi.fn()
+    const display = { id: 1, bounds: { x: 0, y: 0, width: 1728, height: 1117 }, workArea: { x: 0, y: 38, width: 1728, height: 1010 } }
+    const app = Object.assign(new EventEmitter(), { name: 'Retro-Term', getVersion: () => '5.0.0', isActive: () => true, setSecureKeyboardEntryEnabled: real })
+    const screen = Object.assign(new EventEmitter(), { getPrimaryDisplay: () => display, getAllDisplays: () => [display], getDisplayMatching: () => display })
+    Object.assign(mac, { app, screen, shortcuts: null, power: new EventEmitter(), log: [], password: '/dev/ttys001' })
+    const window = new FakeWindow()
+    window.focused = false
+    try {
+      const { secureInput } = connectWindow({
+        window: window as unknown as BrowserWindow,
+        mode: readRunMode({ RETRO_TERM_E2E: '1' }),
+        settings: new SettingsStore({ read: () => DEFAULT_SETTINGS, save: () => undefined }),
+        clipboard: createMemoryClipboard(),
+        send: () => undefined, jobs: () => Promise.resolve([]), terminalOf: () => '/dev/ttys001', onSecureInput: () => undefined, home: '/Users/me', jobOf: () => Promise.resolve(null), appleEvents: receiveAppleEvents(null),
+      })
+      const double = globalThis.retroTermMain?.secureInput
+      // A hidden window never has the keyboard, so a test counts as if it had.
+      secureInput.show('one')
+      await vi.advanceTimersByTimeAsync(500)
+      expect(double?.isOn).toBe(true)
+      secureInput.toggle()
+      for (const event of ['blur', 'focus', 'hide', 'focus', 'minimize', 'focus']) window.emit(event)
+      for (const event of ['did-resign-active', 'did-become-active']) app.emit(event)
+      expect(double?.isOn).toBe(true)
+      window.close()
+      app.emit('will-quit')
+      expect(double?.isOn).toBe(false)
+      expect(real).not.toHaveBeenCalled()
+    } finally {
+      globalThis.retroTermMain = undefined
+      vi.useRealTimers()
+    }
   })
 })

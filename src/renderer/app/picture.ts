@@ -30,7 +30,7 @@ function facts({ grid, cursor, settings, signal, leds, channels, controls, keys,
     controls.pressedKey, controls.plateIn, controls.highlighted, ...keys.flatMap(({ legend, light }) => [legend, light]),
     layout, dpr, headroom,
     images.length, ...plates.flatMap(({ x, y, width, height }) => [x, y, width, height]),
-    ...images.flatMap(({ id, x, y, width, height, revealed }) => [id, x, y, width, height, revealed]),
+    ...images.flatMap(({ id, x, y, width, height, revealed, part }) => [id, x, y, width, height, revealed, part?.x, part?.y, part?.width, part?.height]),
   ]
 }
 

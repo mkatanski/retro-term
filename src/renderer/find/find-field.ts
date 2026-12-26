@@ -1,4 +1,4 @@
-import type { FieldState } from './draw-find'
+import type { FieldState } from './draw-field'
 import type { Direction } from './hunt'
 
 /** The parts of index.html that the line is made of. Nothing of it is seen: the tube draws it. */
@@ -11,6 +11,8 @@ export interface FindElements {
 export interface FindFieldEvents {
   readonly onEdit: () => void
   readonly onStep: (direction: Direction) => void
+  /** The current match is the one that was looked for. */
+  readonly onAccept: () => void
   readonly onClose: () => void
 }
 
@@ -38,7 +40,7 @@ export interface FindField {
 const LONGEST = 256
 const KEY_OF_INPUT_METHOD = 229
 
-export function createFindField({ line, input, count }: FindElements, { onEdit, onStep, onClose }: FindFieldEvents): FindField {
+export function createFindField({ line, input, count }: FindElements, { onEdit, onStep, onAccept, onClose }: FindFieldEvents): FindField {
   let isFocused = false
   let composed: FieldState['composed'] = null
   let place = ''
@@ -61,10 +63,14 @@ export function createFindField({ line, input, count }: FindElements, { onEdit, 
   })
   input.addEventListener('keydown', (event) => {
     if (event.isComposing || event.keyCode === KEY_OF_INPUT_METHOD) return
-    if (event.key === 'Enter') onStep(event.shiftKey ? 1 : -1)
-    else if (event.key === 'Escape') onClose()
+    const { key, altKey, ctrlKey, metaKey, shiftKey } = event
+    const isPlain = !altKey && !ctrlKey && !metaKey && !shiftKey
+    if (key === 'ArrowUp' && isPlain) onStep(-1)
+    else if (key === 'ArrowDown' && isPlain) onStep(1)
+    else if (key === 'Enter') onAccept()
+    else if (key === 'Escape') onClose()
     // There is nowhere to go from here.
-    else if (event.key !== 'Tab') return
+    else if (key !== 'Tab') return
     event.preventDefault()
   })
 

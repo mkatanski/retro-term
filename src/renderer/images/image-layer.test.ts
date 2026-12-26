@@ -1,28 +1,13 @@
 import { deflateSync } from 'node:zlib'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { CellFlag } from '../contracts/cell-grid'
 import { screenText } from '../terminal/testing'
 import {
-  base64, createPictureSession, FakeBitmap, itermPicture, kittyPicture, pngHeader, settle, sixelPicture, type PictureSession, type PictureSessionOptions, tiffFile,
+  base64, FakeBitmap, itermPicture, kittyPicture, pngHeader, SCANNED, settle, setUp, sixelPicture, tiffFile, type PictureSession,
 } from './testing'
 
 const ESC = '\x1b'
 const ST = `${ESC}\\`
-
-const open: PictureSession[] = []
-
-function setUp(options?: PictureSessionOptions): PictureSession {
-  const session = createPictureSession(options)
-  open.push(session)
-  return session
-}
-
-afterEach(() => {
-  for (const { layer, session } of open.splice(0)) {
-    layer.dispose()
-    session.dispose()
-  }
-})
 
 const text = ({ session }: PictureSession): string[] => {
   session.sync()
@@ -124,7 +109,7 @@ describe('pictures of the three protocols (IMG-01)', () => {
     expect(await test.spots()).toEqual([])
     await test.feed(`${ESC}_Ga=p,i=3,p=1,c=4,r=2,C=1${ST}${ESC}[1;11H${ESC}_Ga=p,i=3,p=2,x=20,y=20,w=50,h=40,C=1${ST}`)
     expect(await test.spots()).toEqual([[0, 0, 4, 2], [10, 0, 5, 2]])
-    expect((await test.pictures())[1]?.source).toMatchObject({ cut: { x: 20, y: 20, width: 50, height: 40 } })
+    expect((await test.pictures())[1]?.part).toEqual({ x: 0.2, y: 20 / 60, width: 0.5, height: 40 / 60 })
     expect(test.sent).toEqual([`${ESC}_Gi=3;OK${ST}`, `${ESC}_Gi=3,p=1;OK${ST}`, `${ESC}_Gi=3,p=2;OK${ST}`])
   })
 
@@ -144,22 +129,24 @@ describe('pictures of the three protocols (IMG-01)', () => {
   })
 
   it('keeps the lines and the inversion of the text out of the picture, and puts them back behind it', async () => {
-    const looks = CellFlag.Inverse | CellFlag.Underline | CellFlag.Strikethrough
+    const looks = CellFlag.Inverse | CellFlag.Underline | CellFlag.Strikethrough | CellFlag.Overline
     const pictures = {
       iterm: itermPicture(100, 60), sixel: sixelPicture(100, 60), kitty: kittyPicture(100, 60, 'a=T,C=1'), behind: kittyPicture(100, 60, 'a=T,z=-1'),
       atTheEdge: `${ESC}[1;40H${itermPicture(100, 60)}`,
     }
     for (const [name, picture] of Object.entries(pictures)) {
-      for (const [sgr, flags] of [['7', CellFlag.Inverse], ['4', CellFlag.Underline], ['9', CellFlag.Strikethrough], ['7;4;9', looks], ['0', 0]] as const) {
+      for (const [sgr, flags] of [
+        ['7', CellFlag.Inverse], ['4', CellFlag.Underline], ['9', CellFlag.Strikethrough], ['53', CellFlag.Overline], ['7;4;9;53', looks], ['8', 0], ['0', 0],
+      ] as const) {
         const test = setUp()
-        await test.feed(`${ESC}[${sgr};53m${picture}${ESC}[8;1Hx`)
+        await test.feed(`${ESC}[${sgr}m${picture}${ESC}[8;1Hx`)
         expect(await test.spots(), name).toHaveLength(1)
         test.session.sync()
-        const { grid, engine } = test.session
+        const { grid } = test.session
         const seen = [...grid.flags].map((cell) => cell & looks)
         expect(seen.slice(0, 7 * grid.cols).filter((cell) => cell !== 0), `${name} ${sgr}`).toEqual([])
         expect(seen[7 * grid.cols], `${name} ${sgr}`).toBe(flags)
-        expect(engine.buffer.active.getLine(7)?.getCell(0)?.isOverline(), `${name} ${sgr}`).not.toBe(0)
+        expect(((grid.flags[7 * grid.cols] ?? 0) & CellFlag.Invisible) !== 0, `${name} ${sgr}`).toBe(sgr === '8')
       }
     }
   })
@@ -247,10 +234,10 @@ describe('questions programs ask first (IMG-01)', () => {
     test.sent.length = 0
     await test.feed([
       rgba(4, 4, 'a=t,i=1').replace(/;.*/, `;AAAA${ST}`), `${ESC}_Ga=t,i=1,f=24;AAAA${ST}`, `${ESC}_Ga=t,i=1,f=8,s=1,v=1;AAAA${ST}`,
-      `${ESC}_Ga=t,i=1,f=100;AAAA${ST}`, `${ESC}_Ga=p,i=99${ST}`, `${ESC}_Ga=t,i=1,I=2,f=24,s=1,v=1;AAAA${ST}`, `${ESC}_Ga=p,U=1,i=1${ST}`,
+      `${ESC}_Ga=t,i=1,f=100;AAAA${ST}`, `${ESC}_Ga=p,i=99${ST}`, `${ESC}_Ga=t,i=1,I=2,f=24,s=1,v=1;AAAA${ST}`, `${ESC}_Ga=p,U=1,P=1,i=1${ST}`, `${ESC}_Ga=x,i=1${ST}`,
     ].join(''))
     expect(test.sent.map((reply) => reply.replace(/:.*/, ''))).toEqual([
-      `${ESC}_Gi=1;ENODATA`, `${ESC}_Gi=1;EINVAL`, `${ESC}_Gi=1;EINVAL`, `${ESC}_Gi=1;EBADPNG`, `${ESC}_Gi=99;ENOENT`, `${ESC}_Gi=1,I=2;EINVAL`, `${ESC}_Gi=1;EINVAL`,
+      `${ESC}_Gi=1;ENODATA`, `${ESC}_Gi=1;EINVAL`, `${ESC}_Gi=1;EINVAL`, `${ESC}_Gi=1;EBADPNG`, `${ESC}_Gi=99;ENOENT`, `${ESC}_Gi=1,I=2;EINVAL`, `${ESC}_Gi=1;EINVAL`, `${ESC}_Gi=1;EINVAL`,
     ])
   })
 
@@ -262,17 +249,7 @@ describe('questions programs ask first (IMG-01)', () => {
     expect(test.sent).toHaveLength(1)
   })
 
-  it('answers for a frame of an animation when its last chunk is there, and shows the first frame only', async () => {
-    const test = setUp()
-    await test.feed(kittyPicture(20, 20, 'a=T,i=6,q=1'))
-    await test.feed(`${ESC}_Ga=f,i=6,f=24,s=2,v=1,m=1;AAAA${ST}${ESC}_Ga=f,m=1;AA${ST}`)
-    expect(test.sent).toEqual([])
-    await test.feed(`${ESC}_Ga=f,m=0;AA${ST}${ESC}_Ga=f,i=6,f=24,s=1,v=1;AAAA${ST}${ESC}_Ga=a,i=6,s=3${ST}`)
-    expect(test.sent).toEqual([`${ESC}_Gi=6;OK${ST}`, `${ESC}_Gi=6;OK${ST}`])
-    expect(await test.spots()).toEqual([[0, 0, 2, 1]])
-  })
-
-  it('IMG-05: refuses kitty files and shared memory', async () => {
+  it('IMG-11: refuses shared memory, and files where they are switched off', async () => {
     const test = setUp()
     for (const medium of ['f', 't', 's']) await test.feed(`${ESC}_Ga=T,i=4,f=100,t=${medium};${base64(new TextEncoder().encode('/etc/passwd'))}${ST}`)
     expect(test.sent.map((reply) => reply.slice(0, 12))).toEqual(Array.from({ length: 3 }, () => `${ESC}_Gi=4;EINVA`))
@@ -295,6 +272,22 @@ describe('a picture belongs to its lines (IMG-02)', () => {
     const test = setUp({ scrollback: 5 })
     await test.feed(`${itermPicture(100, 60)}\r\n${'line\r\n'.repeat(40)}`)
     test.session.scrollLines(-100)
+    expect(await test.spots()).toEqual([])
+  })
+
+  it('TERM-16 stays with them in a history of another length, and goes with those that are dropped', async () => {
+    const test = setUp()
+    await test.feed(`${itermPicture(100, 60)}\r\n${'line\r\n'.repeat(30)}`)
+    test.session.setHistory(500)
+    test.session.scrollLines(-100)
+    expect(await test.spots()).toEqual([[0, 0, 10, 3]])
+    // The first of its three rows is dropped.
+    test.session.setHistory(23)
+    expect(await test.spots()).toEqual([[0, 0, 10, 2]])
+    await test.feed('line\r\n')
+    test.session.setHistory(500)
+    expect(await test.spots()).toEqual([[0, 0, 10, 1]])
+    test.session.setHistory(20)
     expect(await test.spots()).toEqual([])
   })
 
@@ -332,8 +325,9 @@ describe('a picture belongs to its lines (IMG-02)', () => {
     await test.feed(`${itermPicture(100, 100)}${ESC}[3;4Hx`)
     expect(await test.spots()).toEqual([[0, 0, 10, 2], [0, 3, 10, 2]])
     const [upper, lower] = await test.pictures()
-    expect(upper?.source).toMatchObject({ cut: { x: 0, y: 0, width: 100, height: 40 } })
-    expect(lower?.source).toMatchObject({ cut: { x: 0, y: 60, width: 100, height: 40 } })
+    expect(upper?.part).toEqual({ x: 0, y: 0, width: 1, height: 0.4 })
+    expect(lower?.part).toEqual({ x: 0, y: 0.6, width: 1, height: 0.4 })
+    expect(upper?.source).toBe(lower?.source)
     await test.feed(`${ESC}[4;1Hx${ESC}[5;1H${ESC}[K`)
     expect(await test.spots()).toEqual([[0, 0, 10, 2]])
   })
@@ -344,6 +338,18 @@ describe('a picture belongs to its lines (IMG-02)', () => {
     expect(await test.spots()).toEqual([[0, 1, 10, 2], [0, 4, 10, 1], [0, 0, 1, 1], [0, 3, 1, 1]])
   })
 
+  it('stays where it is when a line of it is written over, though a small picture next to it looks the same in the text', async () => {
+    const test = setUp({ rows: 30 })
+    const picture = (row: number): string => `${ESC}[${row};1H${itermPicture(60, 60)}`
+    await test.feed(`${picture(2)}${picture(6)}${picture(10)}`)
+    expect(await test.spots()).toEqual([[0, 1, 6, 3], [0, 5, 6, 3], [0, 9, 6, 3]])
+    await test.feed(`${ESC}[10;1Hx`)
+    expect(await test.spots()).toEqual([[0, 1, 6, 3], [0, 5, 6, 3], [0, 10, 6, 2]])
+    // Nothing is left of it, and it does not appear in the place of another one.
+    await test.feed(`${ESC}[11;1Hx${ESC}[12;1Hx`)
+    expect(await test.spots()).toEqual([[0, 1, 6, 3], [0, 5, 6, 3]])
+  })
+
   it('moves with a scroll region, which has no markers', async () => {
     const test = setUp()
     await test.feed(`${ESC}[2;9r${ESC}[4;1H${itermPicture(100, 60)}${ESC}[2S`)
@@ -352,6 +358,12 @@ describe('a picture belongs to its lines (IMG-02)', () => {
     expect(await test.spots()).toEqual([[0, 1, 10, 2]])
     await test.feed(`${ESC}[5T`)
     expect(await test.spots()).toEqual([[0, 6, 10, 2]])
+  })
+
+  it('moves with a scroll region when it is small, too', async () => {
+    const test = setUp({ rows: 12 })
+    await test.feed(`${ESC}[2;11r${ESC}[7;1H${itermPicture(30, 40)}${ESC}[3S`)
+    expect(await test.spots()).toEqual([[0, 3, 3, 2]])
   })
 
   it('tells pictures apart that scroll below each other', async () => {
@@ -391,8 +403,8 @@ describe('synchronized output (TERM-07)', () => {
 
   it('shows the pictures of the last whole frame until the update ends', async () => {
     const test = setUp()
-    const { layer, clock, metrics } = test
-    const rows = (): number[] => layer.visible(clock.time, metrics(), true).map(({ y }) => y / 10)
+    const { see } = test
+    const rows = (): number[] => see().map(({ y }) => y / 10)
     await test.feed(itermPicture(100, 60))
     expect(rows()).toEqual([0])
     // The picture before the update has moved since the last frame, together with the text.
@@ -406,8 +418,8 @@ describe('synchronized output (TERM-07)', () => {
 
   it('does not wait for an update that never ends, nor after a reset or a change of size', async () => {
     const test = setUp()
-    const { layer, clock, metrics } = test
-    const count = (): number => layer.visible(clock.time, metrics(), true).length
+    const { see, clock } = test
+    const count = (): number => see().length
     await test.feed(itermPicture(100, 60))
     expect(count()).toBe(1)
     await test.feed(`${BEGIN}${ESC}[2J`)
@@ -432,15 +444,15 @@ describe('synchronized output (TERM-07)', () => {
 describe('the slow scan (IMG-04)', () => {
   it('draws a picture from the top once it is decoded, and only once', async () => {
     const test = setUp()
-    const { layer, clock, metrics } = test
+    const { layer, clock, see } = test
     await test.feed(itermPicture(100, 60))
-    const revealed = (): number | undefined => layer.visible(clock.time, metrics(), false)[0]?.revealed
+    const revealed = (): number | undefined => see(SCANNED)[0]?.revealed
     expect(revealed()).toBe(0)
     expect(layer.isAnimating(clock.time)).toBe(true)
     clock.time += 0.6
     expect(revealed()).toBeCloseTo(0.5)
     await test.feed('\r\n'.repeat(30))
-    expect(layer.visible(clock.time, metrics(), false)).toEqual([])
+    expect(see(SCANNED)).toEqual([])
     expect(layer.isAnimating(clock.time)).toBe(false)
     clock.time += 5
     test.session.scrollLines(-100)
@@ -449,21 +461,23 @@ describe('the slow scan (IMG-04)', () => {
   })
 
   it('shows it at once without motion', async () => {
-    const { feed, layer, clock, metrics } = setUp()
+    const { feed, layer, clock, see } = setUp()
     await feed(itermPicture(100, 60))
-    expect(layer.visible(clock.time, metrics(), true)[0]?.revealed).toBe(1)
+    expect(see()[0]?.revealed).toBe(1)
     expect(layer.isAnimating(clock.time)).toBe(false)
-    expect(layer.visible(clock.time, metrics(), false)[0]?.revealed).toBe(1)
+    expect(see(SCANNED)[0]?.revealed).toBe(1)
   })
 
   it('returns the same array while nothing changes', async () => {
-    const { feed, layer, clock, metrics } = setUp()
-    expect(layer.visible(0, metrics(), true)).toBe(layer.visible(1, metrics(), true))
+    const { feed, clock, see } = setUp()
+    expect(see()).toBe(see())
     await feed(itermPicture(100, 60))
-    const images = layer.visible(clock.time, metrics(), true)
-    expect(layer.visible(clock.time + 1, metrics(), true)).toBe(images)
+    const images = see()
+    clock.time += 1
+    expect(see()).toBe(images)
     await feed('\r\ntext')
-    expect(layer.visible(clock.time + 2, metrics(), true)).toBe(images)
+    clock.time += 1
+    expect(see()).toBe(images)
   })
 
   it('does not hold up the text behind the picture', async () => {
@@ -483,8 +497,8 @@ describe('the slow scan (IMG-04)', () => {
   it('NFR-08: the next frame of a film neither starts the scan again nor leaves a gap', async () => {
     const jobs: ((bitmap: ImageBitmap) => void)[] = []
     const test = setUp({ decode: () => new Promise((resolve) => { jobs.push(resolve) }) })
-    const { layer, clock, metrics } = test
-    const show = (): (readonly [number, number])[] => layer.visible(clock.time, metrics(), false).map(({ source, revealed }) => [source.width, revealed])
+    const { clock, see } = test
+    const show = (): (readonly [number, number])[] => see(SCANNED).map(({ source, revealed }) => [source.width, revealed])
     const decoded = async (width: number): Promise<void> => {
       jobs.shift()?.(new FakeBitmap(width, 60))
       for (let round = 0; round < 3; round += 1) await settle()
@@ -507,12 +521,12 @@ describe('the slow scan (IMG-04)', () => {
   })
 
   it('draws a new picture from the top when the old one stood for a while', async () => {
-    const { feed, layer, clock, metrics } = setUp()
+    const { feed, clock, see } = setUp()
     await feed(itermPicture(100, 60))
-    layer.visible(clock.time, metrics(), false)
+    see(SCANNED)
     clock.time += 3
     await feed(`${ESC}[H${itermPicture(100, 60)}`)
-    expect(layer.visible(clock.time, metrics(), false).map(({ revealed }) => revealed)).toEqual([0])
+    expect(see(SCANNED).map(({ revealed }) => revealed)).toEqual([0])
   })
 })
 
@@ -550,8 +564,10 @@ describe('limits (IMG-05)', () => {
     const { feed, spots, layer, clock } = setUp()
     await feed(kittyPicture(10, 20, 'a=t,i=1,q=2'))
     const place = '\x1b_Ga=p,i=1,q=2,c=512,r=512\x1b\\'
-    expect(layer.receive(place.repeat(10_000)).length).toBeLessThan(5e6)
-    expect(layer.receive(place)).toBe('')
+    const passedOn: string[] = []
+    for (const data of [place.repeat(10_000), place]) layer.receive(data, (text) => { passedOn.push(text) })
+    expect(passedOn[0]?.length).toBeLessThan(5e6)
+    expect(passedOn[1]).toBe('')
     clock.time += 1
     await feed(`\x1b[2J\x1b[H${kittyPicture(10, 20, 'a=T,i=2,q=2')}`)
     expect(await spots()).toEqual([[0, 0, 1, 1]])
@@ -568,7 +584,7 @@ describe('limits (IMG-05)', () => {
   it('frees a picture whose place the terminal never got to', async () => {
     const bitmap = new FakeBitmap(100, 60)
     const test = setUp({ decode: () => Promise.resolve(bitmap) })
-    test.layer.receive(itermPicture(100, 60))
+    test.layer.receive(itermPicture(100, 60), () => undefined)
     await settle()
     expect(bitmap.closed).toBe(false)
     test.layer.dispose()

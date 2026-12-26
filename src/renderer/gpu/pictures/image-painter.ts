@@ -8,11 +8,13 @@ import { lightCurve } from './picture-tone'
 
 const CURVE_POINTS = 33
 const SCREEN_FLOATS = 8 + CURVE_POINTS * 4
-const PICTURE_FLOATS = 12
+const PICTURE_FLOATS = 16
 const FIRST_CAPACITY = 16
 
 /** A picture nearer to its end than this is complete. */
 const COMPLETE = 0.9999
+
+const WHOLE = { x: 0, y: 0, width: 1, height: 1 }
 
 const OVER: GPUBlendState = {
   color: { operation: 'add', srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
@@ -70,9 +72,11 @@ export async function createImagePainter(device: GPUDevice): Promise<ImagePainte
       const curve = lightCurve(phosphor, CURVE_POINTS).flatMap((light) => [...light, 0])
       device.queue.writeBuffer(screen, 0, new Float32Array([width, height, pixel, phosphor.monochrome ? 1 : 0, ...phosphor.hot, 1, ...curve]))
       const list = new Float32Array(loaded.flatMap(({ image, texture: { tone } }) => {
+        const { x, y, width: wide, height: tall } = image.part ?? WHOLE
         const drawn = image.revealed >= COMPLETE ? image.height + 1 : image.revealed * image.height
         return [
           image.x * dpr, image.y * dpr, image.width * dpr, image.height * dpr, tone.black, tone.white, tone.gamma, tone.peak, drawn * dpr, image.id % 1024, 0, 0,
+          x, y, wide, tall,
         ]
       }))
       if (pictures.size < list.byteLength) {
@@ -95,8 +99,11 @@ export async function createImagePainter(device: GPUDevice): Promise<ImagePainte
         layout: pipeline.getBindGroupLayout(0),
         entries: [{ binding: 0, resource: { buffer: screen } }, { binding: 1, resource: { buffer: pictures } }, { binding: 2, resource: sampler }],
       }))
+      let bound: GPUTextureView | null = null
       prepared.textures.forEach(({ view }, index) => {
-        pass.setBindGroup(1, device.createBindGroup({ layout: pipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: view }] }))
+        // Pieces of one picture follow each other.
+        if (view !== bound) pass.setBindGroup(1, device.createBindGroup({ layout: pipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: view }] }))
+        bound = view
         pass.draw(4, 1, 0, index)
       })
       prepared = null

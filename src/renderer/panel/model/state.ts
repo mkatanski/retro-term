@@ -85,6 +85,8 @@ export interface PanelState {
   readonly size: { readonly cols: number; readonly rows: number }
   readonly settings: Settings
   readonly dropDown: DropDownState
+  /** Whether scripts can reach the app at all (SCRIPT-01). */
+  readonly hasScripting: boolean
   /** The shells of this machine; null until main has said which. */
   readonly shells: ShellList | null
   readonly page: PageId
@@ -123,6 +125,7 @@ export const initialState = (settings: Settings = DEFAULT_SETTINGS): PanelState 
   size: { cols: 104, rows: 20 },
   settings,
   dropDown: 'off',
+  hasScripting: true,
   shells: null,
   page: 'picture',
   focus: { kind: 'row', id: 'phosphor' },

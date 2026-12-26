@@ -1,6 +1,7 @@
 import { TEXT_TONES, type TextAlign, type TextTone } from '@shared/api'
 import { CellFlag, type CellGrid } from '../contracts/cell-grid'
-import { textWidth } from '../terminal/unicode'
+import { LONGEST_CLUSTER } from '../terminal/cluster-limit'
+import { signsOf } from '../terminal/clusters'
 
 /** One cell of a text; '' is blank. */
 interface Letter {
@@ -40,27 +41,32 @@ const SURFACE_GLOW = 0.5
 
 const PLAIN = CellFlag.DefaultFg | CellFlag.DefaultBg
 const ASCII = /^[ -~]*$/
-const MARK = /^\p{M}$/u
-/** Joiners, marks of direction and the like: nothing to see, and they would change what stands around them. */
-const UNSEEN = /^\p{Cf}$/u
-/** As for the terminal's own cells. */
-const LONGEST_CHARACTER = 64
+const MARK = /^\p{M}/u
+/**
+ * Joiners, marks of direction and the like: nothing to see, and they would change what stands around them. In an emoji
+ * they say what it is: joiners before the next one, and the tags that make a flag of a black one.
+ */
+const UNSEEN = /\p{Cf}/gu
+const UNSEEN_IN_EMOJI = /(?!\u200d\p{Extended_Pictographic}|[\u{e0020}-\u{e007f}])\p{Cf}/gu
+const EMOJI = /^\p{Extended_Pictographic}/u
 const ROUNDING = 1e-6
 
 /** Widths are those of the terminal, so that a program can count on them. */
 export function splitText(text: string): readonly Letter[] {
   if (ASCII.test(text)) return Array.from(text, (char) => ({ char: char === ' ' ? '' : char, flags: 0 }))
-  const letters: Letter[] = []
-  for (const char of text) {
-    if (UNSEEN.test(char)) continue
-    if (MARK.test(char)) {
-      const at = letters.findLastIndex(({ flags }) => (flags & CellFlag.WideTail) === 0)
-      const letter = letters[at]
-      if (letter !== undefined && letter.char.length < LONGEST_CHARACTER) letters[at] = { ...letter, char: letter.char + char }
-    } else if (textWidth(char) === 2) letters.push({ char, flags: CellFlag.Wide }, { char: '', flags: CellFlag.WideTail })
-    else letters.push({ char: char === ' ' ? '' : char, flags: 0 })
-  }
-  return letters
+  return signsOf(text).flatMap(({ text: sign, width }): Letter[] => {
+    const char = shorten(sign.replaceAll(EMOJI.test(sign) ? UNSEEN_IN_EMOJI : UNSEEN, ''))
+    if (char === '' || MARK.test(char)) return []
+    if (width === 2) return [{ char, flags: CellFlag.Wide }, { char: '', flags: CellFlag.WideTail }]
+    return [{ char: char === ' ' ? '' : char, flags: 0 }]
+  })
+}
+
+/** As for the terminal's own cells, and never half of a character. */
+function shorten(sign: string): string {
+  if (sign.length <= LONGEST_CLUSTER) return sign
+  const start = sign.slice(0, LONGEST_CLUSTER)
+  return start.isWellFormed() ? start : start.slice(0, -1)
 }
 
 /** Cells that a text takes. */
@@ -110,6 +116,7 @@ function clear(grid: CellGrid, cell: number): void {
   grid.chars[cell] = ''
   grid.fg[cell] = 0
   grid.bg[cell] = 0
+  grid.underlineColor[cell] = 0
   grid.flags[cell] = PLAIN
   grid.changedAt[cell] = Number.NEGATIVE_INFINITY
 }
@@ -157,6 +164,7 @@ export function copyGrid(from: CellGrid, to: CellGrid): void {
   for (let cell = 0; cell < from.chars.length; cell += 1) to.chars[cell] = from.chars[cell] ?? ''
   to.fg.set(from.fg)
   to.bg.set(from.bg)
+  to.underlineColor.set(from.underlineColor)
   to.flags.set(from.flags)
   to.changedAt.set(from.changedAt)
 }

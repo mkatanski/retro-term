@@ -52,6 +52,36 @@ describe.each(PHOSPHOR_IDS)('resolveCellColors in %s', (id) => {
     for (const { glyph } of lights) expect(contrastOnRaster(glyph, raster)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
   })
 
+  it('COLOR-07 COLOR-04: an ANSI colour that a program has changed keeps its contrast on the raster', () => {
+    for (const fg of [...SAMPLES, raster]) {
+      for (const [floor, contrast] of [['readable', 4.5], ['visible', MIN_TEXT_CONTRAST]] as const) {
+        for (const variant of [{}, { bold: true }]) {
+          expect(contrastOnRaster(resolve({ fg, floor, ...variant }).glyph, raster), `${fg.toString(16)} ${floor}`).toBeGreaterThanOrEqual(contrast)
+        }
+        expect(contrastOnRaster(resolve({ fg, floor, dim: true }).glyph, raster), `${fg.toString(16)} ${floor}, dim`).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
+      }
+    }
+  })
+
+  it('COLOR-07 COLOR-04: on every field, too, and where it stands on its own colour it is hidden', () => {
+    for (const fg of SAMPLES) {
+      for (const bg of SAMPLES) {
+        for (const floor of ['readable', 'visible'] as const) {
+          const { glyph, field } = resolve({ fg, bg, floor })
+          if (fg === bg) expect(glyph).toEqual(field)
+          else if (contrastOnField(glyph, field ?? DARK, raster) < MIN_TEXT_CONTRAST) expect.fail(`${fg.toString(16)} on ${bg.toString(16)}`)
+        }
+      }
+    }
+  })
+
+  it('COLOR-07 a changed colour that can be read anyhow looks like any other of its value, and an area always does', () => {
+    for (const floor of ['readable', 'visible'] as const) {
+      expect(resolve({ fg: 0xffe080, floor })).toEqual(resolve({ fg: 0xffe080 }))
+      expect(resolve({ fg: 0x101010, solid: true, floor })).toEqual(resolve({ fg: 0x101010, solid: true }))
+    }
+  })
+
   it('COLOR-04: any two different ANSI colours reach 3:1 as text and background, also dim, bold or swapped', () => {
     for (const fg of ANSI_INDICES) {
       for (const bg of ANSI_INDICES.filter((other) => other !== fg)) {

@@ -20,6 +20,7 @@ function setup() {
     ack: (...args) => { calls.push(['ack', ...args]) },
     kill: (...args) => { calls.push(['kill', ...args]) },
     job: () => Promise.resolve(null),
+    rest: () => undefined,
     onData: (listener) => { data = listener; return () => { data = () => undefined } },
     onExit: (listener) => { exit = listener; return () => { exit = () => undefined } },
   }

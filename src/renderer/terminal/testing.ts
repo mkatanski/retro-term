@@ -1,4 +1,4 @@
-import { TerminalSession } from './terminal-session'
+import { TerminalSession, type TerminalSessionOptions } from './terminal-session'
 
 /** A session on a clock the test turns by hand. */
 export interface TestSession {
@@ -12,9 +12,9 @@ export interface TestSession {
   readonly frame: (data: string) => Promise<boolean>
 }
 
-export function createTestSession(cols = 20, rows = 5, scrollback = 100): TestSession {
+export function createTestSession(cols = 20, rows = 5, scrollback = 100, options: Partial<TerminalSessionOptions> = {}): TestSession {
   const clock = { time: 1 }
-  const session = new TerminalSession({ cols, rows, scrollback, now: () => clock.time, mayFlash: () => true })
+  const session = new TerminalSession({ cols, rows, scrollback, now: () => clock.time, mayFlash: () => true, ...options })
   const sent: string[] = []
   session.onInput((data) => sent.push(data))
   const feed = (data: string): Promise<void> => new Promise((resolve) => { session.write(data, resolve) })
