@@ -26,6 +26,14 @@ describe('the rows of the settings screen', () => {
     expect(rowsOfPage('programs').map((row) => row.id)).toEqual(['shell', 'confirmClose', 'clipboardWrite', 'api'])
   })
 
+  it('PANEL-17 has the size of the chassis and the compact monitor on the page of the window', () => {
+    expect(rowsOfPage('window').map((row) => row.id)).toEqual(['drop-down-key', 'key-state', 'dropDownHides', 'chassisSize', 'compact'])
+    const row = rowOf('chassisSize')
+    if (row === undefined) throw new Error('No row')
+    expect(valueText(row, DEFAULT_SETTINGS)).toBe('100')
+    expect(searchRows('housing', DEFAULT_SETTINGS).map(({ id }) => id)).toEqual(['chassisSize', 'compact'])
+  })
+
   it('PANEL-02 has a row for the shortcut of every command', () => {
     const commands = rowsOfPage('keys').flatMap((row) => (row.kind === 'shortcut' ? [row.command] : []))
     expect(commands).toEqual(COMMAND_IDS)

@@ -278,7 +278,8 @@ fn composite_fragment(in: FullscreenVertex) -> @location(0) vec4f {
     // Behind the glass the chassis is transparent and holds only what the glass reflects. The monitor has no hole:
     // the picture fills what the metal leaves open, and the result is opaque.
     var reflected = chassis.rgb;
-    if (crt.dirt > 0.0) { reflected = dirty_reflection(p, depth_px, chassis.rgb); }
+    // The drawer comes out in front of the glass and has none of its dirt on it.
+    if (crt.dirt > 0.0) { reflected = mix(dirty_reflection(p, depth_px, chassis.rgb), chassis.rgb, chassis.a); }
     color = vec4f(reflected + screen_light(p, depth_px) * (1.0 - chassis.a), 1.0);
   }
   return encode(color, p);

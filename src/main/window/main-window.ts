@@ -1,13 +1,15 @@
 import { app, BrowserWindow, screen } from 'electron'
-import { MIN_WINDOW } from '../../renderer/chassis/layout'
+import type { ChassisForm } from '../../renderer/chassis/layout'
 import type { JsonFile } from '../files/json-file'
 import { ReloadGuard } from './reload-guard'
-import { resolveWindowBounds } from './window-bounds'
+import { leastSize, resolveWindowBounds } from './window-bounds'
 
 export interface MainWindowOptions {
   /** Remembers position and size. */
   readonly boundsFile: JsonFile
   readonly preload: string
+  /** Of the chassis that the window opens with. */
+  readonly form: ChassisForm
   /** Never shows the window, and keeps drawing although it is hidden. */
   readonly hidden: boolean
   /** The page has been loaded anew or has crashed: it knows nothing of the shells it had. */
@@ -17,11 +19,13 @@ export interface MainWindowOptions {
 }
 
 /** The whole window is the monitor: no frame, transparent where the chassis is not. */
-export function createMainWindow({ boundsFile, preload, hidden, onPageLost, isAway }: MainWindowOptions): BrowserWindow {
+export function createMainWindow({ boundsFile, preload, form, hidden, onPageLost, isAway }: MainWindowOptions): BrowserWindow {
+  const bounds = resolveWindowBounds(boundsFile.read(), listWorkAreas(), form)
+  const least = leastSize(form, workAreaOf(bounds))
   const window = new BrowserWindow({
-    ...resolveWindowBounds(boundsFile.read(), listWorkAreas()),
-    minWidth: MIN_WINDOW.width,
-    minHeight: MIN_WINDOW.height,
+    ...bounds,
+    minWidth: least.width,
+    minHeight: least.height,
     title: 'Retro-Term',
     show: false,
     frame: false,
@@ -49,6 +53,9 @@ export function listDisplays(): [Electron.Display, ...Electron.Display[]] {
   const primary = screen.getPrimaryDisplay()
   return [primary, ...screen.getAllDisplays().filter(({ id }) => id !== primary.id)]
 }
+
+/** The display of these bounds without the menu bar and the Dock. */
+export const workAreaOf = (bounds: Electron.Rectangle): Electron.Rectangle => screen.getDisplayMatching(bounds).workArea
 
 function listWorkAreas(): [Electron.Rectangle, ...Electron.Rectangle[]] {
   const [primary, ...others] = listDisplays()

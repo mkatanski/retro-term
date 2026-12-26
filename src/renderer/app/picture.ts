@@ -20,13 +20,13 @@ export interface PictureMemory {
 }
 
 /** Everything visible that changes from outside; time and flicker move a picture only while it is restless. */
-function facts({ grid, cursor, settings, signal, leds, channels, controls, keys, vectors, images, plates, place, reducedMotion }: RenderInput, { layout, dpr, headroom }: Surroundings): readonly unknown[] {
+function facts({ grid, cursor, settings, signal, leds, channels, controls, keys, vectors, images, plates, place, drawer, reducedMotion }: RenderInput, { layout, dpr, headroom }: Surroundings): readonly unknown[] {
   return [
     grid, grid.revision, cursor, settings, reducedMotion,
     signal.power, signal.collapse, signal.glitch, signal.roll, signal.noise, signal.flash,
     signal.degauss, signal.degaussAge,
     leds.power, leds.activity, leds.fault, leds.call,
-    channels.active, ...channels.lamps, vectors, vectors?.revision, place.x, place.y,
+    channels.active, ...channels.lamps, vectors, vectors?.revision, place.x, place.y, drawer,
     controls.pressedKey, controls.plateIn, controls.highlighted, ...keys.flatMap(({ legend, light }) => [legend, light]),
     layout, dpr, headroom,
     images.length, ...plates.flatMap(({ x, y, width, height }) => [x, y, width, height]),

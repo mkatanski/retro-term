@@ -56,7 +56,7 @@ const scene: LabScene = {
       onRelease: () => draw(),
     })
     function draw(): void {
-      controls.update(stage.layout, settings, input.leds, channels, { calling, settingsOpen, keys: input.keys })
+      controls.update(stage.layout, settings, input.leds, channels, { calling, settingsOpen, keys: input.keys, drawer: { isOpen: input.drawer > 0, out: input.drawer } })
       const { visuals } = controls
       stage.draw({
         ...input, settings, channels,

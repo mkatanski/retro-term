@@ -4,6 +4,7 @@ import type { CellGrid, CursorState } from '../contracts/cell-grid'
 import { PLAIN_SCENE, UNTOUCHED, type RenderInput } from '../contracts/render'
 import { STEADY_SIGNAL } from '../contracts/signal'
 import { createRenderer } from '../gpu/renderer'
+import { drawerFromParams, formFromParams } from './form'
 import type { LabContext } from './lab-scene'
 
 const NO_CURSOR: CursorState = { col: 0, row: 0, visible: false, style: 'block', blink: false, focused: true, movedAt: 0 }
@@ -33,9 +34,9 @@ export type MonitorPicture = Partial<RenderInput> & { readonly grid: CellGrid }
 
 /** Shows a picture on the complete monitor, through every real pass. */
 export async function showMonitor(
-  { canvas, width, height, dpr }: LabContext, settings: Settings, picture: (view: View) => MonitorPicture,
+  { canvas, width, height, dpr, params }: LabContext, settings: Settings, picture: (view: View) => MonitorPicture,
 ): Promise<void> {
-  const view = nextView(null, { width, height }, dpr, settings.fontSize)
+  const view = nextView(null, { width, height }, dpr, settings.fontSize, formFromParams(params))
   const renderer = await createRenderer(canvas, view, { still: true })
   const shown = picture(view)
   for (let index = 0; index < FRAMES; index += 1) {
@@ -47,6 +48,7 @@ export async function showMonitor(
       controls: UNTOUCHED,
       reducedMotion: false,
       ...PLAIN_SCENE,
+      drawer: drawerFromParams(params),
       time: index / 60,
       ...shown,
     })

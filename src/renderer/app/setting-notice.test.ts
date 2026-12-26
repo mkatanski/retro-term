@@ -14,6 +14,8 @@ describe('settingNotice (FX-06)', () => {
     [{ sound: true }, 'SOUND', 'ON'],
     [{ bootSequence: false }, 'BOOT SEQUENCE', 'OFF'],
     [{ fontSize: 37.5 }, 'ZOOM', '150%'],
+    [{ chassisSize: 1.15 }, 'CHASSIS', '115%'],
+    [{ compact: true }, 'COMPACT', 'ON'],
   ])('%o is announced as %s %s', (patch, label, value) => {
     expect(change(patch)).toEqual({ label, value })
   })

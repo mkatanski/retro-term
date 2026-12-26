@@ -26,9 +26,10 @@ fn dirty_reflection(p: vec2f, depth_px: f32, still: vec3f) -> vec3f {
   let slide = vec2f(crt.slide_x, crt.slide_y) * frame.screen.z;
   let inset = GLASS_RIM * unit;
   let from_px = clamp(p - slide, frame.screen.xy + inset, frame.screen.xy + frame.screen.zw - inset);
-  let moved = textureLoad(chassis_tex, vec2i(from_px), 0).rgb;
+  let moved = textureLoad(chassis_tex, vec2i(from_px), 0);
   let deep = smoothstep(0.5 * inset, 1.5 * inset, depth_px);
-  let base = mix(still, moved, deep);
+  // Where the drawer lies there is metal and no reflection to be moved; its soft edge counts as metal.
+  let base = mix(still, moved.rgb, deep * saturate(1.0 - 4.0 * moved.a));
 
   let uv = (p - slide - frame.screen.xy) / frame.screen.zw;
   let light = room_light(uv);

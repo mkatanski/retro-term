@@ -177,7 +177,7 @@ describe('registerIpc', () => {
   it('covers every channel that starts in the renderer', () => {
     const fromMain: string[] = [
       IPC.ptyData, IPC.ptyExit, IPC.settingsChanged, IPC.menuCommand,
-      IPC.windowPlace, IPC.windowLowered, IPC.systemLoad, IPC.processes, IPC.dropDownChanged,
+      IPC.windowPlace, IPC.windowLowered, IPC.windowFullScreen, IPC.systemLoad, IPC.processes, IPC.dropDownChanged,
       IPC.apiRequest, IPC.apiGone,
     ]
     expect([...handlers.keys(), ...listeners.keys()].sort()).toEqual(Object.values(IPC).filter((channel) => !fromMain.includes(channel)).sort())

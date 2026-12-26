@@ -1,6 +1,7 @@
 import type { Locator } from '@playwright/test'
 import { pixelAt } from './support/pixels'
 import { expect, test } from './support/fixtures'
+import { SMALLEST } from './support/geometry'
 
 test('APP-01 the window is transparent at its corners and opaque on the monitor', async ({ term }) => {
   const shot = await term.settledShot()
@@ -51,7 +52,7 @@ test('CHASSIS-07 the switches and the keys stay beside the speaker when the wind
     const [channel, phosphor, key] = [await box(term.channelSwitch), await box(term.phosphorSwitch), await box(term.key(5))]
     return [channel, phosphor, key].map(({ x, width: size }) => (layout.speaker.x - x - size) / layout.scale)
   }
-  const small = await place(900, 700)
+  const small = await place(1200, 700)
   const wide = await place(1500, 700)
   small.forEach((distance, index) => {
     expect(distance).toBeGreaterThan(0)
@@ -66,7 +67,7 @@ test('APP-02 opens at its default size, holds its minimum, and offers a usable g
   })
   expect(window.visible).toBe(false)
   expect(window.size).toEqual([Math.min(1280, window.area.width), Math.min(960, window.area.height)])
-  expect(window.minimum).toEqual([720, 520])
+  expect(window.minimum).toEqual([SMALLEST.width, SMALLEST.height])
   const { cols, rows } = (await term.stats()).metrics
   expect(cols).toBeGreaterThanOrEqual(80)
   expect(rows).toBeGreaterThanOrEqual(window.size?.[1] === 960 ? 24 : 18)
@@ -95,7 +96,7 @@ test('APP-04 the menu holds every command with its shortcut', async ({ term }) =
   const shortcuts = entries.map((entry) => entry.shortcut)
   const expected = [
     'Cmd+C', 'Cmd+V', 'Cmd+A', 'Cmd+K', 'Cmd+=', 'Cmd+-', 'Cmd+0', 'Cmd+1', 'Cmd+2', 'Cmd+3', 'Cmd+4',
-    'Cmd+Shift+E', 'Cmd+Shift+S', 'Cmd+Shift+K', 'Cmd+M', 'Cmd+W', 'Cmd+Q',
+    'Cmd+Shift+E', 'Cmd+Shift+S', 'Cmd+Shift+K', 'Cmd+Shift+M', 'Cmd+M', 'Cmd+W', 'Cmd+Q',
   ]
   for (const shortcut of expected) expect(shortcuts).toContain(shortcut)
   expect(entries.find((entry) => /boot/i.test(entry.label))?.shortcut).toBeNull()

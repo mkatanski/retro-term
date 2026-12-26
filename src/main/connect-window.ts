@@ -2,6 +2,7 @@ import { cpus } from 'node:os'
 import { resolveShortcuts } from '@shared/commands'
 import { IPC, type WindowCommand } from '@shared/ipc'
 import { app, globalShortcut, powerMonitor, screen, systemPreferences, type BrowserWindow } from 'electron'
+import { formOf } from '../renderer/chassis/layout'
 import type { TextClipboard } from './clipboard/clipboard'
 import { CloseGuard } from './close/close-guard'
 import { electronCloseDialog } from './close/electron-close-dialog'
@@ -24,7 +25,10 @@ import { ShortcutCapture } from './shortcuts/shortcut-capture'
 import { listProcesses } from './system/list-processes'
 import { LoadMeter } from './system/load-meter'
 import { ProcessWatch } from './system/process-watch'
-import { listDisplays } from './window/main-window'
+import { FakeFullScreen } from './window/fake-full-screen'
+import { FullScreenReporter } from './window/full-screen'
+import { listDisplays, workAreaOf } from './window/main-window'
+import { WindowForm } from './window/window-form'
 import { PlaceReporter, placeOnDisplay } from './window/window-place'
 import { watchVisibility } from './window/window-visibility'
 
@@ -55,15 +59,19 @@ export function connectWindow({ window, mode, settings, send, jobs, clipboard }:
         shortcuts: new FakeRegistrar(mode.takenShortcut === null ? [] : [mode.takenShortcut]),
         dropDown: new FakeDropDownWindow(window.getBounds()),
         closeDialog: new FakeCloseDialog(),
+        fullScreen: new FakeFullScreen(),
         desk: new RecordingDesk(),
         popUp: new RecordingPopUp(),
       }
     : null
 
   const badge = new CallBadge(doubles?.dock ?? electronDock(app), { inFront: app.isActive(), enabled: settings.get().callDock })
+  const form = (): ReturnType<typeof formOf> => formOf(settings.get())
+  const isFullScreen = (): boolean => doubles?.fullScreen.isOn ?? window.isFullScreen()
   const dropDown = new DropDown({
     window: doubles?.dropDown ?? electronDropDownWindow(app, window, electronDockPresence(app, badge)),
     displays: { all: listDisplays, underPointer: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) },
+    form,
     hidesOnLeave: () => settings.get().dropDownHides && !closeGuard.isAsking,
     atOnce: () => settings.get().effects === 'off' || (!mode.e2e && systemPreferences.getAnimationSettings().prefersReducedMotion),
     now: () => performance.now() / 1000,
@@ -118,10 +126,19 @@ export function connectWindow({ window, mode, settings, send, jobs, clipboard }:
     },
   })
 
+  const fullScreen = new FullScreenReporter({
+    read: isFullScreen,
+    send: (on) => {
+      send(IPC.windowFullScreen, on)
+    },
+  })
+  const windowForm = new WindowForm({ window, form, workAreaOf, isAway: () => isFullScreen() || dropDown.holdsWindow })
+
   const applySettings = (): void => {
     const current = settings.get()
     badge.setEnabled(current.callDock)
     globalKey.set(resolveShortcuts(current.shortcuts)['drop-down'])
+    windowForm.update()
   }
   applySettings()
   settings.onChange(applySettings)
@@ -147,11 +164,25 @@ export function connectWindow({ window, mode, settings, send, jobs, clipboard }:
   screen.on('display-removed', onDisplayChange)
   screen.on('display-metrics-changed', onDisplayChange)
 
-  window.on('move', () => { place.moved() })
-  window.on('resize', () => { place.moved() })
+  const onBounds = (): void => {
+    place.moved()
+    fullScreen.look()
+    windowForm.update()
+  }
+  window.on('move', onBounds)
+  window.on('resize', onBounds)
+  window.on('enter-full-screen', () => { fullScreen.changed(true) })
+  window.on('leave-full-screen', () => {
+    fullScreen.changed(false)
+    // Within the event Electron still counts the window as being in full screen.
+    setImmediate(() => {
+      if (!window.isDestroyed()) windowForm.update()
+    })
+  })
   window.on('blur', () => { capture.end() })
   contents.on('dom-ready', () => {
     place.announce()
+    fullScreen.announce()
     const known = mode.load ?? load.load
     if (known !== null) send(IPC.systemLoad, known)
   })
@@ -182,6 +213,7 @@ export function connectWindow({ window, mode, settings, send, jobs, clipboard }:
     app.on('activate', show)
   } else {
     doubles.dropDown.onActiveChange = setInUse
+    doubles.fullScreen.onChange = onBounds
     globalThis.retroTermMain = {
       ...doubles,
       get recordsShortcut() {
@@ -193,8 +225,10 @@ export function connectWindow({ window, mode, settings, send, jobs, clipboard }:
   const onWindowCommand = (command: WindowCommand): void => {
     if (command === 'close') window.close()
     else if (command === 'drop-down') dropDown.press()
-    // Both would bring a hidden window onto the screen.
-    else if (mode.e2e) return
+    else if (doubles !== null) {
+      // The others would bring a hidden window onto the screen.
+      if (command === 'full-screen') doubles.fullScreen.set(!doubles.fullScreen.isOn)
+    }
     // Hanging from the top edge, or on its way, it can only go up again.
     else if (dropDown.holdsWindow) {
       if (command === 'minimize') dropDown.raise()

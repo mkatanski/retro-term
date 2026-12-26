@@ -31,6 +31,14 @@ describe('createBakeState', () => {
     expect(state.takeBake()).toBe(true)
   })
 
+  it('CHASSIS-09 APP-14 bakes again when the chassis has another size or another form in the same window', () => {
+    const state = createBakeState()
+    state.resize(layout, 2)
+    for (const form of [{ mode: 'housing', size: 1.3 }, { mode: 'compact', size: 1.3 }, { mode: 'full-screen', size: 1.3 }, { mode: 'compact', size: 0.6 }] as const) {
+      expect(state.resize(computeLayout({ width: 1283, height: 861 }, form), 2), form.mode).toBe(true)
+    }
+  })
+
   it('CHASSIS-06 can be told to bake again, as after a lost texture', () => {
     const state = createBakeState()
     state.resize(layout, 2)

@@ -2,7 +2,7 @@ import { DEFAULT_SETTINGS, type PhosphorId, type Settings } from '@shared/settin
 import type { ButtonFace } from '../../contracts/buttons'
 import type { ControlId, ControlVisuals } from '../../contracts/render'
 import type { ChannelState, LedState } from '../../contracts/signal'
-import type { ChassisLayout } from '../layout'
+import { isThere, type ChassisLayout } from '../layout'
 import { createChannelSwitch } from './channel-switch'
 import './controls.css'
 import { createElement, place, trackPointer } from './dom'
@@ -22,6 +22,11 @@ const KNOBS = [
   ['interference', 'Interference'],
 ] as const
 export type KnobId = (typeof KNOBS)[number][0]
+
+/** The controls may be beyond the edge of the window at that time, and the page must not follow them there. */
+const IN_PLACE: FocusOptions = { preventScroll: true }
+/** Index of that strip among dragRects(). */
+const BELOW_GLASS = 1
 
 const KEY_IDS = ['key-1', 'key-2', 'key-3', 'key-4', 'key-5'] as const
 
@@ -46,6 +51,8 @@ export interface ControlHandlers {
 }
 
 export interface ControlOptions {
+  /** Where the chassis has no housing (CTRL-11): whether the drawer is wanted, and how far it is out, 0..1. */
+  readonly drawer: { readonly isOpen: boolean; readonly out: number }
   /** Numbers of the calling channels: their lamps blink, so the light alone does not tell. */
   readonly calling: readonly number[]
   readonly settingsOpen: boolean
@@ -55,7 +62,9 @@ export interface ControlOptions {
 export interface Controls {
   update(layout: ChassisLayout, settings: Settings, leds: LedState, channels: ChannelState, options: ControlOptions): void
   readonly visuals: ControlVisuals
-  /** For the focus-controls menu command (A11Y-03). */
+  /** One of them has the keyboard or is being turned. */
+  readonly isInUse: boolean
+  /** For the focus-controls menu command (A11Y-03). A drawer must be open by then. */
   focusFirst(): void
   dispose(): void
 }
@@ -137,11 +146,19 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
   ]
 
   const layer = createElement(document, 'div', 'rt-controls')
+  /** Lies over the housing, or moves with the drawer. */
+  const tray = createElement(document, 'div', 'rt-tray', { 'data-testid': 'controls' })
   // A lamp reaches over the rim of its knob and must lie above it.
-  layer.append(...strips, ...widgets, ...lamps.elements)
+  tray.append(...widgets, ...lamps.elements)
+  layer.append(...strips, tray)
+  // The bare metal of the drawer, as that of the housing: it takes no focus, and it gives the keyboard back.
+  tray.addEventListener('mousedown', (event) => { event.preventDefault() })
+  tray.addEventListener('pointerup', (event) => {
+    if (event.target === tray) onRelease()
+  })
   root.append(layer)
 
-  const tabStops = (): HTMLElement[] => widgets.filter((element) => element.tabIndex >= 0)
+  const tabStops = (): HTMLElement[] => widgets.filter((element) => element.tabIndex >= 0 && !element.hidden)
   layer.addEventListener('keydown', (event) => {
     if (event.metaKey || event.ctrlKey || event.altKey || (event.key !== 'Tab' && event.key !== 'Escape')) return
     event.preventDefault()
@@ -154,32 +171,60 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
     }
     const stopsNow = tabStops()
     const next = stopsNow.indexOf(current) + (event.shiftKey ? -1 : 1)
-    stopsNow[(next + stopsNow.length) % stopsNow.length]?.focus()
+    stopsNow[(next + stopsNow.length) % stopsNow.length]?.focus(IN_PLACE)
   })
 
+  /** Whoever has the keyboard and is about to go must not take it along. */
+  const letGo = (part: HTMLElement): void => {
+    if (part.contains(document.activeElement)) onRelease()
+  }
+
   const arrange = (layout: ChassisLayout): void => {
+    const { drawer } = layout
+    const plan = drawer?.panel ?? layout
     dragRects(layout.body, layout.screen).forEach((rect, index) => {
       const strip = strips[index]
       if (strip !== undefined) place(strip, rect)
     })
+    tray.classList.toggle('rt-drawer', drawer !== null)
+    place(tray, drawer?.place ?? { x: 0, y: 0, width: 0, height: 0 })
     const rects = [
-      ...layout.knobs.map(squareAround), ...layout.keys, squareAround(layout.phosphorSwitch.knob), squareAround(layout.channelSwitch.knob),
-      layout.speaker, layout.plate,
-      ...[layout.phosphorSwitch, layout.channelSwitch].flatMap((rotary) => lampTargets(rotary, layout.scale)).map(squareAround),
+      ...plan.knobs.map(squareAround), ...plan.keys, squareAround(plan.phosphorSwitch.knob), squareAround(plan.channelSwitch.knob),
+      plan.speaker, plan.plate,
+      ...[plan.phosphorSwitch, plan.channelSwitch].flatMap((rotary) => lampTargets(rotary, plan.scale)).map(squareAround),
     ]
     widgets.forEach((element, index) => {
       const rect = rects[index]
-      if (rect !== undefined) place(element, rect)
+      if (rect === undefined) return
+      if (isThere(rect)) place(element, rect)
+      else letGo(element)
+      element.hidden = !isThere(rect)
     })
-    lamps.place(layout.leds)
+    lamps.place(plan.leds)
+  }
+
+  const slide = ({ mode, drawer }: ChassisLayout, { isOpen, out }: ControlOptions['drawer']): void => {
+    const isAway = drawer !== null && !isOpen
+    if (isAway && !tray.inert) {
+      letGo(tray)
+      hovered = null
+    }
+    tray.inert = isAway
+    tray.style.transform = drawer === null ? '' : `translateY(${(1 - out) * drawer.place.height}px)`
+    strips.forEach((strip, index) => {
+      // A window that has a space to itself cannot be moved. And over a drag region nobody hears of the mouse, so none may
+      // lie next to the drawer: it would not notice that the mouse has left it.
+      strip.hidden = mode === 'full-screen' || (index === BELOW_GLASS && drawer !== null && isOpen)
+    })
   }
 
   return {
-    update(layout, settings, leds, channels, { calling, settingsOpen, keys: faces }) {
+    update(layout, settings, leds, channels, { calling, settingsOpen, keys: faces, drawer }) {
       if (layout !== placedFor) {
         arrange(layout)
         placedFor = layout
       }
+      slide(layout, drawer)
       knobs.forEach((knob, index) => {
         const id = KNOBS[index]?.[0]
         if (id !== undefined) knob.show(settings[id])
@@ -194,7 +239,13 @@ export function mountControls(root: HTMLElement, handlers: ControlHandlers): Con
     get visuals() {
       return { pressedKey: keys.pressed, plateIn: plate.isIn, highlighted: focused ?? dragged ?? hovered }
     },
-    focusFirst: () => widgets[0]?.focus(),
+    get isInUse() {
+      return focused !== null || dragged !== null
+    },
+    focusFirst() {
+      tray.inert = false
+      tabStops()[0]?.focus(IN_PLACE)
+    },
     dispose() {
       stops.forEach((stop) => stop())
       knobs.forEach((knob) => knob.dispose())

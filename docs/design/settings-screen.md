@@ -40,7 +40,7 @@ Every help text fits into the smallest window. A message that is longer (`DEGAUS
 
 **Too little height:** the page scrolls round the focused row and shows a scroll scale at the right end of the controls, its group notches clickable.
 
-Checked sizes: 720x520 at 1x (58 x 12) and 2x (78 x 16), 720x1000, 1283x861 (106 x 21), 1800x1100 (124 x 23), 2560x1440 (115 x 20), 1800x520 (218 x 15).
+Checked sizes: the smallest window, 802x631, at 1x (58 x 12) and 2x (78 x 17), 802x1000, 1283x861 (106 x 21), 1800x1100 (124 x 23), 2560x1440 (115 x 20), 1800x520 (218 x 15).
 
 ## 3. Pages
 
@@ -71,7 +71,7 @@ Checked sizes: 720x520 at 1x (58 x 12) and 2x (78 x 16), 720x1000, 1283x861 (106
 | 2 BEHAVIOUR | BOOT SEQUENCE, REACT TO LOAD, DRAW PICTURES SLOWLY switches · RADAR AFTER, MINUTES choice (NEVER 1 3 5 10 30) · RADAR `SHOW NOW` |
 | 3 SOUND | SOUND switch · VOLUME, MAINS HUM sliders · KEY CLICKS switch |
 | 4 CALLS | CALL AFTER choice (NEVER 5S 10S 30S 1M 5M) · PROGRAMS MAY CALL, SHOW IN THE DOCK switches |
-| 5 WINDOW | DROP-DOWN KEY shortcut · STATE OF THE KEY information (READY, TAKEN, OFF) · HIDE ON APP SWITCH switch |
+| 5 WINDOW | DROP-DOWN KEY shortcut · STATE OF THE KEY information (READY, TAKEN, OFF) · HIDE ON APP SWITCH switch · CHASSIS, PERCENT choice (60 to 150) · COMPACT MONITOR switch |
 | 6 PROGRAMS | SHELL list · ASK BEFORE CLOSING, PROGRAMS MAY COPY, PROGRAM INTERFACE switches |
 | 7 BUTTONS | KEY 1 to KEY 5 lists: the five keys of the chassis, each with its legend, section 5 |
 | 8 KEYS | all commands with their shortcuts, section 4 |
@@ -98,7 +98,8 @@ Checked sizes: 720x520 at 1x (58 x 12) and 2x (78 x 16), 720x1000, 1283x861 (106
 | VOLUME | needle meter |
 | SOUND, MAINS HUM, KEY CLICKS | loudspeaker trace: hum and clicks at the present level, a flat line when off; `SILENT` |
 | CALLS (all) | LS, GIT PUSH, TESTS, BUILD on a logarithmic time axis; those past the limit call; `CALLS AFTER 10 S` |
-| WINDOW (all) | the monitor coming down over other windows; `ABOVE EVERY APP` |
+| DROP-DOWN KEY, STATE OF THE KEY, HIDE ON APP SWITCH | the monitor coming down over other windows; `ABOVE EVERY APP` |
+| CHASSIS, COMPACT MONITOR | front view of the monitor in the chosen size, with or without its housing; `100 PERCENT`, `WITH ITS HOUSING` |
 | SHELL | the tube of a new channel with the prompt of the shell, dim and without a cursor when it is gone; the path, of the marked entry while the list is open, or `NOT FOUND` |
 | ASK BEFORE CLOSING | a channel with a job in it, and the question that lies over it, or not; `ASKS FIRST`, `CLOSES AT ONCE` |
 | PROGRAMS MAY COPY | a program, the way to the clipboard with its gate open or shut, and none back; `OPEN`, `SHUT` |
@@ -246,6 +247,7 @@ Help lines have at most 53 characters. In brackets the plain words that find als
 | SOUND / VOLUME / MAINS HUM / KEY CLICKS | `Every sound the monitor makes.` / `Loudness of everything.` / `Share of the mains hum in it.` / `A relay answers every key.` |
 | CALL AFTER (notify, done) / PROGRAMS MAY CALL (bell, claude) / SHOW IN THE DOCK (badge) | `Calls when a command ends that ran longer than this.` / `Programs may call too: bell, notice or a question.` / `A call also shows on the icon in the Dock.` |
 | DROP-DOWN KEY (global, hotkey) / HIDE ON APP SWITCH | `Drops the monitor from the top edge, in any app.` / `The dropped monitor leaves when you use another app.` |
+| CHASSIS (housing, bezel, scale, buttons) / COMPACT MONITOR (housing, bezel, frameless) | `Size of housing, knobs, keys and lamps.` / `Only the screen and its frame, without the housing.` |
 | STATE OF THE KEY: READY / TAKEN / OFF | `macOS gives this key to Retro-Term.` / `Another app holds this key. Record a different one.` / `No key is set, so nothing drops down.` |
 | SHELL (zsh, bash, login) / one without marks / one that is gone | `Channels opened from now on start it.` / `It runs, but the monitor does not see its commands.` / `This shell is gone, so channels start the system's.` |
 | ASK BEFORE CLOSING (quit, job) | `Asks first when a command is still running.` |

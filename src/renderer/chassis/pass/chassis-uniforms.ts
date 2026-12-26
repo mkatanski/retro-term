@@ -1,6 +1,6 @@
 import { PHOSPHOR_IDS } from '@shared/settings'
 import type { LinearRgb } from '../../gpu/phosphor'
-import type { ChassisLayout, Circle, Rect } from '../layout'
+import type { ChassisPlan, Circle, Rect } from '../layout'
 import type { LabelCell } from './labels'
 import { LABEL_COUNT } from './labels'
 import { CHANNEL_LAMP_COLOUR, LED_COLOURS, SPEAKER_PITCH, SPEAKER_SLOTS, phosphorColour, screwSlotAngles, ventSlots } from './parts'
@@ -12,7 +12,7 @@ export const CHASSIS_FLOATS = 340
 export const CHASSIS_BYTES = CHASSIS_FLOATS * 4
 
 /** Writes the `Chassis` struct of chassis.wgsl. */
-export function packChassis(target: Float32Array, layout: ChassisLayout, dpr: number, labels: readonly LabelCell[]): void {
+export function packChassis(target: Float32Array, layout: ChassisPlan, dpr: number, labels: readonly LabelCell[]): void {
   if (target.length !== CHASSIS_FLOATS) throw new Error(`The chassis uniform needs ${CHASSIS_FLOATS} floats, got ${target.length}`)
   if (labels.length !== LABEL_COUNT) throw new Error(`The chassis uniform needs ${LABEL_COUNT} labels, got ${labels.length}`)
 

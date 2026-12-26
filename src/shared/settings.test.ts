@@ -11,6 +11,11 @@ describe('sanitizeSettings', () => {
     expect(result).toEqual({ ...DEFAULT_SETTINGS, phosphor: 'green', brightness: 1, glow: 0 })
   })
 
+  it('CHASSIS-09 APP-14 knows the sizes of the chassis and the compact monitor', () => {
+    expect(sanitizeSettings({ chassisSize: 1.3, compact: true })).toEqual({ ...DEFAULT_SETTINGS, chassisSize: 1.3, compact: true })
+    for (const chassisSize of [0, 0.7, 2, '1.3', Number.NaN, null]) expect(sanitizeSettings({ chassisSize, compact: 1 })).toEqual(DEFAULT_SETTINGS)
+  })
+
   it('applies a patch on top of the given base', () => {
     const base = sanitizeSettings({ phosphor: 'ice', sound: true })
     expect(sanitizeSettings({ glow: 0.1 }, base)).toEqual({ ...base, glow: 0.1 })

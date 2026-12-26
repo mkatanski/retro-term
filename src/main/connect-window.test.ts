@@ -64,7 +64,11 @@ class FakeWindow extends EventEmitter {
   isVisible(): boolean { return this.visible }
   isFocused(): boolean { return this.focused }
   isMinimized(): boolean { return false }
-  isFullScreen(): boolean { return false }
+  inFullScreen = false
+  minimum: readonly number[] = []
+  isFullScreen(): boolean { return this.inFullScreen }
+  isMaximized(): boolean { return false }
+  setMinimumSize(width: number, height: number): void { this.minimum = [width, height] }
   getBounds() { return this.rect }
   setBounds(rect: typeof HOME): void {
     this.rect = rect
@@ -209,12 +213,50 @@ describe('connectWindow in a real run', () => {
     await wait(2000)
     sent.length = 0
     window.webContents.emit('dom-ready')
-    expect(sent).toEqual([[IPC.windowPlace, { x: expect.any(Number) as number, y: expect.any(Number) as number }], [IPC.systemLoad, 0.5]])
+    expect(sent).toEqual([
+      [IPC.windowPlace, { x: expect.any(Number) as number, y: expect.any(Number) as number }], [IPC.windowFullScreen, false], [IPC.systemLoad, 0.5],
+    ])
   })
 
   it('GLASS-02 reports a window that is dragged', () => {
     window.setPosition(0, 0)
     expect(sentOn(IPC.windowPlace)).toEqual([{ x: -1, y: -1 }])
+  })
+
+  describe('APP-15 full screen', () => {
+    it('is what macOS says, never a window as large as its display', () => {
+      window.setBounds({ x: 0, y: 0, width: 1728, height: 1117 })
+      expect(sentOn(IPC.windowFullScreen)).toEqual([])
+      window.inFullScreen = true
+      window.emit('resize')
+      window.emit('enter-full-screen')
+      expect(sentOn(IPC.windowFullScreen)).toEqual([true])
+      window.emit('leave-full-screen')
+      expect(sentOn(IPC.windowFullScreen)).toEqual([true, false])
+    })
+
+    it('APP-14 takes the housing off only when the window has its own bounds again', async () => {
+      window.inFullScreen = true
+      window.setBounds({ x: 0, y: 0, width: 1728, height: 1117 })
+      settings.set({ compact: true })
+      expect(window.rect).toMatchObject({ width: 1728, height: 1117 })
+      window.rect = { ...HOME }
+      window.emit('leave-full-screen')
+      window.inFullScreen = false
+      await wait(0)
+      expect(window.rect).toEqual({ x: 246, y: 233, width: 907, height: 526 })
+    })
+  })
+
+  it('APP-14 CHASSIS-09 fits the window to its chassis', () => {
+    settings.set({ compact: true })
+    expect(window.rect).toEqual({ x: 246, y: 233, width: 907, height: 526 })
+    expect(window.minimum).toEqual([709, 457])
+    settings.set({ compact: false })
+    expect(window.rect).toEqual(HOME)
+    settings.set({ chassisSize: 1.5 })
+    expect(window.minimum).toEqual([909, 777])
+    expect(window.rect).toEqual({ ...HOME, height: 777 })
   })
 
   it('CALL-05 calls from the Dock only while another app is in front, and only if that is wanted', () => {

@@ -110,6 +110,8 @@ function iconLayout(drawing: Drawing): ChassisLayout {
   const { knobs, leds, keys, screws } = drawing
   const none: RotarySwitch = { knob: disc(undefined), lamps: [] }
   return {
+    mode: 'housing',
+    drawer: null,
     window: { width: POINTS, height: POINTS },
     scale: drawing.scale * k,
     body: round({ x: EDGE, y: EDGE, width: BODY, height: BODY, radius: drawing.radius }),

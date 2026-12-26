@@ -125,11 +125,12 @@ describe('createBridge', () => {
   it.each([
     ['LOAD-01 the load', IPC.systemLoad, 0.4, 0.9, 'onLoad'],
     ['GLASS-02 the place of the window', IPC.windowPlace, { x: 0, y: 1 }, { x: 1, y: 1 }, 'onPlace'],
+    ['APP-15 full screen', IPC.windowFullScreen, true, false, 'onFullScreen'],
   ] as const)('%s reaches a page that asks for it later than main has told it', async (_name, channel, early, late, method) => {
     const { bridge, emit } = setup()
     const heard: unknown[] = []
     const listen = (value: unknown): void => { heard.push(value) }
-    const subscribe = (): (() => void) => (method === 'onLoad' ? bridge.system.onLoad(listen) : bridge.window.onPlace(listen))
+    const subscribe = (): (() => void) => (method === 'onLoad' ? bridge.system.onLoad(listen) : bridge.window[method](listen))
     emit(channel, 'older')
     emit(channel, early)
     subscribe()

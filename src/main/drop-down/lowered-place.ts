@@ -1,4 +1,4 @@
-import type { Rect, Size } from '../../renderer/chassis/layout'
+import type { ChassisForm, Rect, Size } from '../../renderer/chassis/layout'
 import { fitSize } from '../window/window-bounds'
 
 export interface DisplayArea {
@@ -9,8 +9,8 @@ export interface DisplayArea {
 }
 
 /** Hangs from the middle of the top edge. */
-export function loweredBounds(size: Size, { workArea }: DisplayArea): Rect {
-  const fitted = fitSize(size, workArea)
+export function loweredBounds(size: Size, { workArea }: DisplayArea, form: ChassisForm): Rect {
+  const fitted = fitSize(size, workArea, form)
   return { x: Math.max(workArea.x, Math.round(workArea.x + (workArea.width - fitted.width) / 2)), y: workArea.y, ...fitted }
 }
 

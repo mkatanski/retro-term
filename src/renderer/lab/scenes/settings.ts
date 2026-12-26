@@ -4,6 +4,7 @@ import { computeLayout } from '../../chassis/layout'
 import { draw } from '../../panel/draw/draw'
 import { labView } from '../../panel/lab-view'
 import { panelFontSize } from '../../panel/panel-font-size'
+import { formFromParams } from '../form'
 import type { LabScene } from '../lab-scene'
 import { settingsFromParams, showMonitor } from '../monitor'
 
@@ -15,9 +16,9 @@ const scene: LabScene = {
   async render(context) {
     const { width, height, dpr, params } = context
     const shown: Settings = { ...DEFAULT_SETTINGS, ...settingsFromParams(params) }
-    const { screen, scale } = computeLayout({ width, height })
-    const fontSize = panelFontSize({ width, height }, dpr)
-    const metrics = computeGridMetrics(screen, fontSize, dpr, scale)
+    const layout = computeLayout({ width, height }, formFromParams(params))
+    const fontSize = panelFontSize(layout, dpr)
+    const metrics = computeGridMetrics(layout.screen, fontSize, dpr, layout.scale)
     const picture = draw(labView(params, shown, metrics), metrics)
     // The tube shows the screen in the text size of the screen, whatever the terminal has.
     await showMonitor(context, { ...shown, fontSize }, () => ({ grid: picture.grid, vectors: picture.vectors }))

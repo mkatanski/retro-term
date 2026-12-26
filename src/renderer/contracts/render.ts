@@ -1,5 +1,5 @@
 import type { Settings } from '@shared/settings'
-import type { ChassisLayout } from '../chassis/layout'
+import type { ChassisLayout, ChassisPlan } from '../chassis/layout'
 import type { ButtonFace } from './buttons'
 import type { CellGrid, CursorState } from './cell-grid'
 import type { ScreenArea, ScreenImage, VectorScene } from './pictures'
@@ -56,13 +56,15 @@ export interface RenderInput {
   readonly plates: readonly ScreenArea[]
   /** Where the window lies on its display, -1..1 each way: the reflection on the glass moves against it. */
   readonly place: { readonly x: number; readonly y: number }
+  /** How far the drawer with the controls has come out, 0..1 (CTRL-11). Only a chassis without a housing has one. */
+  readonly drawer: number
   /** `prefers-reduced-motion`: no pass may move, blink or flash anything of its own accord. */
   readonly reducedMotion: boolean
 }
 
 /** The parts of a RenderInput that a lone terminal does not use. */
-export const PLAIN_SCENE: Pick<RenderInput, 'channels' | 'keys' | 'vectors' | 'images' | 'plates' | 'place'> = {
-  channels: ONE_CHANNEL, keys: [], vectors: null, images: [], plates: [], place: { x: 0, y: 0 },
+export const PLAIN_SCENE: Pick<RenderInput, 'channels' | 'keys' | 'vectors' | 'images' | 'plates' | 'place' | 'drawer'> = {
+  channels: ONE_CHANNEL, keys: [], vectors: null, images: [], plates: [], place: { x: 0, y: 0 }, drawer: 0,
 }
 
 /** Where text lands, in CSS px relative to the screen rect's top-left corner. */
@@ -124,7 +126,14 @@ export interface BloomPass extends Resizable {
  * the picture and makes the result opaque.
  */
 export interface ChassisPass extends Resizable {
+  /** For a piece of chassis that is no window, too. */
+  resize(plan: ChassisPlan, dpr: number): void
   encode(context: PassContext, screenGlow: GPUTextureView): GPUTextureView
+}
+
+/** Draws the drawer with the controls and its shadow over what the chassis pass has drawn, as far as it is out. */
+export interface DrawerPass extends Resizable {
+  encode(context: PassContext, screenGlow: GPUTextureView, chassis: GPUTextureView): void
 }
 
 /**

@@ -22,6 +22,7 @@ export function checkedCommands(settings: Settings): ReadonlyMap<MenuCommand, bo
     ['phosphor-p7', settings.phosphor === 'p7'],
     ['toggle-sound', settings.sound],
     ['toggle-boot-sequence', settings.bootSequence],
+    ['toggle-compact', settings.compact],
   ])
 }
 
@@ -102,6 +103,8 @@ export function createMenuTemplate(options: MenuOptions): MenuItemConstructorOpt
         item('zoom-in'),
         item('zoom-out'),
         item('zoom-reset'),
+        SEPARATOR,
+        item('toggle-compact'),
         ...(developer ? [SEPARATOR, { role: 'reload' } as const, { role: 'toggleDevTools' } as const] : []),
       ],
     },

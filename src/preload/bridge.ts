@@ -48,6 +48,7 @@ export function createBridge(ipc: RendererIpc, files: FilePaths): RetroTermBridg
     }
   }
   const onPlace = listenFromTheStart<WindowPlace>(IPC.windowPlace)
+  const onFullScreen = listenFromTheStart<boolean>(IPC.windowFullScreen)
   const onLoad = listenFromTheStart<number>(IPC.systemLoad)
 
   return {
@@ -98,6 +99,7 @@ export function createBridge(ipc: RendererIpc, files: FilePaths): RetroTermBridg
         ipc.send(IPC.windowCommand, command)
       },
       onPlace,
+      onFullScreen,
       onLowered: (listener) => listen(IPC.windowLowered, () => { listener() }),
       drawn: () => {
         ipc.send(IPC.windowDrawn)

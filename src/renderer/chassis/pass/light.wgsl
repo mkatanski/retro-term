@@ -417,9 +417,9 @@ fn fs_light(in: LightVarying) -> @location(0) vec4f {
       s = draw_switch(s, p, i);
     }
     s = draw_speaker(s, p);
-  } else if (p.y < C.recess.y) {
-    s = draw_plate(s, p);
   }
+  // At the top of the housing, but among the controls of the drawer.
+  s = draw_plate(s, p);
 
   // A warm lamp above and to the left, strongest along the top edge; a cold one from the upper right.
   let at = (p - C.body.xy) / C.body.zw;

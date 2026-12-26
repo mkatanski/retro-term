@@ -1,4 +1,4 @@
-import { PHOSPHOR_IDS } from '@shared/settings'
+import { CHASSIS_SIZES, PHOSPHOR_IDS } from '@shared/settings'
 import { describe, expect, it } from 'vitest'
 import { PHOSPHORS } from '../../gpu/phosphor'
 import { computeLayout, switchAngle } from '../layout'
@@ -103,8 +103,8 @@ describe('ventSlots', () => {
 })
 
 describe('speakerSlots', () => {
-  it.each(SIZES)('CHASSIS-05 has four horizontal slots that fit the grille at $width x $height', (size) => {
-    const layout = computeLayout(size)
+  it.each(CHASSIS_SIZES)('CHASSIS-05 CHASSIS-09 has four horizontal slots that fit the grille of a chassis of size %f', (size) => {
+    const layout = computeLayout({ width: 1900, height: 1200 }, { mode: 'housing', size })
     const { count, pitch, slotHeight } = speakerSlots(layout)
     expect(count).toBe(SPEAKER_SLOTS)
     expect(count).toBe(4)

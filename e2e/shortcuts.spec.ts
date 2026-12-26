@@ -4,6 +4,7 @@ import { normalizeAccelerator } from './support/accelerator'
 import { PROMPT } from './support/app'
 import { pressKeys, pressRaw, strike } from './support/chord'
 import { expect, test } from './support/fixtures'
+import { SMALLEST } from './support/geometry'
 import { commandRow, SettingsScreen } from './support/settings-screen'
 import type { Terminal } from './support/terminal'
 
@@ -158,6 +159,7 @@ test('KEYS-08 PANEL-02 each command takes a new shortcut, which does what the ol
   await works('degauss', () => expect.poll(async () => (await term.stats()).degausses).toBe(1))
   await works('toggle-sound', setting('sound', true))
   await works('toggle-boot-sequence', setting('bootSequence', false))
+  await works('toggle-compact', setting('compact', true))
   await works('radar', () => term.expectScreen('radar'))
   await works('radar', () => term.expectScreen('terminal'))
   await works('button-3', () => term.expectScreen('radar'))
@@ -439,7 +441,7 @@ test('KEYS-02 KEYS-05 KEYS-07 a damaged list is read entry by entry, and only wh
 
 test('KEYS-06 KEYS-08 a mouse alone takes a shortcut over in the smallest window', async ({ term }) => {
   const settings = new SettingsScreen(term)
-  await term.resizeWindow(720, 520)
+  await term.resizeWindow(SMALLEST.width, SMALLEST.height)
   await term.settingsButton.click()
   await term.expectScreen('settings')
   await settings.clickOn(settings.tab('Keys'))

@@ -1,6 +1,6 @@
 import { DEFAULT_BUTTONS } from '@shared/buttons'
 import { COMMAND_IDS, COMMANDS, type CommandGroup, type CommandId } from '@shared/commands'
-import { CALL_AFTER_SECONDS, EFFECT_LEVELS, FONT_SIZES, IDLE_MINUTES, PHOSPHOR_IDS, type Settings } from '@shared/settings'
+import { CALL_AFTER_SECONDS, CHASSIS_SIZES, EFFECT_LEVELS, FONT_SIZES, IDLE_MINUTES, PHOSPHOR_IDS, type Settings } from '@shared/settings'
 import type { PanelAction } from '../types'
 import { HELP, WORDS } from './words'
 
@@ -9,7 +9,7 @@ export type PageId = (typeof PAGE_IDS)[number]
 
 type KeysOf<Value> = { [Key in keyof Settings]: Settings[Key] extends Value ? Key : never }[keyof Settings]
 export type SwitchKey = KeysOf<boolean>
-export type ChoiceKey = 'phosphor' | 'effects' | 'fontSize' | 'idleMinutes' | 'callAfter'
+export type ChoiceKey = 'phosphor' | 'effects' | 'fontSize' | 'idleMinutes' | 'callAfter' | 'chassisSize'
 export type SliderKey = Exclude<KeysOf<number>, ChoiceKey>
 
 export const FACT_IDS = ['version', 'electron', 'chrome', 'gpu', 'shell', 'uptime', 'channels'] as const
@@ -108,7 +108,8 @@ const action = (id: string, place: Place, names: Text, act: ActionRow['action'],
 const fact = (about: InfoRow['fact'], place: Place, label: string, id: string = about): InfoRow =>
   ({ ...base(id, place, text(label, label.charAt(0) + label.slice(1).toLowerCase())), kind: 'info', fact: about, help: HELP.service ?? '' })
 
-const percent = (size: number): number => Math.round((size / 25) * 100)
+const hundredths = (share: number): number => Math.round(share * 100)
+const percent = (size: number): number => hundredths(size / 25)
 const capital = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1)
 
 export const keyRowId = (command: CommandId): string => `key:${command}`
@@ -159,6 +160,8 @@ export const ROWS: readonly Row[] = [
   { ...base('drop-down-key', ['window', 0], text('DROP-DOWN KEY', 'Drop-down key')), kind: 'shortcut', command: 'drop-down' },
   { ...base('key-state', ['window', 0], text('STATE OF THE KEY', 'State of the key')), kind: 'info', fact: 'key-state' },
   toggle('dropDownHides', ['window', 0], text('HIDE ON APP SWITCH', 'Hide on app switch')),
+  choice('chassisSize', ['window', 1], text('CHASSIS, PERCENT', 'Chassis size'), CHASSIS_SIZES, CHASSIS_SIZES.map((size) => String(hundredths(size))), CHASSIS_SIZES.map((size) => `${hundredths(size)} %`)),
+  toggle('compact', ['window', 1], text('COMPACT MONITOR', 'Compact monitor')),
 
   { ...base('shell', ['programs', 0], text('SHELL', 'Shell')), kind: 'list', key: 'shell' },
   toggle('confirmClose', ['programs', 1], text('ASK BEFORE CLOSING', 'Ask before closing')),

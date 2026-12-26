@@ -1,5 +1,5 @@
 import type { ChassisLayout } from '../chassis/layout'
-import { createChassisPass } from '../chassis/pass'
+import { createChassisFactory, createDrawerPass } from '../chassis/pass'
 import type { PassContext, RenderInput, Resizable } from '../contracts/render'
 import { createBloomPass, createBurnInPass, createCompositePass, createPhosphorPass } from './crt'
 import { FRAME_BYTES, FRAME_FLOATS, packFrame } from './frame-uniforms'
@@ -51,14 +51,16 @@ export async function createRenderer(canvas: HTMLCanvasElement, view: RenderView
 }
 
 async function assemble({ name, device, context, format }: Gpu, canvas: HTMLCanvasElement, initial: RenderView, { still }: RendererOptions): Promise<Renderer> {
-  const [text, pictures, chassis] = await Promise.all([
-    createTextPass(device, initial.fontSize), createPicturePass(device), createChassisPass(device),
+  const [text, pictures, createChassis] = await Promise.all([
+    createTextPass(device, initial.fontSize), createPicturePass(device), createChassisFactory(device),
   ])
+  const chassis = createChassis()
+  const drawer = await createDrawerPass(device, createChassis())
   const phosphor = createPhosphorPass(device)
   const burnIn = createBurnInPass(device, { still })
   const bloom = createBloomPass(device)
   const composite = createCompositePass(device, format)
-  const passes: readonly Resizable[] = [text, pictures, phosphor, burnIn, bloom, chassis, composite]
+  const passes: readonly Resizable[] = [text, pictures, phosphor, burnIn, bloom, chassis, drawer, composite]
 
   const frame = device.createBuffer({ label: 'frame', size: FRAME_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
   const frameData = new Float32Array(FRAME_FLOATS)
@@ -110,6 +112,7 @@ async function assemble({ name, device, context, format }: Gpu, canvas: HTMLCanv
       const ghost = burnIn.encode(pass, light)
       const halo = bloom.encode(pass, light)
       const body = chassis.encode(pass, halo)
+      drawer.encode(pass, halo, body)
       composite.encode(pass, { phosphor: light, bloom: halo, chassis: body, burnIn: ghost }, context.getCurrentTexture().createView())
       device.queue.submit([encoder.finish()])
     },

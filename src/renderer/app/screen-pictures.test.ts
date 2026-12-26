@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Channel } from '../channels'
 import type { ScenePlace } from '@shared/api'
 import { createFakeStage, scene as sceneOf, type FakeStage } from '../api/testing'
-import { computeLayout } from '../chassis/layout'
+import { computeLayout, HOUSING } from '../chassis/layout'
 import { createTestSession } from '../terminal/testing'
 import { createScreenPictures } from './screen-pictures'
 
@@ -39,7 +39,7 @@ function setup(patch: Partial<Settings> = {}, reducedMotion = false) {
     programs: { stage: (place) => stages[place] ?? null, get covered() { return [{ left: covered.col, top: 0, right: covered.col + 1, bottom: 5 }] } },
     links: { draw: (grid, session) => { linked.push(session); return grid } },
     isSearching: () => scene.isSearching,
-    view: () => ({ layout: computeLayout({ width: 1283, height: 861 }), dpr: 2, fontSize: 25, metrics: TERMINAL }),
+    view: () => ({ layout: computeLayout({ width: 1283, height: 861 }), form: HOUSING, dpr: 2, fontSize: 25, metrics: TERMINAL }),
     settings: () => ({ ...DEFAULT_SETTINGS, ...patch }),
     reducedMotion: () => reducedMotion,
     presentAt: () => scene.presentAt,

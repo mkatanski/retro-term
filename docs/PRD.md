@@ -90,7 +90,7 @@ Painted metal, matt, old. Vertical rust and dirt streaks of varying width run do
 | ID | P | Requirement | Acceptance criterion | V |
 |---|---|---|---|---|
 | APP-01 | P0 | One frameless, transparent window filled by the monitor | In a window screenshot alpha is 0 in all four corner pixels and 255 at the chassis and CRT centres | E |
-| APP-02 | P0 | Default 1280 x 960 pt clamped to the display's work area, minimum 720 x 520 pt, resizable. The body fills the window (V3: no rim, APP-13). Chassis parts scale with it, 0.62 to 1.15 of the reference; the CRT takes the rest. Text is inset 36 pt x `scale` from the glass | At the unclamped default and DPR 2 the grid is at least 80 x 24 (about 103 x 23 at DPR 1). After a resize `stty size` equals the app's grid | U E |
+| APP-02 | P0 | Default 1280 x 960 pt clamped to the display's work area, resizable. The minimum follows from the size and the form of the chassis, `smallestWindow(form)`: 802 x 631 pt with the housing at 100 %. The body fills the window (V3: no rim, APP-13). The chassis keeps its size (CHASSIS-08); the CRT takes the rest. Text is inset 36 pt x `scale` from the glass | At the unclamped default and DPR 2 the grid is at least 80 x 24 (about 103 x 23 at DPR 1). After a resize `stty size` equals the app's grid | U E |
 | APP-03 | P0 | The chassis drags the window; the CRT and the controls do not | E: computed `app-region` is `drag` on bare metal, `no-drag` on glass and controls. M: real drags; synthetic events cannot move a window | E M |
 | APP-04 | P0 | A native menu holds every command, with the shortcuts listed below the table | Each item exists with its shortcut and triggers the same action as the control | E |
 | APP-05 | P0 | One window; more sessions are channels in it (CHAN-01). A second launch focuses the first | A second start with the same user-data directory exits and the first gets `second-instance` (real focus: M); runs with different `RETRO_TERM_USER_DATA` do not block each other | E M |
@@ -102,6 +102,8 @@ Painted metal, matt, old. Vertical rust and dirt streaks of varying width run do
 | APP-11 | V3 | Ask before closing while a foreground job runs, unless turned off | With `sleep 100` running, Cmd+W asks on the tube and closes only when it is pressed again within 4 s; closing the window or quitting asks with a system dialog that names the jobs. At a prompt nothing asks | U E |
 | APP-13 | V3 | The window ends where the monitor ends: no transparent rim. Its edges and corners, as seen, resize it; the shadow is drawn by macOS from the shape of the body | Layout: `body` equals the window. All drag regions keep 4 pt away from the edges. M: the pointer changes on the visible edge | U E M |
 | APP-12 | V2 | An error in the main process that nobody has caught stops nothing | It is written to `errors.log` in the user-data directory (the first 20 of a run); no dialog opens, and shells, window and shortcut go on | U |
+| APP-14 | V4 | Compact monitor (Cmd+Shift+M, setting, menu item with a tick): the window is only the tube with its surround | Tube, text and grid stay in their place on the display, and the shell hears of no other size; the same again gives the window back its old bounds. The surround drags and resizes the window. The app starts in the form it was left in | U E |
+| APP-15 | V4 | In native full screen (a space of macOS of its own) there is no housing either; the surround reaches the edges of the display. A window that merely fills the desktop is an ordinary window with its housing | A window with the bounds of the work area keeps its housing; only what macOS reports as full screen changes the form. Leaving it brings back the form from before, or the one chosen meanwhile | U E M |
 
 The default shortcuts are listed in `src/shared/commands.ts` and can be changed (4.15). Clear keeps the prompt, all its lines, and the command being typed. V2 moved closing the window from Cmd+W to Cmd+Shift+W, because Cmd+W closes a channel; closing the last channel closes the window.
 
@@ -179,12 +181,12 @@ Pass order: text, phosphor persistence, bloom, composite. The knobs that drive a
 
 | ID | P | Requirement | Acceptance criterion | V |
 |---|---|---|---|---|
-| CHASSIS-01 | P0 | `computeLayout(size)` is pure and the only source of geometry for shaders, DOM controls and mouse mapping | For all sizes from 720 x 520 to 3840 x 2160 no two parts overlap (glass in recess excepted) and all stay inside the chassis | U |
+| CHASSIS-01 | P0 | `computeLayout(size, form)` is pure and the only source of geometry for shaders, DOM controls and mouse mapping | For all sizes from the smallest window to 3840 x 2160, all sizes of the chassis and all three forms no two parts overlap (glass in recess excepted) and all stay inside the chassis | U |
 | CHASSIS-02 | P0 | Procedural metal as in 3.2: warm to cold gradient, streaks, blotches, scratches, chips, chamfer | Area medians of scene `chassis` are within 24 per RGB channel of 3.2; the same seed gives the same image | L |
 | CHASSIS-03 | P0 | Recess with raised lip, dark slope and cast shadow | Visible in scene `chassis`, dark levels as in 3.2 | L |
 | CHASSIS-04 | P0 | Name plate reads RETRO-TERM | Legible at the default size; no other name appears anywhere | L |
 | CHASSIS-05 | P0 | Vents, four screws with differing slot angles, speaker grille | Present, positioned as in 3.1 | L |
-| CHASSIS-06 | P0 | The body is rendered once to a texture | It is redrawn only on a change of size or DPR; moving parts and lamps are drawn over it | U |
+| CHASSIS-06 | P0 | The body is rendered once to a texture | It is redrawn only on a change of size, form or DPR; moving parts and lamps are drawn over it | U |
 
 ### 4.7 CTRL: knobs, buttons, lamps, grille
 
@@ -202,7 +204,10 @@ Controls are invisible DOM elements placed over the drawn ones. Knob values are 
 | CTRL-08 | V3 | The phosphor switch works like the channel switch (CHAN-08): a rotary knob with five positions, COLOR, ICE, GREEN, AMBER, P7, and a lamp in the colour of each phosphor. Drag, wheel and arrow keys step, a click on the knob goes to the next, a click on a lamp to that phosphor | The slider Phosphor has value and text; every way works; the lamp of the chosen phosphor is bright, the others glimmer; NFR-08 holds however fast it is turned | U E L |
 | CTRL-09 | V3 | Five programmable keys. Each does nothing, a command, or types a text with or without Return. They are set in the settings (PANEL-15), and can be pressed with Ctrl+Option+1 to 5 | Every kind works from mouse and keyboard; text goes to the shell of the channel shown, also when the settings are open they close first; a key lights while pressed and while its command is a switch that is on | U E |
 | CTRL-10 | V3 | The legend above a key says in at most six letters what it does | It changes with the setting at once; an empty key has none; nothing is cut in the middle of a letter | U L |
+| CTRL-11 | V4 | Where there is no housing the controls lie in a drawer below the lower edge. In full screen it comes out when the pointer goes to the lower surround, and leaves 0.5 s after the pointer has left. Focus Controls (Cmd+Shift+K) brings it out too, in the compact monitor as well, where the mouse does not | Knob, switch, loudspeaker, key and name plate work in it. It stays while a control is held or has the keyboard. Typing puts it away at once, and it comes back only after the pointer has left. A selection dragged down does not open it. Without effects or motion it does not slide | U E L |
 | CHASSIS-07 | V3 | Phosphor switch, channel switch and keys are justified to the right, next to the grille, at every window size | For all sizes of CHASSIS-01 their distance to the grille, in units of the scale, is the same; knobs and lamps keep theirs to the left edge | U E L |
+| CHASSIS-08 | V4 | What lies around the tube does not change its size with the window: margins, surround, knobs, keys, lamps, lettering. A part for which there is no room is left out whole, in this order: loudspeaker, lamps, keys; the vents on their own. Knobs and switches always stay | At two window sizes every control has the same width and height, and the glass the same distance to each edge of the window; the glass takes all of the difference | U E L |
+| CHASSIS-09 | V4 | The size of the chassis is a setting: 60, 75, 85, 100 (default), 115, 130 or 150 % | Parts at 150 % are twice as large as at 75 %; `stty size` follows the grid; a window that is too small for the new size grows | U E L |
 
 ### 4.8 INPUT: keyboard, mouse, clipboard
 
@@ -306,7 +311,7 @@ The monitor's own service mode, on the tube. Its look, its pages, every state an
 | PANEL-04 | V2 | Fully usable by keyboard | A keyboard-only test reaches and changes a row on every page, records a shortcut and closes | U E |
 | PANEL-05 | V2 | Fully usable by mouse: hover, click, drag, wheel | Positions go through the curvature, so a click on the drawn end of a slider sets that value, at the edge of the glass too | U E |
 | PANEL-06 | V2 | The shells run on behind it. No key, paste or mouse report reaches them while it is open | Output that arrives meanwhile is complete afterwards; typed text is not in the shell. When the shown shell ends, the panel closes first | U E |
-| PANEL-07 | V2 | It has its own text size, which does not depend on the zoom and is never smaller than 18.75 px. At least 58 x 12 cells fit (78 x 16 on a Retina display) | At 720 x 520 and at zoom 200 % every row of every page can be reached, and it, its help line and its keys can be read in full; the terminal's grid and `stty size` do not change | U E L |
+| PANEL-07 | V2 | It has its own text size, which does not depend on the zoom and is never smaller than 18.75 px. At least 58 x 12 cells fit (78 x 17 on a Retina display) | In the smallest window and at zoom 200 % every row of every page can be reached, and it, its help line and its keys can be read in full; the terminal's grid and `stty size` do not change | U E L |
 | PANEL-08 | V2 | A row says when its value differs from the default, and can be set back alone; all can be set back together after a confirmation that is hard to give by accident | `R` resets a row. The full reset names what it changes and asks; a held key or a double click does not confirm it; it resets shortcuts too | U E |
 | PANEL-09 | V2 | The knobs, buttons, switch and shortcuts of the monitor keep working, and rows follow them | Turning BRT moves the row; Cmd+1 to Cmd+5 change the preset shown | U E |
 | PANEL-10 | V2 | Opening draws the screen in about 0.25 s, closing shows the terminal in the next frame, and neither delays input | A key pressed 10 ms after Cmd+, already acts on the panel. With `off` or reduced motion the change is immediate | U E |
@@ -352,6 +357,7 @@ The monitor's own service mode, on the tube. Its look, its pages, every state an
 | CALL-04 | V2 | Seen is answered: the call ends when its channel is shown in the focused window and the user presses a key, moves the mouse, or 5 s pass | As stated | U E |
 | CALL-05 | V2 | While another app is in front, the Dock icon bounces once and shows the number of calling channels, unless turned off. The number goes with the calls | Dock calls are recorded in a test double; M for the real Dock | U M |
 | CALL-06 | V2 | Text from programs is never shown outside the terminal | A notification's text appears nowhere; it only calls (NFR-09) | U |
+| CALL-07 | V4 | Where no lamp can be seen, the on-screen display names the channel that calls | Without housing, with the drawer in: `CHANNEL 2 CALLS`, or `CHANNELS 2 3 CALL`; never a word of the program | U E |
 
 ### 4.18 TUBE: the phosphor ages
 
@@ -477,6 +483,7 @@ Every call, field and limit is documented in [`api.md`](api.md); the schema is `
 |---|---|---|---|---|
 | PANEL-15 | V3 | A page for the keys: each of the five can be given a command from a list, a text, or nothing, by keyboard and mouse | PANEL-02 to PANEL-09, PANEL-11 and PANEL-13 hold for them | U E L |
 | PANEL-16 | V3 | A page for shell and programs: the shell from the list of those installed, asking before closing, the clipboard, the interface | The same | U E L |
+| PANEL-17 | V4 | Page WINDOW has rows for the size of the chassis and the compact monitor; the figure is a front view of the monitor as set | The same | U E L |
 
 ## 5. Non-functional requirements
 
@@ -532,8 +539,9 @@ Numbers are targets to measure against on an Apple silicon Mac. The spike has me
 | M5 | Hardening: performance, device loss, security, `.app` | APP, NFR P0 pass; manual checklist done |
 | M6 | V2: settings screen, channels, calls, ageing tube, load, pictures, radar, drop-down, icon | All V2 criteria pass; `pnpm check`, `pnpm test:e2e` and the look review are green |
 | M7 | V3: window without a rim, switches at the right, programmable keys, links and the rest of the backlog, shells, interface for programs | All V3 criteria pass; `pnpm check`, `pnpm test:e2e` and the look review are green |
+| M8 | V4: chassis of a fixed, chosen size, compact monitor, full screen without a housing | All V4 criteria pass; `pnpm check`, `pnpm test:e2e` and the look review are green |
 
-State on 2026-12-25: everything a test can check is done up to M7, except fish and nushell, which are not installed on the Mac that runs the tests. The checks by hand (method M) of M5 to M7 are open.
+State on 2026-12-25: everything a test can check is done up to M8, except fish and nushell, which are not installed on the Mac that runs the tests. The checks by hand (method M) of M5 to M8 are open; for M8 that is the native transition to full screen and back, which tests replace by a double.
 
 M2 and M3 can run in parallel once `computeLayout`, the settings schema and the frame uniforms are fixed.
 
@@ -554,7 +562,7 @@ M2 and M3 can run in parallel once `computeLayout`, the settings schema and the 
 
 Not in the owner's brief; decided here so that builders need not ask. Change them by editing this file.
 
-- APP-02: default window 1280 x 960 pt, minimum 720 x 520 pt.
+- APP-02: default window 1280 x 960 pt. The minimum was 720 x 520 pt up to V3; since V4 it is the least tube (588 x 340 pt of text) plus what surrounds it.
 - "(builder's call)": settled in the engineering review.
 - CTRL-01: knob defaults 65 / 50 / 25. The third knob in the reference points almost to its maximum; as INTERFERENCE that would be unreadable.
 - FX-01, FX-03, FX-04: the key that skips the boot log still reaches the shell; Ctrl+C and Ctrl+Z light the fault LED without a glitch; the bell flash stays at every effect level.
@@ -654,3 +662,12 @@ The settings:
 - The shell is chosen from the list of those installed. The row says so when the chosen one is gone.
 - A list takes with Return, Space or a click and is left with Esc; letters jump in it. Delete gives a key nothing to do, and so does an empty text. A new text ends with Return until that is turned off.
 - The letters above a key are made of A to Z, digits and the hyphen; accents are dropped. A text without any of them is called TEXT.
+
+The forms of the chassis (V4, design in `docs/superpowers/specs/2026-12-25-chassis-forms-design.md`):
+
+- CHASSIS-08: a part has its full size or is not there. Shrinking parts to make them fit would bring back what the owner did not want. All they do is in the menu and in the settings as well. Only on a display too small for the smallest window is the chassis drawn smaller than set.
+- CHASSIS-09: steps instead of a slider, because the chassis is drawn anew for every value.
+- APP-14: the window shrinks by the housing instead of the tube growing, so that no shell hears of another size. A maximised window keeps its size, and the tube grows.
+- APP-15: only `isFullScreen` of macOS counts, never a comparison of sizes.
+- CTRL-11: the compact monitor does not open the drawer for the mouse, because its lower surround is there to drag and resize the window. The Dock of macOS may come over the drawer in full screen when the pointer is pushed on against the edge; that is the system's.
+- CTRL-11: in the smallest compact window there is no room for the five keys in the drawer. Ctrl+Option+1 to 5 press them all the same.

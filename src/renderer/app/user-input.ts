@@ -40,6 +40,8 @@ export interface UserInputOptions {
   readonly onPaste: () => void
   readonly links: NonNullable<AttachInputOptions['links']>
   readonly onMenu: (event: MouseEvent) => void
+  /** The mouse is there, CSS px in the window, or has left the window (null); `isPressed` while it holds a button. */
+  readonly onPointer: (at: { readonly x: number; readonly y: number } | null, isPressed: boolean) => void
   /** Something happened that may be visible. */
   readonly onEvent: () => void
 }
@@ -57,7 +59,7 @@ export interface UserInput {
 
 /** Keyboard, mouse and focus of the window. */
 export function listenToUser(options: UserInputOptions): UserInput {
-  const { window, page, keys, shown, shortcuts, geometry, focusShown, onPresence, onWake, onTyped, onPanelKey, onPaste, links, onMenu, onEvent } = options
+  const { window, page, keys, shown, shortcuts, geometry, focusShown, onPresence, onWake, onTyped, onPanelKey, onPaste, links, onMenu, onPointer, onEvent } = options
   const { document, performance } = window
   const latency = createLatencyLog()
   const keyboard = createLiveLayout(window.navigator)
@@ -143,6 +145,12 @@ export function listenToUser(options: UserInputOptions): UserInput {
   listen(['pointermove'], ({ screenX: x, screenY: y }) => {
     if (pointer !== null && (pointer.x !== x || pointer.y !== y)) onPresence()
     pointer = { x, y }
+  })
+
+  listen(['pointermove', 'pointerup'], ({ clientX, clientY, buttons }) => { onPointer({ x: clientX, y: clientY }, buttons !== 0) })
+  document.documentElement.addEventListener('pointerleave', ({ buttons }) => {
+    onPointer(null, buttons !== 0)
+    onEvent()
   })
 
   listen(HUMAN_EVENTS, onPresence)

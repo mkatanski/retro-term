@@ -70,7 +70,7 @@ const stateOfTheKey = (term: Terminal): Locator => term.settingsPanel.getByRole(
 
 const placed = ({ x, y, width, height }: Rect): string => `place ${x},${y} ${width}x${height}`
 
-const PLACE: Rect = { x: 60, y: 90, width: 800, height: 560 }
+const PLACE: Rect = { x: 60, y: 90, width: 860, height: 660 }
 
 test('DROP-01 DROP-02 the shortcut lowers the monitor over another app and gives the keyboard back when it goes', async ({ term }) => {
   await putWindow(term, PLACE)

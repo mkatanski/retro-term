@@ -7,6 +7,9 @@ playwright-report/
 .lab/
 *.log
 .DS_Store
+# Part of the repository, also where a global gitignore leaves them out.
+!CLAUDE.md
+!.claude
 .claude/worktrees/
 .claude/settings.local.json
 .claude.local.md

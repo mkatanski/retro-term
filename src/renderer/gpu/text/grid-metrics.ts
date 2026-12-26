@@ -1,4 +1,4 @@
-import type { Size } from '../../chassis/layout'
+import { TEXT_INSET, type Size } from '../../chassis/layout'
 import type { GridMetrics } from '../../contracts/render'
 import { lightTextureSize } from '../light-texture'
 
@@ -10,8 +10,6 @@ const ROWS_PER_CELL = 13.25
 /** Capitals are 7 font pixels high, accents reach 10, ogonki hang 2 below: this centres the capitals. */
 const BASELINE_ROW = 10
 
-/** Distance between the glass and the text, in reference px. */
-const TEXT_INSET = 36
 const MIN_COLS = 2
 const MIN_ROWS = 1
 

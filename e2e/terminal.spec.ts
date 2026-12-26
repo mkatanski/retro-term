@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
+import { SMALLEST } from './support/geometry'
 import { kitty, kittyCommand, plain, toPng, WHITE } from './support/picture-files'
 import type { Terminal } from './support/terminal'
 
@@ -118,7 +119,7 @@ test('TERM-11 a long typed command rewraps with the window', async ({ term }) =>
   const words = Array.from({ length: 30 }, (_, index) => `word${index}`).join(' ')
   await term.run('clear')
   await term.run(`echo ${words}`)
-  await term.resizeWindow(720, 520)
+  await term.resizeWindow(SMALLEST.width, SMALLEST.height)
   await expect.poll(async () => (await term.screenText()).replaceAll(/\s+/g, '')).toContain(`echo${words}${words}`.replaceAll(' ', ''))
   // A command still in two pieces would leave a stub in the middle.
   const { cols } = (await term.stats()).metrics
@@ -177,12 +178,12 @@ test('APP-04 clear keeps the whole command that is being typed', async ({ term }
 test('TERM-11 resizing while output streams loses no line', async ({ term }) => {
   test.slow()
   await term.start('seq 1 200000')
-  const sizes = [[1000, 700], [720, 520], [1280, 960], [860, 600]] as const
+  const sizes = [[1000, 700], [SMALLEST.width, SMALLEST.height], [1280, 960], [860, 640]] as const
   for (let index = 0; index < 20; index += 1) {
     const [width, height] = sizes[index % sizes.length] ?? sizes[0]
     await term.resizeWindow(width, height)
   }
-  await term.resizeWindow(720, 520)
+  await term.resizeWindow(SMALLEST.width, SMALLEST.height)
   await term.waitForPrompt(30_000)
   await term.command('select-all')
   await term.copy()

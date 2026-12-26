@@ -1,4 +1,4 @@
-import type { Rect } from '../../renderer/chassis/layout'
+import type { ChassisForm, Rect } from '../../renderer/chassis/layout'
 import { keepReachable } from '../window/window-bounds'
 import { displayOf, hasRoomAbove, loweredBounds, raisedTop, type DisplayArea } from './lowered-place'
 import { Travel } from './travel'
@@ -35,6 +35,8 @@ export interface DropDownWindow {
 export interface DropDownOptions {
   readonly window: DropDownWindow
   readonly displays: { all(): readonly [DisplayArea, ...DisplayArea[]]; underPointer(): DisplayArea }
+  /** Of the chassis: the window needs room for it. */
+  readonly form: () => ChassisForm
   /** Whether it leaves as soon as another app is used. */
   readonly hidesOnLeave: () => boolean
   /** Without the travel. */
@@ -171,7 +173,7 @@ export class DropDown {
     if (same !== undefined && isSameRect(same.bounds, this.#display?.bounds)) return
     this.#stopTravel()
     this.#display = same ?? displays.underPointer()
-    this.#end = loweredBounds(this.#home ?? window.bounds(), this.#display)
+    this.#end = loweredBounds(this.#home ?? window.bounds(), this.#display, this.#options.form())
     window.setBounds(this.#end)
     this.#arrive()
   }
@@ -216,14 +218,14 @@ export class DropDown {
   }
 
   #lower(): void {
-    const { window, displays, atOnce, now, onSummon } = this.#options
+    const { window, displays, form, atOnce, now, onSummon } = this.#options
     this.#isOrdinary = false
     const display = displays.underPointer()
     onSummon()
     this.#graceUntil = now() * 1000 + GRACE_MS
     this.#home = window.bounds()
     this.#display = display
-    const end = loweredBounds(this.#home, display)
+    const end = loweredBounds(this.#home, display, form())
     this.#end = end
     this.#state = 'lowering'
     this.#inUse = false
@@ -290,7 +292,7 @@ export class DropDown {
 
   #reachable(bounds: Rect): Rect {
     const [primary, ...others] = this.#options.displays.all()
-    return keepReachable(bounds, [primary.workArea, ...others.map(({ workArea }) => workArea)])
+    return keepReachable(bounds, [primary.workArea, ...others.map(({ workArea }) => workArea)], this.#options.form())
   }
 
   /** The place is the old one. The size is, too, unless the user has changed it while the monitor was down. */

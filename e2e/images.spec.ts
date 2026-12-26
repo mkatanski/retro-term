@@ -222,7 +222,8 @@ test('IMG-01 a picture at the lower edge scrolls the screen, and one wider than 
   await term.writeHome('wide', iterm(toPng(quarters(...(await sizeOf(term, cols * 1.5, 6))))))
   await play(term, "print -n \"\\e[$LINES;1H\"; print -n below; print -n '\\r\\n'; cat picture; print; print -n end; read -sk1; print -n '\\e[2J\\e[H'; cat wide")
   await expect.poll(() => placesOf(term)).toEqual([{ col: 0, row: rows - 5, cols: 12, rows: 4 }])
-  expect(await rowOf(term, 'below')).toBe(rows - 6)
+  // The mirror follows a scroll with a delay.
+  await expect.poll(() => rowOf(term, 'below')).toBe(rows - 6)
   await expectQuarters(term, await term.settledShot(), { col: 0, row: rows - 5, cols: 12, rows: 4 })
   await term.press('x')
   await expect.poll(() => placesOf(term)).toEqual([{ col: 0, row: 0, cols, rows: 4 }])

@@ -10,7 +10,7 @@ const LEGENDS: Readonly<Record<ButtonCommand, string>> = {
   'channel-5': 'CH 5', 'channel-6': 'CH 6', 'channel-7': 'CH 7', 'channel-8': 'CH 8',
   settings: 'SETUP', 'phosphor-color': 'COLOR', 'phosphor-ice': 'ICE', 'phosphor-green': 'GREEN', 'phosphor-amber': 'AMBER', 'phosphor-p7': 'P7',
   'cycle-effects': 'EFFECT', degauss: 'COIL', 'toggle-sound': 'SOUND', 'toggle-boot-sequence': 'BOOT', radar: 'RADAR', 'focus-controls': 'KNOBS',
-  'zoom-in': 'LARGER', 'zoom-out': 'SMALL', 'zoom-reset': 'ACTUAL',
+  'zoom-in': 'LARGER', 'zoom-out': 'SMALL', 'zoom-reset': 'ACTUAL', 'toggle-compact': 'SLIM',
   'drop-down': 'DROP', 'full-screen': 'FULL', 'window-zoom': 'ZOOM', minimize: 'DOCK', close: 'SHUT',
 }
 

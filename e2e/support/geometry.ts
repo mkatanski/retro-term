@@ -1,6 +1,9 @@
-import type { ChassisLayout } from '../../src/renderer/chassis/layout'
+import { HOUSING, smallestWindow, type ChassisLayout } from '../../src/renderer/chassis/layout'
 import type { GridMetrics } from '../../src/renderer/contracts/render'
 import { displayToContent, type Point } from '../../src/renderer/gpu/crt-geometry'
+
+/** The smallest window with the chassis as it comes (APP-02). */
+export const SMALLEST = smallestWindow(HOUSING)
 
 export interface Cell {
   readonly col: number

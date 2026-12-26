@@ -3,7 +3,7 @@ import { toOklch } from '../src/renderer/gpu/text/color-space'
 import { srgbToLinear, type LinearRgb } from '../src/renderer/gpu/phosphor'
 import { IPC } from '../src/shared/ipc'
 import { expect, test } from './support/fixtures'
-import type { Cell } from './support/geometry'
+import { SMALLEST, type Cell } from './support/geometry'
 import { changeBetween, flashTimes, lightOf, mostPerSecond, watchLight, type LightFrame, type LightWatch } from './support/light'
 import { brightestColor, difference, luminance, meanColor, pixelAt, saturation, type Image, type Region, type Rgb } from './support/pixels'
 import { STILL, cells, floor, framesFor, play, warm } from './support/stage'
@@ -263,7 +263,7 @@ for (const [name, effects] of [['with effects off', 'off'], ['with reduced motio
 
 test('TUBE-04 NFR-08 the coil, the bell and other channels together never flash more than three times a second', async ({ launch }) => {
   const term = await launch({ settings: { ...STILL, glow: 1, brightness: 1 } })
-  await term.resizeWindow(720, 520)
+  await term.resizeWindow(SMALLEST.width, SMALLEST.height)
   await term.shortcut('Cmd+T')
   await term.expectChannel(2)
   await term.writeHome('noise.zsh', "printf '\\e[?25l'; repeat 20 print -r -- ${(pl:$COLUMNS::M:)}; repeat 60; do printf '\\a'; sleep 0.1; done\n")
@@ -460,7 +460,8 @@ for (const effects of ['full', 'subtle'] as const) {
     for (const [col, row] of corners) {
       const { left, right, top, bottom, x, y } = await findBlock(term, await term.settledShot(), { col, row })
       // Close to all four edges of the cell as it is drawn: without the sag the outer cells are half a cell away.
-      for (const point of [{ x: left + 1.5, y }, { x: right - 1.5, y }, { x, y: top + 3 }, { x, y: bottom - 3 }]) {
+      // Its fringe of colour lies up to 1 px beside the cell, and the page only hears of whole px.
+      for (const point of [{ x: left + 2, y }, { x: right - 1.5, y }, { x, y: top + 3 }, { x, y: bottom - 3 }]) {
         await term.page.mouse.click(point.x, point.y)
         step += 1
         await term.waitForText(`${step}:0;${col + 1};${row + 1}.`)

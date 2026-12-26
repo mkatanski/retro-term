@@ -11,12 +11,14 @@ function setup(actions: readonly ButtonAction[] = []) {
     t: 10,
     shown: 'terminal' as ScreenKind,
     findOpen: false,
+    fullScreen: false,
     settings: { ...DEFAULT_SETTINGS, buttons: [0, 1, 2, 3, 4].map((index) => actions[index] ?? null) } as Settings,
   }
   const board = createButtonBoard({
     now: () => state.t,
     settings: () => state.settings,
     shown: () => state.shown,
+    isFullScreen: () => state.fullScreen,
     find: {
       get isOpen() { return state.findOpen },
       close: () => { log.push('close find') },
@@ -63,6 +65,15 @@ describe('createButtonBoard', () => {
     expect(board.struck(up)).toBe(-1)
     expect(board.faces(up)[1]?.light).toBe(0)
     expect(board.nextChange(up)).toBe(Number.POSITIVE_INFINITY)
+  })
+
+  it('APP-14 APP-15 lights up in a compact monitor, and in full screen', () => {
+    const { state, board } = setup([{ command: 'toggle-compact' }, { command: 'full-screen' }])
+    const on = (): (boolean | null | undefined)[] => [0, 1].map((index) => board.faces(state.t)[index]?.on)
+    expect(on()).toEqual([false, false])
+    state.settings = { ...state.settings, compact: true }
+    state.fullScreen = true
+    expect(on()).toEqual([true, true])
   })
 
   it('CTRL-09 a switch says whether it is on, and lights its key', () => {

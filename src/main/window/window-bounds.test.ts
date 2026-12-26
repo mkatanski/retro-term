@@ -1,6 +1,11 @@
-import { MIN_WINDOW } from '../../renderer/chassis/layout'
 import { describe, expect, it } from 'vitest'
-import { keepReachable, resolveWindowBounds } from './window-bounds'
+import { smallestWindow, type ChassisForm, type Rect } from '../../renderer/chassis/layout'
+import * as bounds from './window-bounds'
+
+const FORM: ChassisForm = { mode: 'housing', size: 1 }
+const MIN_WINDOW = smallestWindow(FORM)
+const resolveWindowBounds = (saved: unknown, areas: readonly [Rect, ...Rect[]]): Rect => bounds.resolveWindowBounds(saved, areas, FORM)
+const keepReachable = (window: Rect, areas: readonly [Rect, ...Rect[]]): Rect => bounds.keepReachable(window, areas, FORM)
 
 const LAPTOP = { x: 0, y: 38, width: 1728, height: 1040 }
 const MONITOR = { x: 1728, y: -200, width: 2560, height: 1415 }
@@ -12,7 +17,7 @@ describe('SET-04 resolveWindowBounds', () => {
 
   it('APP-02 shrinks the default to the work area, but not below the minimum', () => {
     expect(resolveWindowBounds(undefined, [{ x: 0, y: 25, width: 1200, height: 700 }])).toEqual({ x: 0, y: 25, width: 1200, height: 700 })
-    expect(resolveWindowBounds(undefined, [{ x: 0, y: 25, width: 640, height: 400 }])).toEqual({ x: 0, y: 25, ...MIN_WINDOW })
+    expect(resolveWindowBounds(undefined, [{ x: 0, y: 25, width: 640, height: 400 }])).toEqual({ x: 0, y: 25, ...smallestWindow({ ...FORM, size: 0.6 }) })
   })
 
   it('restores saved bounds on any display', () => {
@@ -53,6 +58,18 @@ describe('SET-04 resolveWindowBounds', () => {
     for (const junk of [null, [], 'x', {}, { x: 1, y: 2, width: '3', height: 4 }, { x: 1, y: Number.NaN, width: 900, height: 700 }]) {
       expect(resolveWindowBounds(junk, [LAPTOP])).toEqual(standard)
     }
+  })
+})
+
+describe('APP-02 leastSize', () => {
+  it('is what the chassis of that form needs', () => {
+    for (const form of [FORM, { mode: 'compact', size: 1 }, { mode: 'housing', size: 1.3 }] as const) expect(bounds.leastSize(form, LAPTOP)).toEqual(smallestWindow(form))
+  })
+
+  it('leaves room on a display that is too small for that, down to the smallest chassis', () => {
+    const large: ChassisForm = { mode: 'housing', size: 1.5 }
+    expect(bounds.leastSize(large, { width: 1280, height: 700 })).toEqual({ width: smallestWindow(large).width, height: 700 })
+    expect(bounds.leastSize(large, { width: 300, height: 200 })).toEqual(smallestWindow({ ...large, size: 0.6 }))
   })
 })
 

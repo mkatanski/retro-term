@@ -113,7 +113,7 @@ describe('electronDropDownWindow', () => {
     native.rect = { x: 283, y: 200, width: 1162, height: 705 }
     let late = 0
     const dropDown = new DropDown({
-      window, displays: { all: () => [display], underPointer: () => display }, hidesOnLeave: () => false, atOnce: () => false,
+      window, displays: { all: () => [display], underPointer: () => display }, form: () => ({ mode: 'housing', size: 1 }), hidesOnLeave: () => false, atOnce: () => false,
       now: () => (Date.now() + late) / 1000, onSummon: () => undefined,
     })
     for (let press = 0; press < 160; press++) {
@@ -181,7 +181,7 @@ describe('electronDropDownWindow', () => {
     beforeEach(() => {
       const display = { id: 1, bounds: { x: 0, y: 0, width: 1728, height: 1117 }, workArea: { x: 0, y: 38, width: 1728, height: 1010 } }
       dropDown = new DropDown({
-        window, displays: { all: () => [display], underPointer: () => display }, hidesOnLeave: () => true, atOnce: () => true, now: () => 0, onSummon: () => undefined,
+        window, displays: { all: () => [display], underPointer: () => display }, form: () => ({ mode: 'housing', size: 1 }), hidesOnLeave: () => true, atOnce: () => true, now: () => 0, onSummon: () => undefined,
       })
       native.minimized = true
       dropDown.press()

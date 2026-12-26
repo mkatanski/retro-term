@@ -25,7 +25,7 @@ interface View {
 
 const viewOf = (width: number, height: number, still = false): View => {
   const layout = computeLayout({ width, height })
-  return { layout, metrics: computeGridMetrics(layout.screen, panelFontSize({ width, height }, 2), 2, layout.scale), still, tube: { phosphor: 'amber', effects: 'full' } }
+  return { layout, metrics: computeGridMetrics(layout.screen, panelFontSize(layout, 2), 2, layout.scale), still, tube: { phosphor: 'amber', effects: 'full' } }
 }
 const SMALL = viewOf(720, 520)
 const LARGE = viewOf(1800, 1100)

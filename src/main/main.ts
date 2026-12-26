@@ -4,6 +4,7 @@ import { basename, join } from 'node:path'
 import { IPC } from '@shared/ipc'
 import { app, clipboard, dialog, ipcMain, protocol, session, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { version } from '../../package.json'
+import { formOf } from '../renderer/chassis/layout'
 import { createApiService } from './api/api-service'
 import { createMemoryClipboard } from './clipboard/clipboard'
 import { connectWindow, type WindowServices } from './connect-window'
@@ -107,6 +108,7 @@ function start(): void {
   const window = createMainWindow({
     boundsFile,
     preload: join(import.meta.dirname, '../preload/preload.cjs'),
+    form: formOf(settings.get()),
     hidden: mode.e2e,
     onPageLost: () => {
       void ptys.killAll()

@@ -30,6 +30,7 @@ describe('DropDown', () => {
     dropDown = new DropDown({
       window,
       displays: { all: () => displays, underPointer: () => pointerOn },
+      form: () => ({ mode: 'housing', size: 1 }),
       hidesOnLeave: () => hides,
       atOnce: () => atOnce,
       now: () => performance.now() / 1000,

@@ -2,15 +2,16 @@ import { MAX_CHANNELS } from '@shared/commands'
 import { legendOf, nameOf } from '@shared/button-legend'
 import { DEFAULT_SETTINGS, PHOSPHOR_IDS, type PhosphorId, type Settings } from '@shared/settings'
 import { computeLayout, type ChassisLayout } from '../../chassis/layout'
-import { createChassisPass, type ChassisPassOptions } from '../../chassis/pass'
+import { createChassisFactory, createDrawerPass, type ChassisPassOptions } from '../../chassis/pass'
 import type { ButtonFace } from '../../contracts/buttons'
 import { createCellGrid } from '../../contracts/cell-grid'
-import { CONTROL_IDS, PLAIN_SCENE, type ChassisPass, type ControlId, type RenderInput } from '../../contracts/render'
+import { CONTROL_IDS, PLAIN_SCENE, type ChassisPass, type ControlId, type PassContext, type RenderInput } from '../../contracts/render'
 import { STEADY_SIGNAL, type ChannelState } from '../../contracts/signal'
 import { FRAME_BYTES, FRAME_FLOATS, packFrame } from '../../gpu/frame-uniforms'
 import frameWgsl from '../../gpu/frame.wgsl?raw'
 import { LIGHT_FORMAT } from '../../gpu/gpu-device'
 import type { LabContext } from '../lab-scene'
+import { drawerFromParams, formFromParams } from '../form'
 
 const GLOW_SIZE = { width: 192, height: 108 } as const
 
@@ -117,6 +118,7 @@ export function inputFromParams(params: URLSearchParams): RenderInput {
     controls: { pressedKey: Number.isInteger(pressed) ? pressed : -1, plateIn: flag(params.get('open')), highlighted },
     reducedMotion: false,
     ...PLAIN_SCENE,
+    drawer: drawerFromParams(params),
     channels: channelsFromParams(params),
     keys: facesFromParams(params),
   }
@@ -133,9 +135,11 @@ export interface ChassisStage {
 /** The chassis pass on its own, with a stand-in gradient where the picture will be. */
 export async function createChassisStage(context: LabContext, options: ChassisPassOptions = {}): Promise<ChassisStage> {
   const { device } = context.gpu
-  const layout = computeLayout({ width: context.width, height: context.height })
-  const pass = await createChassisPass(device, options)
-  pass.resize(layout, context.dpr)
+  const layout = computeLayout({ width: context.width, height: context.height }, formFromParams(context.params))
+  const createChassis = await createChassisFactory(device, options)
+  const pass = createChassis()
+  const drawer = await createDrawerPass(device, createChassis())
+  for (const part of [pass, drawer]) part.resize(layout, context.dpr)
 
   const module = device.createShaderModule({ label: 'chassis lab stage', code: `${frameWgsl}\n${STAGE_WGSL}` })
   const frameLayout = device.createBindGroupLayout({
@@ -189,7 +193,9 @@ export async function createChassisStage(context: LabContext, options: ChassisPa
       device.queue.writeBuffer(frame, 0, frameData)
       const encoder = device.createCommandEncoder()
       fill(encoder, glowView, glowPipeline, glowBindings)
-      const chassis = pass.encode({ device, encoder, frame, input, dt: 1 / 60 }, glowView)
+      const passContext: PassContext = { device, encoder, frame, input, dt: 1 / 60 }
+      const chassis = pass.encode(passContext, glowView)
+      drawer.encode(passContext, glowView, chassis)
       const stageBindings = device.createBindGroup({
         layout: stageLayout,
         entries: [
@@ -202,6 +208,7 @@ export async function createChassisStage(context: LabContext, options: ChassisPa
     },
     dispose() {
       pass.dispose()
+      drawer.dispose()
       glow.destroy()
       frame.destroy()
     },

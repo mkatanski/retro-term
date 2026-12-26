@@ -6,6 +6,7 @@ import { coil } from './coil'
 import { dropDown } from './drop-down'
 import { ghost } from './ghost'
 import { glass } from './glass'
+import { housing } from './housing'
 import { idleClock } from './idle-clock'
 import { keyRow } from './key-row'
 import { keyboard } from './keyboard'
@@ -34,6 +35,7 @@ const BY_ROW: Readonly<Record<string, Maker>> = {
   sound: loudspeaker, volume: meter, hum: loudspeaker, keyClicks: loudspeaker,
   callAfter: timeline, callPrograms: timeline, callDock: timeline,
   'drop-down-key': dropDown, 'key-state': dropDown, dropDownHides: dropDown,
+  chassisSize: housing, compact: housing,
   shell: prompt, confirmClose: question, clipboardWrite: clipboard, api: plug,
   restore: restoreList,
 }

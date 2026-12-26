@@ -25,6 +25,8 @@ export const HELP: Readonly<Record<string, string>> = {
   'drop-down-key': 'Drops the monitor from the top edge, in any app.',
   'key-state': 'No key is set, so nothing drops down.',
   dropDownHides: 'The dropped monitor leaves when you use another app.',
+  chassisSize: 'Size of housing, knobs, keys and lamps.',
+  compact: 'Only the screen and its frame, without the housing.',
   shell: 'Channels opened from now on start it.',
   confirmClose: 'Asks first when a command is still running.',
   clipboardWrite: 'Programs may fill the clipboard, but never read it.',
@@ -86,6 +88,8 @@ export const WORDS: Readonly<Record<string, readonly string[]>> = {
   callPrograms: ['bell', 'claude'],
   callDock: ['badge'],
   'drop-down-key': ['global', 'hotkey'],
+  chassisSize: ['housing', 'bezel', 'scale', 'buttons'],
+  compact: ['housing', 'bezel', 'frameless'],
   restore: ['reset', 'default'],
 }
 

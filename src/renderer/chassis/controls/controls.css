@@ -7,6 +7,16 @@
   pointer-events: none;
 }
 
+.rt-tray {
+  position: absolute;
+}
+
+/* A click between its controls must not reach the terminal behind it. */
+.rt-drawer {
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+}
+
 .rt-drag,
 .rt-control,
 .rt-lamp {

@@ -14,6 +14,9 @@ export type EffectLevel = (typeof EFFECT_LEVELS)[number]
  */
 export const FONT_SIZES = [12.5, 18.75, 25, 31.25, 37.5, 43.75, 50] as const
 
+/** Size of everything around the tube, 1 for the one it was drawn at. */
+export const CHASSIS_SIZES = [0.6, 0.75, 0.85, 1, 1.15, 1.3, 1.5] as const
+
 /** Seconds a command must have run for its end to be worth a call; 0 never calls. */
 export const CALL_AFTER_SECONDS = [0, 5, 10, 30, 60, 300] as const
 /** Minutes without input or output before the process radar comes on; 0 never. */
@@ -55,6 +58,10 @@ export interface Settings {
   readonly idleMinutes: number
   /** The dropped-down monitor leaves again as soon as another app is used. */
   readonly dropDownHides: boolean
+  /** One of CHASSIS_SIZES. The size of the window changes nothing about it. */
+  readonly chassisSize: number
+  /** The window is only the tube and its surround, without the housing. */
+  readonly compact: boolean
   /** Absolute path of the shell that new channels start; '' for the one of the system. */
   readonly shell: string
   /** Ask before a channel, the window or the app is closed while a command runs in it. */
@@ -91,6 +98,8 @@ export const DEFAULT_SETTINGS: Settings = {
   callDock: true,
   idleMinutes: 5,
   dropDownHides: true,
+  chassisSize: 1,
+  compact: false,
   shell: '',
   confirmClose: true,
   clipboardWrite: true,
@@ -140,6 +149,8 @@ export function sanitizeSettings(value: unknown, base: Settings = DEFAULT_SETTIN
     callDock: bool(raw.callDock, base.callDock),
     idleMinutes: oneOf<number>(IDLE_MINUTES, raw.idleMinutes, base.idleMinutes),
     dropDownHides: bool(raw.dropDownHides, base.dropDownHides),
+    chassisSize: oneOf<number>(CHASSIS_SIZES, raw.chassisSize, base.chassisSize),
+    compact: bool(raw.compact, base.compact),
     shell: shellPath(raw.shell, base.shell),
     confirmClose: bool(raw.confirmClose, base.confirmClose),
     clipboardWrite: bool(raw.clipboardWrite, base.clipboardWrite),

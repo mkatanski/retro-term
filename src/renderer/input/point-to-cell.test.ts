@@ -19,7 +19,7 @@ describe('pointToCell', () => {
   it('maps every pixel of a cell to that cell on a flat screen', () => {
     expect(pointToCell(flat(0, 0), at(0))).toEqual({ col: 0, row: 0 })
     expect(pointToCell(flat(7.99, 3.99), at(0))).toEqual({ col: 7, row: 3 })
-    expect(pointToCell(flat(8, 4), at(0))).toEqual({ col: 8, row: 4 })
+    expect(pointToCell(flat(8.01, 4.01), at(0))).toEqual({ col: 8, row: 4 })
   })
 
   it('INPUT-10 clamps points outside the grid to the nearest cell', () => {

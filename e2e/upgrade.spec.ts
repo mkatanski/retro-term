@@ -5,6 +5,7 @@ import { PAGE_IDS, rowsOfPage } from '../src/renderer/panel/catalog/rows'
 import type { TestStats } from '../src/renderer/contracts/test-api'
 import { createDirs, PROMPT, removeDirs, type TestDirs } from './support/app'
 import { expect, test } from './support/fixtures'
+import { SMALLEST } from './support/geometry'
 import { watchLight, type LightWatch } from './support/light'
 import { luminance, type Region } from './support/pixels'
 import type { Terminal } from './support/terminal'
@@ -20,6 +21,8 @@ const NEW_DEFAULTS = {
   // The third version (PRD 4.25 to 4.30).
   shell: '', confirmClose: true, clipboardWrite: true, api: true, ligatures: false,
   buttons: [{ command: 'channel-new' }, { command: 'find' }, { command: 'radar' }, { command: 'degauss' }, { command: 'full-screen' }],
+  // The forms of the chassis (CHASSIS-09, APP-14).
+  chassisSize: 1, compact: false,
 }
 const DEFAULTS = {
   phosphor: 'amber', brightness: 0.65, glow: 0.5, interference: 0.25, effects: 'full', fontSize: 25, sound: false, bootSequence: true, ...NEW_DEFAULTS,
@@ -53,10 +56,10 @@ test.describe('settings files', () => {
 
   test('SET-01 SET-02 a settings file of the first version keeps all it says and gets the defaults for the rest', async ({ launch }) => {
     writeFileSync(stored(dirs, 'settings.json'), `${JSON.stringify(FIRST_VERSION, null, 2)}\n`)
-    writeFileSync(stored(dirs, 'window.json'), JSON.stringify({ x: 40, y: 60, width: 900, height: 700 }))
+    writeFileSync(stored(dirs, 'window.json'), JSON.stringify({ x: 40, y: 60, width: 1260, height: 700 }))
     const first = await launch({ dirs })
     expect(await first.settings()).toEqual({ ...FIRST_VERSION, ...NEW_DEFAULTS })
-    expect(await windowSize(first)).toEqual([900, 700])
+    expect(await windowSize(first)).toEqual([1260, 700])
     await expectFirstVersionOnTheMonitor(first)
     // Reading alone writes nothing: whoever goes back to the first version finds the file as it was.
     expect(readStored(dirs)).toEqual(FIRST_VERSION)
@@ -125,9 +128,9 @@ const focusedRow = (term: Terminal): Promise<{ name: string; x: number; y: numbe
   return { name: row?.getAttribute('aria-label') ?? label ?? '', x, y, right, bottom }
 })
 
-test('PANEL-07 at 720 x 520, zoom 200 % and effects off every row of every page can be reached', async ({ launch }) => {
+test('PANEL-07 in the smallest window, zoom 200 % and effects off every row of every page can be reached', async ({ launch }) => {
   const term = await launch({ settings: { effects: 'off', fontSize: 50 } })
-  await term.resizeWindow(720, 520)
+  await term.resizeWindow(SMALLEST.width, SMALLEST.height)
   const { metrics, layout: { screen } } = await term.stats()
   await term.shortcut('Cmd+,')
   await term.expectScreen('settings')
@@ -156,10 +159,10 @@ test('PANEL-07 at 720 x 520, zoom 200 % and effects off every row of every page 
   expect((await term.stats()).metrics).toEqual(metrics)
 })
 
-test('CHAN-01 CALL-02 IMG-01 TUBE-04 RADAR-02 DROP-01 all of it works together at 720 x 520, zoom 200 % and effects off', async ({ launch }) => {
+test('CHAN-01 CALL-02 IMG-01 TUBE-04 RADAR-02 DROP-01 all of it works together in the smallest window, zoom 200 % and effects off', async ({ launch }) => {
   const scene = `clear; ${picture(6, 2)}; until [[ -e go ]]; do sleep 0.05; done; printf '\\e]9;x\\a'\n`
   const term = await launch({ settings: { effects: 'off', fontSize: 50 }, files: { scene } })
-  await term.resizeWindow(720, 520)
+  await term.resizeWindow(SMALLEST.width, SMALLEST.height)
   await term.expectSttyToMatchGrid()
   const { metrics } = await term.stats()
   /** Of the last frame, which may be one behind the page. */

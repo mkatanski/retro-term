@@ -6,7 +6,7 @@ import { scopeOf } from './scope'
 
 const view = (width: number, height: number): Parameters<typeof scopeOf> => {
   const layout = computeLayout({ width, height })
-  return [layout, computeGridMetrics(layout.screen, panelFontSize({ width, height }, 2), 2, layout.scale)]
+  return [layout, computeGridMetrics(layout.screen, panelFontSize(layout, 2), 2, layout.scale)]
 }
 
 describe('RADAR scope', () => {

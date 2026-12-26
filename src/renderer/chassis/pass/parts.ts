@@ -1,6 +1,6 @@
 import type { PhosphorId } from '@shared/settings'
 import { PHOSPHORS, type LinearRgb } from '../../gpu/phosphor'
-import { switchAngle, type ChassisLayout } from '../layout'
+import { switchAngle, type ChassisPlan } from '../layout'
 
 /** Sizes of the small parts, in reference px (multiply by `layout.scale` for CSS px). */
 export const VENT_PITCH = 11.2
@@ -37,7 +37,7 @@ export interface SlotRow {
 }
 
 /** As many whole vertical slots as the vent area holds. */
-export function ventSlots(layout: ChassisLayout): SlotRow {
+export function ventSlots(layout: ChassisPlan): SlotRow {
   const pitch = VENT_PITCH * layout.scale
   const slot = VENT_SLOT_WIDTH * layout.scale
   return { count: Math.max(1, Math.floor((layout.vents.width - slot) / pitch + 1e-6) + 1), pitch }
@@ -47,7 +47,7 @@ export interface SpeakerSlotRow extends SlotRow {
   readonly slotHeight: number
 }
 
-export function speakerSlots(layout: ChassisLayout): SpeakerSlotRow {
+export function speakerSlots(layout: ChassisPlan): SpeakerSlotRow {
   return { count: SPEAKER_SLOTS, pitch: SPEAKER_PITCH * layout.scale, slotHeight: SPEAKER_SLOT_HEIGHT * layout.scale }
 }
 

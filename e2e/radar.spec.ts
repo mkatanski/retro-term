@@ -8,7 +8,7 @@ import type { ProcessInfo } from '../src/shared/ipc'
 import { drawTimes, hideOtherProcesses, pageClockPasses, passTime, prepare, recordProcessLists } from './support/away'
 import { PROMPT } from './support/app'
 import { expect, test } from './support/fixtures'
-import { cellCentre, contentToDisplay } from './support/geometry'
+import { SMALLEST, cellCentre, contentToDisplay } from './support/geometry'
 import { typeWithOption } from './support/keys'
 import { watchLight } from './support/light'
 import { brightestColor, luminance, type Image } from './support/pixels'
@@ -327,7 +327,7 @@ test('RADAR-02 a process that starts and ends comes and goes at its bearing with
 
 test('RADAR-02 its labels have room in the smallest window, whatever the zoom of the terminal', async ({ launch }) => {
   const term = await launch({ settings: { fontSize: 50 } })
-  await term.resizeWindow(720, 520)
+  await term.resizeWindow(SMALLEST.width, SMALLEST.height)
   const { metrics } = await term.stats()
   await openRadar(term)
   const shown = await term.stats()

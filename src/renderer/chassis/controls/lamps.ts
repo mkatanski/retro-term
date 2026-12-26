@@ -1,5 +1,5 @@
 import type { LedState } from '../../contracts/signal'
-import type { Circle } from '../layout'
+import { isThere, type Circle } from '../layout'
 import { createElement, place, setAttribute } from './dom'
 
 const LAMPS = [
@@ -30,7 +30,9 @@ export function createLamps(document: Document): Lamps {
     place(circles) {
       circles.forEach((circle, index) => {
         const element = elements[index]
-        if (element !== undefined) place(element, squareAround(circle))
+        if (element === undefined) return
+        element.hidden = !isThere(circle)
+        if (isThere(circle)) place(element, squareAround(circle))
       })
     },
     show(leds) {

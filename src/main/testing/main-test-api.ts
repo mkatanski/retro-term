@@ -4,6 +4,7 @@ import type { FakeDropDownWindow } from '../drop-down/fake-drop-down-window'
 import type { RecordingDesk } from '../links/recording-desk'
 import type { RecordingPopUp } from '../menu/recording-pop-up'
 import type { FakeRegistrar } from '../shortcuts/fake-registrar'
+import type { FakeFullScreen } from '../window/fake-full-screen'
 
 /** What stands in for macOS in an e2e run, as `globalThis.retroTermMain` of the main process. */
 export interface MainTestApi {
@@ -11,6 +12,8 @@ export interface MainTestApi {
   readonly shortcuts: FakeRegistrar
   readonly dropDown: FakeDropDownWindow
   readonly closeDialog: FakeCloseDialog
+  /** The space of its own that macOS gives a window. */
+  readonly fullScreen: FakeFullScreen
   /** What opens links. */
   readonly desk: RecordingDesk
   /** The menu under the pointer. */

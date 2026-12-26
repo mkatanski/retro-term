@@ -26,6 +26,7 @@ export const IPC = {
   windowCommand: 'window:command',
   windowPlace: 'window:place',
   windowLowered: 'window:lowered',
+  windowFullScreen: 'window:full-screen',
   windowDrawn: 'window:drawn',
   callsWaiting: 'app:calls-waiting',
   systemLoad: 'system:load',
@@ -188,6 +189,8 @@ export interface RetroTermBridge {
     onPlace(listener: (place: WindowPlace) => void): Unsubscribe
     /** The user has called the monitor down from the top edge, and is there. */
     onLowered(listener: () => void): Unsubscribe
+    /** Whether the window has a space of macOS to itself: announced at the start and at every change. */
+    onFullScreen(listener: (on: boolean) => void): Unsubscribe
     /** The monitor has been drawn in another size: its shadow has to be made anew. */
     drawn(): void
   }

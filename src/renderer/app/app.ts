@@ -4,7 +4,7 @@ import { createPrograms } from '../api'
 import { createAudioEngine } from '../audio'
 import type { Channel } from '../channels'
 import { mountControls } from '../chassis/controls'
-import type { ChassisLayout } from '../chassis/layout'
+import { formOf, isThere, type ChassisForm, type ChassisLayout } from '../chassis/layout'
 import { ONE_CHANNEL, STEADY_SIGNAL, type ChannelState } from '../contracts/signal'
 import type { ScreenKind } from '../contracts/test-api'
 import { createEffectsDirector, createOsd } from '../effects'
@@ -16,13 +16,16 @@ import { listenForFiles, type ScreenGeometry } from '../input'
 import { createSettingsPanel } from '../panel'
 import { createStage } from '../scene'
 import { createAnnouncer, createMirror } from '../terminal'
+import { createAwaitedForm } from './awaited-form'
 import { createBootScreen, type BootScreen } from './boot-screen'
 import { createBrowserClock, watchMedia, watchPixelRatio } from './browser'
+import { createCallNotice } from './call-notice'
 import { createChannelCloser } from './channel-closer'
 import { createChannels, failedLeds } from './channels'
 import { createButtonBoard } from './buttons'
 import { createCommands } from './commands'
 import { createDisplay } from './display'
+import { createDrawer } from './drawer'
 import { typePaths } from './dropped-files'
 import { createEchoMeter } from './echo-meter'
 import { createFrameLoop } from './frame-loop'
@@ -58,6 +61,9 @@ const POLL_SECONDS = 0.05
 /** Between two titles of the window, each of which goes through the whole browser: a program may set thousands a second. */
 const TITLE_PAUSE = 0.1
 
+/** Index of that lamp in the layout. */
+const CALL_LAMP = 3
+
 /** Lamps go out with the monitor. */
 const lampsAt = ({ active, lamps }: ChannelState, power: number): ChannelState =>
   ({ active, lamps: power === 1 ? lamps : lamps.map((light) => light * power) })
@@ -78,10 +84,12 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
   const { now, later } = clock
   const { wake } = createFrameLoop({ clock, paused: () => document.hidden && !info.e2e, tick: (t) => tick(t) })
   const quit = (): void => { bridge.window.command('close') }
-  const measure = (previous: View | null, { fontSize }: Settings): View =>
-    nextView(previous, { width: window.innerWidth, height: window.innerHeight }, window.devicePixelRatio, fontSize)
+  const measure = (previous: View | null, { fontSize }: Settings, form: ChassisForm): View =>
+    nextView(previous, { width: window.innerWidth, height: window.innerHeight }, window.devicePixelRatio, fontSize, form)
 
-  let view = measure(null, stored)
+  let view = measure(null, stored, formOf(stored))
+  /** The window has a space of macOS to itself. One that merely fills the desktop has not (APP-15). */
+  let isFullScreen = false
   let boot: { readonly screen: BootScreen; readonly startedAt: number } | null = null
   let place: WindowPlace = { x: 0, y: 0 }
   /** What the shadow of the window was made for (APP-13). */
@@ -145,6 +153,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
       pretendLoad: (load, current) => { effects.pretendLoad(load, current) },
     },
   })
+  const form = createAwaitedForm({ wanted: () => formOf(settings.current, isFullScreen), later, onChange: fitView })
   const mirror = createMirrorFeed(createMirror(page.mirror))
   const announcer = createAnnouncer(page.announcer)
   const echo = createEchoMeter()
@@ -275,7 +284,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
       if (!isOpen) focusShown()
     },
     dropKey: () => { keys.drop() },
-    onTyped: () => { audio.keyClick() },
+    onTyped,
     onChange: wake,
   })
   const tuner = createTuner({
@@ -295,6 +304,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     now,
     settings: () => settings.current,
     shown: () => screens.shown,
+    isFullScreen: () => isFullScreen,
     find,
     command: (name) => { command(name, 'key') },
     windowCommand: (name) => { bridge.window.command(name) },
@@ -316,15 +326,29 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     onChannelStep: tuner.step,
     onSettings: () => { screens.toggle('settings') },
     onRelease: (by) => {
-      if (by === 'key') keys.drop()
+      if (by === 'key') {
+        keys.drop()
+        drawer.dismiss()
+      }
       focusShown()
     },
   })
+  const drawer = createDrawer({
+    now,
+    layout: () => view.layout,
+    isInUse: () => controls.isInUse,
+    isStill: () => reducedMotion.matches || settings.current.effects === 'off',
+    onChange: wake,
+  })
+  const callNotice = createCallNotice((text) => { osd.notice(text, now()) })
   const command = createCommands({
     settings, tuner, screens, clipboard: bridge.clipboard, degauss,
     terminal: () => find.target ?? bank.shown.session,
     dpr: () => view.dpr,
-    focusControls: () => { controls.focusFirst() },
+    focusControls: () => {
+      drawer.summon()
+      controls.focusFirst()
+    },
     find: {
       open: () => {
         lifecycle.skipBoot()
@@ -349,12 +373,13 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     onWake: screens.uncover,
     onTyped: () => {
       lifecycle.skipBoot()
-      audio.keyClick()
+      onTyped()
     },
-    onPanelKey: () => { audio.keyClick() },
+    onPanelKey: onTyped,
     onPaste: () => { command('paste') },
     links,
     onMenu: links.popUp,
+    onPointer: drawer.pointer,
     onEvent: wake,
   })
   listenForFiles({
@@ -389,6 +414,13 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     place = next
     wake()
   })
+  bridge.window.onFullScreen((on) => {
+    isFullScreen = on
+    // Main says so when the window has its new size.
+    form.windowResized()
+    fitView()
+    wake()
+  })
   bridge.window.onLowered(() => {
     // Whoever calls the monitor wants to type, and the first letter must not be spent on the radar.
     radar.touched(now())
@@ -396,7 +428,10 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
   })
   bridge.shortcuts.onDropDownState((state) => { panel.setDropDownState(state) })
   void bridge.shortcuts.dropDownState().then((state) => { panel.setDropDownState(state) })
-  window.addEventListener('resize', fitView)
+  window.addEventListener('resize', () => {
+    form.windowResized()
+    fitView()
+  })
   watchPixelRatio(window, fitView)
   document.addEventListener('visibilitychange', () => {
     // Whoever brings the window back is there.
@@ -407,6 +442,12 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
   function mayCover(cover: Cover): boolean {
     // The channel says why its shell could not start.
     return hasPicture && !lifecycle.isEnding && (cover !== 'radar' || bank.shown.state !== 'failed')
+  }
+
+  /** Whoever types looks at the screen, and nothing may lie over it. */
+  function onTyped(): void {
+    audio.keyClick()
+    drawer.dismiss()
   }
 
   /** Whatever is on the screen gets the keyboard. */
@@ -470,7 +511,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
   }
 
   function fitView(): void {
-    const next = measure(view, settings.current)
+    const next = measure(view, settings.current, form.read())
     if (next === view) return
     view = next
     showView()
@@ -518,7 +559,11 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     const channels = bank.lamps(t, reducedMotion.matches)
     const leds = programs.leds(bank.shown.state === 'failed' ? failedLeds(director.leds(t)) : director.leds(t), t)
     const faces = buttons.faces(t)
-    controls.update(view.layout, settings.current, leds, channels, { calling: bank.calling, settingsOpen: shown === 'settings', keys: faces })
+    const drawerOut = drawer.look(t)
+    controls.update(view.layout, settings.current, leds, channels, {
+      calling: bank.calling, settingsOpen: shown === 'settings', keys: faces, drawer: { isOpen: drawer.isOpen, out: drawerOut },
+    })
+    callNotice.look(bank.calling, view.layout.drawer === null ? isThere(view.layout.leds[CALL_LAMP]) : drawer.isOpen)
     const notice = osd.text(t)
     // The settings have a line of their own for it.
     const hasOsd = shown !== 'settings'
@@ -545,6 +590,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
           highlighted: visuals.highlighted ?? picture.highlighted,
         },
         keys: faces,
+        drawer: drawerOut,
         place,
         reducedMotion: reducedMotion.matches,
       },
@@ -566,7 +612,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     const mustPoll = notice !== '' || picture.pending || user.pointerIsDown
     return Math.min(
       next, picture.next, mirrorNext, idleNext, director.nextChange(t), buttons.nextChange(t), bank.nextChange(t, reducedMotion.matches),
-      settings.nextChange(t), programs.nextChange(t),
+      settings.nextChange(t), programs.nextChange(t), drawer.nextChange(t),
       mustPoll ? t + POLL_SECONDS : Number.POSITIVE_INFINITY,
     )
   }

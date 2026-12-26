@@ -2,11 +2,12 @@ import { DEFAULT_SETTINGS } from '../src/shared/settings'
 import { PROMPT } from './support/app'
 import { pressKeys, strike } from './support/chord'
 import { expect, test } from './support/fixtures'
+import { SMALLEST } from './support/geometry'
 import { commit, compose, pressInsideComposition, typeWithOption } from './support/keys'
 import { SettingsScreen } from './support/settings-screen'
 import { pretendShells, SOME_SHELLS } from './support/shells'
 
-const SIZES = [{ width: 720, height: 520 }, { width: 1283, height: 861 }] as const
+const SIZES = [SMALLEST, { width: 1283, height: 861 }] as const
 
 test('PANEL-15 with the keyboard a key gets a command, a text or nothing, and does that from then on', async ({ term }) => {
   const settings = new SettingsScreen(term)

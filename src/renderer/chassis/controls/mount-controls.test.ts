@@ -16,6 +16,8 @@ const FACES: readonly ButtonFace[] = [
 ]
 const DARK = { power: 0, activity: 0, fault: 0, call: 0 }
 
+const IN = { isOpen: false, out: 0 }
+
 const handlers = {
   onKnob: vi.fn(), onPhosphor: vi.fn(), onSound: vi.fn(), onPhosphorStep: vi.fn(), onKeyDown: vi.fn(), onKeyUp: vi.fn(),
   onChannel: vi.fn(), onChannelStep: vi.fn(), onSettings: vi.fn(), onRelease: vi.fn(),
@@ -24,11 +26,11 @@ let controls: Controls
 let root: HTMLElement
 
 const show = (settings: Partial<Settings> = {}, leds = DARK): void =>
-  controls.update(LAYOUT, { ...DEFAULT_SETTINGS, ...settings }, leds, ONE_CHANNEL, { calling: [], settingsOpen: false, keys: FACES })
+  controls.update(LAYOUT, { ...DEFAULT_SETTINGS, ...settings }, leds, ONE_CHANNEL, { calling: [], settingsOpen: false, keys: FACES, drawer: IN })
 /** Channels 1, 2 and 5 are open and 2 is shown. */
 const THREE_OPEN: ChannelState = { active: 2, lamps: [0.3, 1, 0, 0, 0.3, 0, 0, 0] }
 const showChannels = (channels: ChannelState, calling: readonly number[] = []): void =>
-  controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, channels, { calling, settingsOpen: false, keys: FACES })
+  controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, channels, { calling, settingsOpen: false, keys: FACES, drawer: IN })
 
 const find = (selector: string): HTMLElement => {
   const element = root.querySelector<HTMLElement>(selector)
@@ -135,7 +137,7 @@ describe('widgets (A11Y-02)', () => {
     expect(knob().style.width).toBe(`${circle.radius * 2}px`)
     expect(named('switch', 'Sound').style.top).toBe(`${LAYOUT.speaker.y}px`)
     const small = computeLayout({ width: 800, height: 600 })
-    controls.update(small, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: false, keys: FACES })
+    controls.update(small, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: false, keys: FACES, drawer: IN })
     expect(parseFloat(keyAt(4).style.left)).toBeCloseTo(small.keys[3]?.x ?? Number.NaN, 1)
   })
 })
@@ -336,7 +338,7 @@ describe('name plate (PANEL-01)', () => {
     plate().click()
     expect(handlers.onSettings).toHaveBeenCalledTimes(1)
     expect(plate().getAttribute('aria-expanded')).toBe('false')
-    controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: true, keys: FACES })
+    controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: true, keys: FACES, drawer: IN })
     expect(plate().getAttribute('aria-expanded')).toBe('true')
   })
 
@@ -353,7 +355,7 @@ describe('name plate (PANEL-01)', () => {
     expect(controls.visuals.plateIn).toBe(true)
     pointer(document.body, 'pointerup')
     expect(controls.visuals.plateIn).toBe(false)
-    controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: true, keys: FACES })
+    controls.update(LAYOUT, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: true, keys: FACES, drawer: IN })
     expect(controls.visuals.plateIn).toBe(true)
   })
 
@@ -618,5 +620,73 @@ describe('what the drawn controls show', () => {
   it('is gone after dispose', () => {
     controls.dispose()
     expect(root.children).toHaveLength(0)
+  })
+})
+
+describe('CTRL-11 the drawer', () => {
+  const FULL = computeLayout({ width: 1728, height: 1117 }, { mode: 'full-screen', size: 1 })
+  const COMPACT = computeLayout({ width: 1193, height: 687 }, { mode: 'compact', size: 1 })
+  const tray = (): HTMLElement => find('[data-testid="controls"]')
+  const strips = (): boolean[] => [...root.querySelectorAll<HTMLElement>('.rt-drag')].map((strip) => strip.hasAttribute('hidden'))
+  const slide = (layout: typeof FULL, isOpen: boolean, out: number): void =>
+    controls.update(layout, DEFAULT_SETTINGS, DARK, ONE_CHANNEL, { calling: [], settingsOpen: false, keys: FACES, drawer: { isOpen, out } })
+
+  it('holds the controls, and cannot be reached while it is in', () => {
+    slide(FULL, false, 0)
+    const panel = FULL.drawer
+    if (panel === null) throw new Error('No drawer')
+    expect(tray().inert).toBe(true)
+    expect(tray().style.top).toBe(`${panel.place.y}px`)
+    expect(tray().style.transform).toBe(`translateY(${panel.place.height}px)`)
+    expect(parseFloat(knob().style.left)).toBeCloseTo(panel.panel.knobs[0].cx - panel.panel.knobs[0].radius, 1)
+    slide(FULL, true, 0.25)
+    expect(tray().inert).toBe(false)
+    expect(tray().style.transform).toBe(`translateY(${panel.place.height * 0.75}px)`)
+  })
+
+  it('is never away with a housing', () => {
+    slide(FULL, false, 0)
+    show()
+    expect(tray().inert).toBe(false)
+    expect(tray().style.transform).toBe('')
+    expect(strips()).toEqual([false, false, false, false])
+  })
+
+  it('leaves no drag region in full screen, and none beside an open drawer', () => {
+    slide(FULL, false, 0)
+    expect(strips()).toEqual([true, true, true, true])
+    slide(COMPACT, false, 0)
+    expect(strips()).toEqual([false, false, false, false])
+    slide(COMPACT, true, 1)
+    expect(strips()).toEqual([false, true, false, false])
+  })
+
+  it('gives the keyboard back when it goes', () => {
+    slide(COMPACT, true, 0)
+    controls.focusFirst()
+    expect(document.activeElement).toBe(knob())
+    expect(controls.isInUse).toBe(true)
+    slide(COMPACT, true, 0.1)
+    expect(handlers.onRelease).not.toHaveBeenCalled()
+    slide(COMPACT, false, 0.1)
+    expect(handlers.onRelease).toHaveBeenCalledTimes(1)
+  })
+
+  it('CHASSIS-07 parts for which a narrow window has no room are no tab stops, and say nothing', () => {
+    const small = computeLayout({ width: 802, height: 631 })
+    slide(small, false, 0)
+    const missing = [...root.querySelectorAll<HTMLElement>('.rt-control')].filter((element) => element.hidden)
+    expect(missing).toContain(named('switch', 'Sound'))
+    controls.focusFirst()
+    const visited: (Element | null)[] = []
+    for (let step = 0; step < 14; step += 1) {
+      visited.push(document.activeElement)
+      key(document.activeElement as HTMLElement, 'Tab')
+    }
+    expect(visited).not.toContain(named('switch', 'Sound'))
+    expect(visited).toContain(named('button', 'Settings'))
+    named('button', 'Settings').focus()
+    slide(LAYOUT, false, 0)
+    expect(named('switch', 'Sound').hidden).toBe(false)
   })
 })

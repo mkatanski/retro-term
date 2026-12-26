@@ -90,6 +90,7 @@ describe('createCommands', () => {
     ['zoom-out', { fontSize: 18.75 }],
     ['toggle-sound', { sound: true }],
     ['toggle-boot-sequence', { bootSequence: false }],
+    ['toggle-compact', { compact: true }],
     ['phosphor-color', { phosphor: 'color' }],
     ['phosphor-ice', { phosphor: 'ice' }],
     ['phosphor-green', { phosphor: 'green' }],

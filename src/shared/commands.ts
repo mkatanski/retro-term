@@ -62,6 +62,7 @@ export const COMMANDS = {
   'zoom-in': { label: 'Zoom In', group: 'VIEW', scope: 'page', shortcut: 'Cmd+=' },
   'zoom-out': { label: 'Zoom Out', group: 'VIEW', scope: 'page', shortcut: 'Cmd+-' },
   'zoom-reset': { label: 'Actual Size', group: 'VIEW', scope: 'page', shortcut: 'Cmd+0' },
+  'toggle-compact': { label: 'Compact Monitor', group: 'VIEW', scope: 'page', shortcut: 'Cmd+Shift+M' },
   'drop-down': { label: 'Drop Down From Anywhere', group: 'WINDOW', scope: 'global', shortcut: 'Ctrl+Alt+T' },
   'full-screen': { label: 'Full Screen', group: 'WINDOW', scope: 'window', shortcut: 'Cmd+Ctrl+F' },
   'window-zoom': { label: 'Zoom Window', group: 'WINDOW', scope: 'window', shortcut: null },

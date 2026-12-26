@@ -39,6 +39,10 @@ pnpm dist           # unsigned app in release/
 | Name plate | Settings |
 | Bare metal | Drag it to move the window; its edges resize it |
 
+The monitor keeps its size when the window changes; the tube takes the rest. How large knobs, keys and housing are is set
+under CHASSIS on page 5 of the settings. The compact monitor is only the tube with its frame. In full screen (a space of
+its own) there is no housing either: move the mouse to the lower edge, and the controls come out.
+
 | Shortcut | |
 |---|---|
 | Cmd+C, Cmd+V, Cmd+A | Copy, paste, select all |
@@ -56,6 +60,8 @@ pnpm dist           # unsigned app in release/
 | Ctrl+Option+1 to 5 | The five keys |
 | Cmd+Shift+D | Degauss: takes the burn-in out of the tube |
 | Cmd+Shift+R | Radar of your running processes. It also comes on by itself after 5 minutes |
+| Cmd+Shift+M | Compact monitor: without the housing, and back |
+| Ctrl+Cmd+F | Full screen |
 | Cmd+Shift+E | Effects: full, subtle, off |
 | Cmd+Shift+S | Sound |
 | Cmd+Shift+K | Move the keyboard to the controls: Tab, arrows and Space work them, Esc returns to the shell |
@@ -143,5 +149,5 @@ The app reads these variables. The tests set them; some help by hand, too.
 - The interface for programs does not reach through ssh, and tmux needs a line in its configuration, see `docs/api.md`.
 - Icons in prompts need an installed Nerd Font. Without one they stay blank.
 - The app is not signed, so other Macs will refuse to open it at first.
-- HDR highlights, sound, input methods, resizing with a real mouse, VoiceOver, the drop-down and the Dock have not been
-  checked by hand yet.
+- HDR highlights, sound, input methods, resizing with a real mouse, VoiceOver, the drop-down, the Dock and
+  the way into full screen and back have not been checked by hand yet.

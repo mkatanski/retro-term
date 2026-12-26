@@ -71,7 +71,7 @@ describe('APP-04 application menu', () => {
 
 describe('checkedCommands', () => {
   it('follows the settings', () => {
-    const settings = { ...DEFAULT_SETTINGS, phosphor: 'ice', sound: true, bootSequence: false } as const
+    const settings = { ...DEFAULT_SETTINGS, phosphor: 'ice', sound: true, bootSequence: false, compact: true } as const
     expect(Object.fromEntries(checkedCommands(settings))).toEqual({
       'phosphor-color': false,
       'phosphor-ice': true,
@@ -80,6 +80,7 @@ describe('checkedCommands', () => {
       'phosphor-p7': false,
       'toggle-sound': true,
       'toggle-boot-sequence': false,
+      'toggle-compact': true,
     })
   })
 })
@@ -101,6 +102,6 @@ describe('updateTicks', () => {
       }
     }
     updateTicks(getItem, { ...DEFAULT_SETTINGS, phosphor: 'green', sound: true, bootSequence: false })
-    expect(writes).toEqual(['phosphor-green=true', 'toggle-sound=true', 'toggle-boot-sequence=false'])
+    expect(writes).toEqual(['phosphor-green=true', 'toggle-sound=true', 'toggle-boot-sequence=false', 'toggle-compact=false'])
   })
 })

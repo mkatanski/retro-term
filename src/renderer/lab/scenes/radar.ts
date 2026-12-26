@@ -5,6 +5,8 @@ import { createRenderer } from '../../gpu/renderer'
 import { panelFontSize } from '../../panel/panel-font-size'
 import { FRAMES_PER_SECOND, STILL_SECONDS, createRadar } from '../../radar'
 import { fakeProcesses } from '../../radar/lab/fake-processes'
+import { computeLayout } from '../../chassis/layout'
+import { formFromParams } from '../form'
 import type { LabScene } from '../lab-scene'
 import { settingsFromParams } from '../monitor'
 
@@ -22,7 +24,8 @@ const scene: LabScene = {
   async render({ canvas, width, height, dpr, params }) {
     const settings = settingsFromParams(new URLSearchParams({ phosphor: 'p7', ...Object.fromEntries(params) }))
     const window = { width, height }
-    const view = nextView(null, window, dpr, panelFontSize(window, dpr))
+    const form = formFromParams(params)
+    const view = nextView(null, window, dpr, panelFontSize(computeLayout(window, form), dpr), form)
     const renderer = await createRenderer(canvas, view, { still: true })
     const still = params.get('still') === '1'
     const [count, seed] = [number(params, 'n', 260), number(params, 'seed', 7)]

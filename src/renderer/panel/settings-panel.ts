@@ -252,7 +252,7 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
       options.onChange()
     },
     setView(layout: ChassisLayout, dpr: number) {
-      fontSize = panelFontSize(layout.window, dpr)
+      fontSize = panelFontSize(layout, dpr)
       const next = computeGridMetrics(layout.screen, fontSize, dpr, layout.scale)
       // Compared to the pixel: a drag that goes on would measure on a scale that has moved.
       const moved = JSON.stringify(next) !== JSON.stringify(metrics)

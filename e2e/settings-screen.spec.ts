@@ -2,12 +2,13 @@ import { DEFAULT_SETTINGS, type Settings } from '../src/shared/settings'
 import { PROMPT } from './support/app'
 import { pressKeys, strike } from './support/chord'
 import { expect, test } from './support/fixtures'
+import { SMALLEST } from './support/geometry'
 import { difference, luminance, meanColor } from './support/pixels'
 import { commandRow, PAGES, SettingsScreen, type PageName } from './support/settings-screen'
 import { pretendShells, SOME_SHELLS } from './support/shells'
 import type { Terminal } from './support/terminal'
 
-const SIZES = [{ width: 720, height: 520 }, { width: 1283, height: 861 }] as const
+const SIZES = [SMALLEST, { width: 1283, height: 861 }] as const
 
 type SettingKey = Exclude<keyof Settings, 'shortcuts'>
 interface Turn {
@@ -40,6 +41,8 @@ const TURNS: Readonly<Record<SettingKey, Turn>> = {
   callPrograms: { page: 'Calls', keys: ['ArrowLeft'], to: false },
   callDock: { page: 'Calls', keys: ['ArrowLeft'], to: false },
   dropDownHides: { page: 'Window', keys: ['ArrowLeft'], to: false },
+  chassisSize: { page: 'Window', keys: ['ArrowRight'], to: 1.15 },
+  compact: { page: 'Window', keys: ['ArrowRight'], to: true },
   confirmClose: { page: 'Programs', keys: ['ArrowLeft'], to: false },
   ligatures: { page: 'Picture', keys: ['ArrowRight'], to: true },
   api: { page: 'Programs', keys: ['ArrowLeft'], to: false },
@@ -72,7 +75,7 @@ test('PANEL-01 the shortcut, the menu, the name plate and Esc open and close the
   const term = await launch({ settings: { effects: 'off' } })
   const settings = new SettingsScreen(term)
   // The smallest window gives the fastest pictures.
-  await term.resizeWindow(720, 520)
+  await term.resizeWindow(SMALLEST.width, SMALLEST.height)
   await term.run('seq 1 5')
   const lines = await term.lines()
   const { screen } = (await term.stats()).layout
@@ -545,18 +548,18 @@ test('PANEL-06 when the shell behind them ends, the settings close first', async
 })
 
 for (const ratio of [1, 2]) {
-  test(`PANEL-07 at 720x520, ${ratio}x and zoom 200 % every row of every page is in reach, and the terminal keeps its grid`, async ({ launch }) => {
+  test(`PANEL-07 in the smallest window, ${ratio}x and zoom 200 % every row of every page is in reach, and the terminal keeps its grid`, async ({ launch }) => {
     const term = await launch({ settings: { fontSize: 50 } })
     const settings = new SettingsScreen(term)
-    await term.resizeWindow(720, 520)
+    await term.resizeWindow(SMALLEST.width, SMALLEST.height)
     await settings.setPixelRatio(ratio)
     await term.expectSttyToMatchGrid()
     const { metrics } = await term.stats()
 
     await settings.open()
     const { shownMetrics } = await term.stats()
-    // PRD section 10: 78 x 16 cells at 2x and 58 x 12 at 1x.
-    expect([shownMetrics.cols, shownMetrics.rows]).toEqual(ratio === 1 ? [58, 12] : [78, 16])
+    // PRD section 10: 78 x 17 cells at 2x and 58 x 12 at 1x.
+    expect([shownMetrics.cols, shownMetrics.rows]).toEqual(ratio === 1 ? [58, 12] : [78, 17])
     expect(shownMetrics.cellHeight).toBeGreaterThanOrEqual(19)
     const footer = shownMetrics.rows - (ratio === 1 ? 2 : 3)
     for (const page of PAGES) {

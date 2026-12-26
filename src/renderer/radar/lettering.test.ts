@@ -14,7 +14,7 @@ const SIZES = [720, 900, 1100, 1283, 1600, 2000, 2600].flatMap((width) => [520, 
 
 function setUp(width: number, height: number, dpr = 2): { scope: Scope; metrics: GridMetrics } {
   const layout = computeLayout({ width, height })
-  const metrics = computeGridMetrics(layout.screen, panelFontSize({ width, height }, dpr), dpr, layout.scale)
+  const metrics = computeGridMetrics(layout.screen, panelFontSize(layout, dpr), dpr, layout.scale)
   return { scope: scopeOf(layout, metrics), metrics }
 }
 

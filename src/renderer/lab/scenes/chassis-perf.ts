@@ -1,5 +1,6 @@
 import { computeLayout } from '../../chassis/layout'
 import type { ChassisStage as StageName } from '../../chassis/pass'
+import { formFromParams } from '../form'
 import type { LabScene } from '../lab-scene'
 import { createChassisStage, inputFromParams } from './chassis-stage'
 
@@ -69,7 +70,7 @@ const scene: LabScene = {
     }
 
     // Bake again on a warm GPU, as happens while the window is being resized: another size, then back.
-    stage.pass.resize(computeLayout({ width: context.width - 1, height: context.height }), context.dpr)
+    stage.pass.resize(computeLayout({ width: context.width - 1, height: context.height }, formFromParams(context.params)), context.dpr)
     stage.pass.resize(stage.layout, context.dpr)
     lightIndex = 0
     stage.draw(input)

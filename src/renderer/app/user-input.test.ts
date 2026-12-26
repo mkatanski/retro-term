@@ -13,6 +13,7 @@ const metrics = { cols: 20, rows: 5, cellWidth: 40, cellHeight: 100, originX: 40
 function setup(first: ScreenKind = 'terminal') {
   const scene: { shown: ScreenKind; shortcuts: ShortcutOverrides } = { shown: first, shortcuts: {} }
   const log: string[] = []
+  const seen: string[] = []
   const [canvas, input, surface, knob] = [document.createElement('canvas'), document.createElement('textarea'), document.createElement('div'), document.createElement('button')]
   document.body.replaceChildren(canvas, surface, input, knob)
   const one = createTestSession(20, 5)
@@ -37,12 +38,13 @@ function setup(first: ScreenKind = 'terminal') {
     onPaste: () => undefined,
     links: { pressed: () => null, open: () => undefined },
     onMenu: () => { log.push('menu') },
+    onPointer: (at, isPressed) => { seen.push(at === null ? 'away' : `${at.x},${at.y}${isPressed ? ' pressed' : ''}`) },
     onEvent: () => undefined,
   })
   user.attach(one.session)
   if (first !== 'terminal') user.setCovered(true)
   log.length = 0
-  return { user, scene, log, keys, one, two, input, surface, knob, canvas }
+  return { user, scene, log, seen, keys, one, two, input, surface, knob, canvas }
 }
 type App = ReturnType<typeof setup>
 
@@ -61,6 +63,14 @@ const press = (target: HTMLElement): void => {
 describe('listenToUser', () => {
   let app: App
   beforeEach(() => { app = setup() })
+
+  it('CTRL-11 says where the mouse is, whether it holds a button, and when it has left the window', () => {
+    app.surface.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 5, clientY: 6 }))
+    app.surface.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 7, clientY: 8, buttons: 1 }))
+    app.knob.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 9, clientY: 10 }))
+    document.documentElement.dispatchEvent(new PointerEvent('pointerleave'))
+    expect(app.seen).toEqual(['5,6', '7,8 pressed', '9,10', 'away'])
+  })
 
   it('CHAN-01 sends keys to the terminal shown only', () => {
     key(app.input, 'a')

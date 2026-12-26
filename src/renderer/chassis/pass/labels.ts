@@ -1,5 +1,5 @@
 import { BUTTON_COUNT } from '@shared/buttons'
-import type { ChassisLayout, Circle, Rect } from '../layout'
+import type { ChassisPlan, Circle, Rect } from '../layout'
 
 export type LabelStyle = 'plate' | 'legend'
 
@@ -20,7 +20,7 @@ export const FIXED_LABELS = 1 + KNOB_LEGENDS.length + 2
 export const LABEL_COUNT = FIXED_LABELS + BUTTON_COUNT
 
 /** Where the stamped texts go. `keys` are the legends of the programmable keys. */
-export function computeLabels(layout: ChassisLayout, keys: readonly string[] = []): readonly Label[] {
+export function computeLabels(layout: ChassisPlan, keys: readonly string[] = []): readonly Label[] {
   const s = layout.scale
   const { plate } = layout
   const legendHeight = (height: number): number => Math.max(MIN_LEGEND_HEIGHT, height * s)

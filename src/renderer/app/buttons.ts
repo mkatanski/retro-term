@@ -13,6 +13,8 @@ export interface ButtonBoardOptions {
   readonly now: () => number
   readonly settings: () => Settings
   readonly shown: () => ScreenKind
+  /** The window has a space of macOS to itself. */
+  readonly isFullScreen: () => boolean
   readonly find: { readonly isOpen: boolean; readonly close: () => void }
   readonly command: (command: MenuCommand) => void
   readonly windowCommand: (command: WindowCommand) => void
@@ -40,7 +42,7 @@ export interface ButtonBoard {
 }
 
 export function createButtonBoard(options: ButtonBoardOptions): ButtonBoard {
-  const { now, settings, shown, find, onChange } = options
+  const { now, settings, shown, isFullScreen, find, onChange } = options
   let claims: ReadonlyMap<number, KeyClaim> = new Map()
   /** Pressed with the mouse, and the program that has to hear of its release, whoever owns the key by then. */
   let held: { readonly number: number; readonly claim: KeyClaim | null } | null = null
@@ -52,6 +54,8 @@ export function createButtonBoard(options: ButtonBoardOptions): ButtonBoard {
     find: () => find.isOpen,
     'toggle-sound': () => settings().sound,
     'toggle-boot-sequence': () => settings().bootSequence,
+    'toggle-compact': () => settings().compact,
+    'full-screen': isFullScreen,
     'phosphor-color': () => settings().phosphor === 'color',
     'phosphor-ice': () => settings().phosphor === 'ice',
     'phosphor-green': () => settings().phosphor === 'green',

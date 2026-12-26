@@ -3,7 +3,7 @@ import { REST_SECONDS } from '../src/renderer/api/idle-place'
 import { drawTimes, pageClockPasses } from './support/away'
 import { openChannel, showChannel, skipTime } from './support/channels'
 import { expect, test } from './support/fixtures'
-import { cellCentre } from './support/geometry'
+import { SMALLEST, cellCentre } from './support/geometry'
 import { iterm, plain, toPng, WHITE } from './support/picture-files'
 import { flashTimes, mostPerSecond, watchLight } from './support/light'
 import { luminance, meanColor, type Region } from './support/pixels'
@@ -198,7 +198,7 @@ const HOSTILE: Readonly<Record<string, Hostile>> = {
 }
 for (const [name, { steps, every, text, watched }] of Object.entries(HOSTILE)) test(`NFR-08 ${name}, on and off all the time, never flashes more than three times a second`, async ({ launch }) => {
   const term = await launch({ settings: { ...STILL, brightness: 1, burnIn: 0 } })
-  await term.resizeWindow(720, 520)
+  await term.resizeWindow(SMALLEST.width, SMALLEST.height)
   if (text) {
     await play(term, 'repeat $((LINES - 1)) print -r -- ${(pl:$((COLUMNS - 1))::M:)}')
     await term.waitForText('done')
@@ -220,7 +220,7 @@ for (const [name, { steps, every, text, watched }] of Object.entries(HOSTILE)) t
 
 test('SCENE-03 a program that clears its scene and draws it again, over and over, has a steady picture', async ({ launch }) => {
   const term = await launch({ settings: { ...STILL, brightness: 1, burnIn: 0, effects: 'off' } })
-  await term.resizeWindow(720, 520)
+  await term.resizeWindow(SMALLEST.width, SMALLEST.height)
   const watch = await watchLight(term.page, [middleOf(await term.glass())])
   await warm(term, watch)
   await term.page.evaluate(([gone, show]) => {
