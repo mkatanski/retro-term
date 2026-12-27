@@ -1,9 +1,13 @@
 # Contributing to Retro-Term
 
-Thanks for wanting to help. The bar for a change is simple: the shell comes first. No effect may delay a key, hide text or
+Thanks for wanting to help. Retro-Term is a platform for terminal and retro games, and it can only be one as long as it is a
+good terminal. So the bar for a change is simple: the shell comes first. No effect may delay a key, hide text or
 change what gets copied, and nothing that a program prints may do what its user has not asked for.
 
 - **A bug or an idea:** open an [issue](https://github.com/mkatanski/retro-term/issues/new/choose).
+- **A game or a program of yours lacks something:** open an [issue](https://github.com/mkatanski/retro-term/issues/new/choose),
+  too, and say what it is for. The interface grows by what real programs need, as long as a quite different one could use it
+  as well: "show a dial" passes, "show the danger of a collision" does not. No game gets a call of its own.
 - **A security problem:** report it privately, see [SECURITY.md](SECURITY.md).
 - **A bigger change:** open an issue first, so that we agree on the shape before you write it. What is not wanted is listed
   too: splits, several windows, themes, other systems than macOS ([docs/PRD.md](docs/PRD.md#2-goals-non-goals-anti-goals)).
@@ -40,7 +44,33 @@ pnpm test:e2e -g INPUT-10       # one test, by its title or the ID of a requirem
 The e2e tests run what is in `out/`, so build after every change. They use a temporary home folder, never show a window, and
 never touch your clipboard. Tests for programs that you have not installed are skipped.
 
-There is no CI yet, so please say in the pull request what you ran.
+On GitHub every push runs `pnpm check`, packs the app and starts it once. The e2e tests do not run there: its machines are too
+slow for tests that measure time, and their display is too small. Run them on your Mac when code of the app has changed,
+and say in the pull request what you ran.
+
+## Releases
+
+The app and the client in `sdk/` are released apart from each other, each with a version of its own. The client changes rarely,
+and what they have to agree on is the [version of the interface](docs/api.md#versions), not theirs.
+
+**The app**
+
+1. Set `version` in `package.json`, and describe the release in `docs/releases/v<version>.md`.
+2. When that is on `main`, push the tag: `git tag v<version> && git push origin v<version>`.
+3. The [workflow](.github/workflows/release.yml) checks everything, builds the app and makes a **draft** with the zip and its
+   checksum. Nobody sees it until the maintainer publishes it.
+
+`pnpm dist:zip` makes the same zip on your Mac, and `pnpm check:app release/*.zip` looks at it as somebody gets it. The app is
+signed without a certificate of Apple (ad hoc), so macOS asks before it opens a downloaded one.
+
+**The client**
+
+1. Set `version` in `sdk/package.json`. `pnpm check:sdk` looks at the package as npm gives it to somebody.
+2. When that is on `main`, push the tag: `git tag sdk-v<version> && git push origin sdk-v<version>`.
+3. The [workflow](.github/workflows/release-sdk.yml) checks everything and hands the package to npm, where it waits. The
+   maintainer approves it there with 2FA.
+
+It makes no release on GitHub, so that the latest release there is always the app.
 
 ## Rules that the tools enforce
 

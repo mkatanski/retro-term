@@ -4,6 +4,10 @@ A program that runs in Retro-Term can work the monitor it is shown on: turn the 
 glitch, write on the glass, give the five keys a meaning of its own, and draw over its text with the light of the tube:
 lines, dials, moving charts, another sonar. When it ends, however it ends, the monitor is again as the user has set it.
 
+Retro-Term is a platform for terminal and retro games, and this is the part of it that a game talks to. It knows no game: it
+speaks of phosphor, lamps, keys and scenes, so a script that watches a server can use it just as well. Whoever wants to
+know first what a game does with it starts with the [recipes](#recipes-for-a-game).
+
 This document is for whoever writes such a program. A test keeps it in step with the app: every method, field, range
 and default below is checked against the code, and every JSON example is read by the real parser.
 
@@ -31,10 +35,10 @@ retro set phosphor=green load=0.9
 retro release
 ```
 
-From Node 20 or newer, with the client in [`sdk/`](../sdk/README.md), which has types and no dependencies:
+From Node 20 or newer, with [the client](../sdk/README.md), which has types and no dependencies (`npm install retro-term-sdk`):
 
 ```js
-import { connect } from './sdk/retro-term.mjs'
+import { connect } from 'retro-term-sdk'
 
 const monitor = await connect({ name: 'game' })
 await monitor.set({ phosphor: 'green' })

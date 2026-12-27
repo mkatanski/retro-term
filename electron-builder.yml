@@ -24,5 +24,11 @@ mac:
   # Made by scripts/make-icon.mjs.
   icon: build/icon.icns
   target: dir
-  identity: null
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  # An ad hoc signature over the whole app, without a certificate. With none at all only the binary has the one of the
+  # linker, which does not fit the rest of the app: macOS would call a downloaded copy damaged and never open it.
+  identity: '-'
+  # As it was without a signature. It belongs to a certificate and notarization; with it an ad hoc app cannot load
+  # Electron, and programs in the terminal would need an entitlement of ours for everything that macOS asks about.
+  hardenedRuntime: false
 npmRebuild: false

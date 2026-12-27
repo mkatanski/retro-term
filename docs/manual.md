@@ -1,7 +1,7 @@
 # Operating manual
 
 Everything the monitor can do, and how to make it do that. What it is, and how to build it, is in the
-[README](../README.md).
+[README](../README.md). Whoever wants to make a game for it reads [the interface for programs](api.md).
 
 - [The front panel](#the-front-panel)
 - [Shortcuts](#shortcuts)

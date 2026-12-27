@@ -2,6 +2,10 @@
 
 Status: 2026-12-26. The owner ordered the work ("choose the licence, design the style first, then write the documents, on a branch of its own") and wants no questions. Every choice below is the builder's call, with its reason, and has not been reviewed by the owner yet.
 
+Changed on 2026-12-27 by the word of the owner: the README has to say what drives the app, a platform for terminal and retro games. So the first line, the header and "Why" are about games, and "For games" comes before the front panel. The terminal for daily work follows from it, not the other way round. Names of existing games are left out as before.
+
+On the same day a release and CI stopped being non-goals: the repository is public now, so the machines of GitHub are free (PRD, APP-19).
+
 ## 1. Why
 
 The repository becomes public. Someone who opens it has seconds to see what Retro-Term is, and minutes to find out whether it runs on their Mac, what they may do with the code, and how to help. Today's README is a good reference and a poor front door: it starts with a list of ten features, and its pictures weigh 9.5 MB.
@@ -66,7 +70,7 @@ WebP, because a monitor in PNG has 2.4 MB and in WebP about 200 KB, without a di
 
 | File | For | Content |
 |---|---|---|
-| `README.md` | Whoever opens the page | What it is, the recording, why, the panel, phosphors, features, install, first keys, programs, how it works, limits, documents |
+| `README.md` | Whoever opens the page | What it is for, the recording, why, for games (what a game can do, the example, a start of one's own), the panel, phosphors, features, install, first keys, how it works, limits, documents |
 | `docs/manual.md` | Users | Everything the old README had on controls, shortcuts, settings, channels, pictures, AppleScript, files |
 | `CONTRIBUTING.md` | Contributors | Terms, setup, checks, rules that the tools enforce, tests, pictures, commits |
 | `SECURITY.md` | Reporters | The private way, what counts, what does not |
@@ -87,7 +91,7 @@ No code of conduct: it needs an address to turn to, and only the owner can name 
 
 **PolyForm Shield 1.0.0**, word for word, with a `Required Notice` line. It is also the licence of the owner's other source-available project, so there is one set of terms to know. SPDX has no identifier for it, so `package.json` says `SEE LICENSE IN LICENSE`.
 
-**`sdk/` is under MIT.** Its README tells people to copy the client into their own programs. Under Shield those programs would carry its terms with them, and free software could not use it at all. The client is worth nothing without the app, so nothing is lost.
+**`sdk/` is under MIT.** It is made to become a part of other people's programs, by npm or as a copy. Under Shield those programs would carry its terms with them, and free software could not use it at all. The client is worth nothing without the app, so nothing is lost.
 
 **Contributions** come in under Apache 2.0, by opening a pull request, with no agreement to sign. The project can then ship them under its own licence, today and if that ever changes.
 

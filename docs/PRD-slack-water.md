@@ -1,6 +1,6 @@
 # Slack Water: requirements of the example game
 
-Status, 2026-12-26: **M1 and M2 are built**, the game in text and the monitor (section 8). The owner has tried M1 and found the controls not intuitive; they were changed the same day (SW-23). In a second watch the owner did not see where the ships want to go; now the radar shows it (SW-24). Both stand in section 11, and are to be judged again, now also in Retro-Term. By hand remain SW-16, SW-35 and SW-53. A small game that comes with the client library, under MIT like the rest of [`sdk/`](../sdk/README.md). It runs in every terminal. In Retro-Term the monitor becomes the equipment that the game is about.
+Status, 2026-12-26: **M1, M2 and M3 are built**: the game in text, the monitor, and what leads readers to it (section 8). The owner has tried M1 and found the controls not intuitive; they were changed the same day (SW-23). In a second watch the owner did not see where the ships want to go; now the radar shows it (SW-24). Both stand in section 11. **On 2026-12-27, after playing it, the owner approved the game**, so the question of M1, whether it is fun, is settled. Not recorded as done by hand: SW-16, SW-35 and SW-53. A small game that comes with the client library, under MIT like the rest of [`sdk/`](../sdk/README.md). It runs in every terminal. In Retro-Term the monitor becomes the equipment that the game is about.
 
 Priorities: **P0** = first version, **P1** = later. IDs are stable: never renumber or reuse one. The interface itself is described in [`api.md`](api.md), the app in [`PRD.md`](PRD.md).
 
@@ -300,7 +300,7 @@ Most of them describe and call nobody: a view goes in, and a scene, values or la
 | | What | It is done when |
 |---|---|---|
 | M1 | The game in text: 6.1, 6.2, 6.3, and SW-51, 52 | Somebody who has never seen it plays a watch in Terminal.app without help, and wants another one. **If not, the rules are changed before anything else is built** |
-| M2 | The monitor: 6.4, SW-50. Built on 2026-12-26 by the word of the owner, before M1 was judged again | The same watch in Retro-Term, filmed; text and result are the same |
+| M2 | The monitor: 6.4, SW-50. Built on 2026-12-26 by the word of the owner, before M1 was judged again; the owner approved the game on 2026-12-27 | The same watch in Retro-Term, filmed; text and result are the same |
 | M3 | For readers: SW-54, the list in `sdk/README.md`, a link in the recipes of `api.md`, a picture for the README by `pnpm pictures`, section 9 with what was found. Built on 2026-12-26 | A person who does not know the code finds in ten minutes where to add a call |
 
 M1 comes first on purpose. A game that needs the monitor to be fun would prove the opposite of what we want to show.

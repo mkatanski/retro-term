@@ -1,15 +1,25 @@
 {
   "name": "retro-term-sdk",
   "version": "0.1.0",
-  "private": true,
-  "description": "Lets a program in Retro-Term work the monitor and draw on it.",
+  "description": "Lets a terminal game or any other program work the monitor of Retro-Term: tube, lamps, knobs and keys. In every other terminal it goes on without.",
+  "keywords": [
+    "terminal",
+    "game",
+    "retro",
+    "crt",
+    "tui",
+    "roguelike",
+    "retro-term"
+  ],
   "license": "MIT",
   "author": "Michał Katański",
+  "homepage": "https://github.com/mkatanski/retro-term/tree/main/sdk#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mkatanski/retro-term.git",
     "directory": "sdk"
   },
+  "bugs": "https://github.com/mkatanski/retro-term/issues",
   "type": "module",
   "exports": {
     ".": {
@@ -18,6 +28,10 @@
     }
   },
   "types": "./retro-term.d.mts",
+  "files": [
+    "retro-term.mjs",
+    "retro-term.d.mts"
+  ],
   "engines": {
     "node": ">=20"
   }

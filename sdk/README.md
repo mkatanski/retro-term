@@ -1,11 +1,18 @@
 # Retro-Term for Node
 
-A client for the interface of Retro-Term: a program in the terminal works the monitor it is shown on, and draws on it.
+[Retro-Term](https://github.com/mkatanski/retro-term#readme) is a platform for terminal and retro games: a terminal in the shape of a monitor from 1979, which
+a game can work. This is the client for that. A program in the terminal turns the knobs of the monitor it is shown on, lights
+its lamps, takes over its keys and draws on it. In every other terminal the same program goes on without.
+
 One file (`retro-term.mjs`) without dependencies, with types, for Node 20 or newer. What every call does, with all
-fields and limits, is in [docs/api.md](../docs/api.md).
+fields and limits, is in [docs/api.md](https://github.com/mkatanski/retro-term/blob/main/docs/api.md).
+
+```sh
+npm install retro-term-sdk
+```
 
 ```js
-import { connect, isRetroTerm } from './retro-term.mjs'
+import { connect, isRetroTerm } from 'retro-term-sdk'
 
 if (isRetroTerm()) {
   const monitor = await connect({ name: 'game' })
@@ -25,9 +32,11 @@ if (isRetroTerm()) {
 }
 ```
 
-It is not published. Copy `retro-term.mjs` and `retro-term.d.mts` into your project, or add the folder as a dependency:
-`"retro-term-sdk": "file:../retro-term/sdk"`. It is under [MIT](LICENSE), unlike the app, so that you may do that in a program
-of any kind.
+Without npm, copy `retro-term.mjs` and `retro-term.d.mts` into your project. The client is under
+[MIT](https://github.com/mkatanski/retro-term/blob/main/sdk/LICENSE), unlike the app, so that you may use it in a program of any kind.
+
+It has a version of its own: the number grows when the client changes, not with each release of the app. An older client goes on
+working with a newer app, as [the interface promises](https://github.com/mkatanski/retro-term/blob/main/docs/api.md#versions).
 
 ## What there is
 
@@ -61,7 +70,8 @@ Calls reject with a `RetroTermError`. Its `code` is one of the numbers in docs/a
 
 ## Examples
 
-Run them in a channel of Retro-Term. Ctrl+C ends each of them.
+They are [in the repository](https://github.com/mkatanski/retro-term/tree/main/sdk/examples), not in the package. Clone it, go to `sdk/`, and run them in a channel of
+Retro-Term. Ctrl+C ends each of them.
 
 | | |
 |---|---|
@@ -72,10 +82,10 @@ Run them in a channel of Retro-Term. Ctrl+C ends each of them.
 | `node examples/slack-water/main.mjs` | A whole game that uses most of the interface, and runs in any other terminal, too |
 
 The first four show one thing each. The game shows how the parts come together in a program that has a life of its own, and
-[its guide](examples/slack-water/README.md#the-monitor) says which file answers which question.
+[its guide](https://github.com/mkatanski/retro-term/blob/main/sdk/examples/slack-water/README.md#the-monitor) says which file answers which question.
 
 ## Changing it
 
 The types are written by hand. `src/main/api/sdk-types.test.ts` compares them with those of the app, so `pnpm typecheck`
 fails when a call, a field or a value is missing here. `src/main/api/sdk.test.ts` runs the client and the examples
-against a real socket.
+against a real socket, and `pnpm check:sdk` looks at the package as npm gives it to somebody.

@@ -1,15 +1,17 @@
 # retro-term: product requirements
 
-Status, 2026-12-26: everything up to the fifth version (V5) is built. What is still to be tried by hand stands in section 8. Look target: [`reference/target-look.png`](reference/target-look.png). Settings screen: [`design/settings-screen.md`](design/settings-screen.md). Interface for programs: [`api.md`](api.md). What V5 left out, and why: [`PRD-V5.md`](PRD-V5.md). The example game for the interface, planned: [`PRD-slack-water.md`](PRD-slack-water.md).
+Status, 2026-12-26: everything up to the fifth version (V5) is built. What is still to be tried by hand stands in section 8. Look target: [`reference/target-look.png`](reference/target-look.png). Settings screen: [`design/settings-screen.md`](design/settings-screen.md). Interface for programs: [`api.md`](api.md). What V5 left out, and why: [`PRD-V5.md`](PRD-V5.md). The example game for the interface, built: [`PRD-slack-water.md`](PRD-slack-water.md).
 Priorities: **P0** = in the prototype, **V2** = in the second version (sections 4.14 to 4.24), **V3** = in the third (sections 4.25 to 4.30 and rows elsewhere), **V4** = in the fourth (forms of the chassis), **V5** = in the fifth (sections 4.31 to 4.34 and rows elsewhere), **P1** = later. IDs are stable: never renumber or reuse one.
 
 ## 1. Problem and vision
+
+**What drives it.** Retro-Term is a platform for terminal and retro games. It gives a game what no ordinary terminal has: a machine to be played on, with a tube, lamps, knobs and keys that the game can work. It is tied to no game, and a game that uses it still runs in every other terminal. Because it is a platform, it has to be a complete terminal first: what follows is about that, and about the object.
 
 Terminal emulators are flat rectangles of text. CRT-styled ones usually put a filter over the text and stop there. The owner wants a terminal that feels like a physical object from a 1979 vision of the future, and is still the terminal they work in all day.
 
 retro-term is a real macOS terminal emulator (Electron). The whole window **is** the monitor: a worn, cream-grey metal chassis around a recessed amber CRT, with knobs, lamps and buttons that work. Behind the glass runs the user's own login shell in a real PTY. The mood is that of Alien and Alien: Isolation, with no copied logos, names, sounds or assets.
 
-**Target user.** A developer on a Mac (the owner first) who lives in zsh or bash, vim, tmux, ssh and Claude Code, types Polish, uses a Retina display, and wants the look without losing a working terminal.
+**Target users.** Whoever plays or makes games for the terminal, on a Mac: the player wants the machine around the game, the maker wants to use it without writing the game twice. And a developer on a Mac (the owner first) who lives in zsh or bash, vim, tmux, ssh and Claude Code, types Polish, uses a Retina display, and wants the look without losing a working terminal.
 
 ## 2. Goals, non-goals, anti-goals
 
@@ -21,7 +23,7 @@ retro-term is a real macOS terminal emulator (Electron). The whole window **is**
 4. Effects never cost input latency, PTY throughput or legibility, and can be turned off.
 5. The monitor is alive (V2): the tube ages and can be degaussed, feels the machine it is connected to, has channels, receives pictures, calls when something is ready, and watches over the processes when nobody is there.
 6. Everything the user can change, every shortcut included, is changed on the monitor's own screen, by keyboard or mouse (V2).
-7. The monitor can be programmed (V3): programs in it draw on the tube and use its lamps, keys and effects through an open interface, the same one that the app's own graphics go through.
+7. The monitor can be programmed (V3), which is what makes it a platform for games: programs in it draw on the tube and use its lamps, keys and effects through an open interface, the same one that the app's own graphics go through.
 8. Everything can be done from the keyboard, and the usual comforts of a Mac terminal are there (V5): search, copy mode, a command palette, emoji, films, progress, passwords that nobody else hears.
 9. Regressions are caught by unit tests, Playwright e2e tests and lab screenshots.
 
@@ -97,7 +99,7 @@ Painted metal, matt, old. Vertical rust and dirt streaks of varying width run do
 | APP-05 | P0 | One window; more sessions are channels in it (CHAN-01). A second launch focuses the first | A second start with the same user-data directory exits and the first gets `second-instance` (real focus: M); runs with different `RETRO_TERM_USER_DATA` do not block each other | E M |
 | APP-06 | P0 | Closing the window ends the session (SIGHUP, and SIGKILL after 1 s for a shell that ignores it or is stopped) and quits the app | 2 s after close the shell and its foreground job are gone. A `nohup` job and a tmux server survive | E |
 | APP-07 | P0 | GPU trouble is survivable | After `retroTermTest.loseGpuDevice()`, and after the GPU process is killed (pid from `app.getAppMetrics()`), the same content is drawn again within 3 s and the shell never notices. With no adapter (`RETRO_TERM_NO_GPU=1`), or after 3 failed rebuilds, a readable, opaque DOM message offers Retry and Quit; the session stays alive | E |
-| APP-08 | P0 | `pnpm dist` builds an unsigned `.app` in `release/` that works from Finder | Started from Finder, a Homebrew binary on the user's login PATH runs | M |
+| APP-08 | P0 | `pnpm dist` builds an `.app` without a certificate (signed ad hoc) in `release/` that works from Finder | Started from Finder, a Homebrew binary on the user's login PATH runs | M |
 | APP-09 | V3 | Native full screen (Ctrl+Cmd+F) and Zoom, both in the menu; a double click on the top strip does what the user chose for title bars in System Settings (zoom, unless they changed it) | The monitor fills the display and restores, and the grid follows | U M |
 | APP-10 | P1 | Splits (tabs are channels, 4.16) | To be specified | - |
 | APP-11 | V3 | Ask before closing while a foreground job runs, unless turned off | With `sleep 100` running, Cmd+W asks on the tube and closes only when it is pressed again within 4 s; closing the window or quitting asks with a system dialog that names the jobs. At a prompt nothing asks | U E |
@@ -108,6 +110,7 @@ Painted metal, matt, old. Vertical rust and dirt streaks of varying width run do
 | APP-16 | V5 | Look Up: a word under the pointer in the dictionary of macOS, a file that exists in Quick Look; by the context menu; the word also by force click or a tap with three fingers. Quick Look by force click is postponed: see section 10 | The menu names it only where there is a word or a file. Only on the user's own hand; only local files, relative ones from the folder of OSC 7; never a file on another host | U M |
 | APP-17 | V5 | Channels come back after a restart (setting `restoreChannels`, on): their numbers, their shells, their folders, and which one was shown | Three channels in three folders, quit, start: the same three. A folder that is gone gives the home folder, a shell that is gone the next choice (SHELL-10). Also after a crash | U E |
 | APP-18 | V5 | Only that is stored: no text, no title, no command, no environment. The file belongs to the user alone (0600), is written atomically, and a damaged one gives one ordinary channel | As stated. No program is started again: what comes back is a fresh shell | U E |
+| APP-19 | P1 | Releases are built by GitHub Actions: a tag `v*` that fits `package.json` gives a draft with the app as a zip for Apple silicon, its checksum and the text of `docs/releases/`. A person publishes it | `pnpm check:app` unpacks the zip, finds a signature that fits, the version, the addon and the dictionary, and the app starts hidden, draws and has a shell that answers. It runs on every push |
 
 The default shortcuts are listed in `src/shared/commands.ts` and can be changed (4.15). Clear keeps the prompt, all its lines, and the command being typed. V2 moved closing the window from Cmd+W to Cmd+Shift+W, because Cmd+W closes a channel; closing the last channel closes the window.
 
@@ -867,3 +870,23 @@ The public repository (reasons and what else was weighed: [`superpowers/specs/20
 - Every picture in the documents is the app itself, taken by `pnpm pictures`; what stands on the tube there was drawn through the interface for programs. No mock-ups.
 - The README is for whoever opens the page; everything a user looks up is in [`manual.md`](manual.md).
 - The text and the name plate of the look reference came from another project. The text was replaced by that of the lab (`REFERENCE_TEXT`), and the plate is blank; metal, tube and light are as they were, so the measurements in section 3 still hold.
+
+The purpose, as the owner put it on 2026-12-26 and 2026-12-27: a platform for terminal and retro games. What follows from it:
+
+- It is tied to no game. Code and documents of the app know none; the example game lives in `sdk/` and could be taken out without a change of the app.
+- A wish of a game becomes a part of the interface only if a quite different program would have use for it as well.
+- The monitor is an extra for a game, never a condition: the documents show no way that leaves out other terminals.
+- The terminal gives up nothing for it. Whoever plays in it also works in it, and goals 1 and 4 stand as they are.
+- README, manual, `api.md`, `sdk/README.md` and `CONTRIBUTING.md` say so in their first lines; the README shows a game before it shows the panel.
+
+Releases, 2026-12-27:
+
+- APP-19: GitHub Actions builds them, not the owner's Mac: the repository is public, so its machines cost nothing, and everybody can see from what a release was made. The workflow only makes a draft, the owner publishes.
+- Signed ad hoc, without a certificate of Apple. Without any signature of the whole app macOS would call a downloaded copy damaged. A certificate and notarization wait until people ask for them; until then the README says how to open the app.
+- No hardened runtime: an ad hoc app with it cannot load Electron without an exception, and programs in the terminal would need an entitlement of ours for each thing that macOS asks about. It comes with a certificate, if there ever is one.
+- The e2e tests stay on the owner's Mac. Tried on `macos-26` on 2026-12-27: WebGPU works there and the app draws, but of 625 tests 104 failed and 6 were skipped, in 27 minutes. The reasons that show most often are time (three cores; a limit of 5 ms was missed with 17) and a display on which the window has 14 rows instead of 18. A check that is red without a fault of the app would only teach everybody to look away. They run when code of the app changes, and before a release if it has.
+- Only for Apple silicon, as nobody here can try the app on Intel.
+- No update by itself: it needs a certificate.
+- The client is on npm as `retro-term-sdk`, with a version and a tag (`sdk-v*`) of its own, by the wish of the owner. It changes rarely, and whoever writes a game should not get a new one with every release of the app. What the two have to agree on is the version of the protocol, which `hello` tells.
+- The package holds the client, its types, README and licence. The examples stay in the repository, where they can be run as they are.
+- The workflow only hands a version to npm; the owner approves it there. There is no token in the repository. The first version is published by hand, because npm sets up the trust in the settings of a package that exists.

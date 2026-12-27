@@ -1,10 +1,11 @@
 <p align="center">
-  <img src=".github/assets/header.webp" alt="A wide, worn metal monitor. Its amber tube shows RETRO-TERM in bands of glowing lines, and below it: a real terminal inside a worn 1979 monitor" width="100%">
+  <img src=".github/assets/header.webp" alt="A wide, worn metal monitor. Its amber tube shows RETRO-TERM in bands of glowing lines, and below it: a platform for terminal and retro games" width="100%">
 </p>
 
 <p align="center">
-  <b>Your own shell, behind the curved glass of a 1979 CRT monitor. For macOS.</b><br>
-  vim, tmux, ssh and Claude Code work in it. So do the knobs.
+  <b>A platform for terminal and retro games. For macOS.</b><br>
+  The window is a monitor from 1979, and a game can work it: tube, lamps, knobs and keys.<br>
+  Behind the glass runs your own shell, so vim, tmux, ssh and Claude Code are at home there, too.
 </p>
 
 <p align="center">
@@ -16,11 +17,11 @@
 
 <p align="center">
   <a href="#why">Why</a> ·
+  <a href="#for-games">For games</a> ·
   <a href="#the-front-panel">Front panel</a> ·
   <a href="#features">Features</a> ·
   <a href="#install">Install</a> ·
   <a href="#first-keys">First keys</a> ·
-  <a href="#programs-can-work-the-monitor">Programs</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#documentation">Docs</a>
 </p>
@@ -38,13 +39,86 @@
 
 ## Why
 
-Terminals that look like a CRT usually lay a filter over flat text and stop there. Retro-Term begins with the object. The
-window *is* the monitor: worn metal, a curved tube, knobs that turn, lamps that mean something.
+A game in the terminal is made of letters, and in most terminals the window around them is only a frame. Those that look
+like a CRT usually lay a filter over the text, and the game does not know that it is there.
 
-- **It is a real terminal.** Behind the glass runs your own login shell, with your configuration, in a real PTY.
-- **It is a real instrument.** The light of the tube is computed, not painted: text flashes up and fades, old text burns
-  in, and a coil takes the ghosts out again.
-- **It is meant for work.** Effects never hold up a key or the output, and all of them can be turned down or off.
+Retro-Term is built the other way round. The window *is* the monitor: worn metal, a curved tube, knobs that turn, lamps that
+mean something. And it is open to the program that runs in it, so that the machine becomes a part of the game.
+
+- **For any game, tied to none.** The interface speaks of phosphor, lamps, keys and scenes. What they mean is up to the game.
+- **An extra, never a condition.** A game stays text that runs in every terminal. Where it finds the monitor, it uses it.
+- **Games that know nothing of it work as well.** Roguelikes, text adventures, MUDs: what runs in a terminal runs here. The
+  light of the tube is computed, not painted, so their letters flash up, fade, and in time burn in.
+- **It is a real terminal.** Your own login shell runs in it, with your configuration, in a real PTY. Effects never hold up
+  a key or the output, and all of them can be turned down or off.
+
+## For games
+
+<p align="center">
+  <img src=".github/assets/slack-water.webp" alt="The tube of an old radar in bluish light with a yellow-green trail. On the left a radar with a turning beam, two shoals, eight ships by their letters and an echo without a name; two ships are in rings because they come too close. On the right the table of the ships, what was said on the radio, and a dial for the generator. Below, a red lamp is lit and the five keys say PORT, STBD, SLOW, STOP and HORN" width="80%">
+</p>
+
+| A game can | |
+|---|---|
+| **Choose the tube** | One of five phosphors, the size of the text, dust on the glass, how much old text stays burnt in |
+| **Draw with light** over its text | Lines, dials, moving charts, a sonar with a turning beam |
+| **Take over the five keys** | Each with a legend and a lamp of its own |
+| **Speak through the machine** | Lamps that blink, a message on the glass, a relay, a bell, the ping of a sonar |
+| **Make it suffer** | Interference, a picture that sags under load, tears, or rolls through |
+| **Have the last word** | A picture of its own for when nobody is at the keys |
+
+Pictures and films need nothing of ours: they come through the protocols of iTerm2, sixel and kitty, which other terminals
+know as well.
+
+What a game sets is gone when the game is, however it ends, and the player's hand on a knob always wins. Sound is heard only
+if the player has turned it on. No call can read the screen or the clipboard, or type into a shell.
+
+### A whole game to read
+
+The picture above is Slack Water, a night at the radar of a harbour in fog. It is a game of text for any terminal, and in
+Retro-Term the monitor becomes the radar station. All that it takes for that is in one folder of about 400 lines, with a
+small file for each question: how do I draw something that moves, what if the player turns a knob that I hold?
+[Its guide](sdk/examples/slack-water/README.md) says where to begin.
+
+```sh
+node sdk/examples/slack-water/main.mjs
+```
+
+### Start your own
+
+Try the monitor from any shell in it, with the command `retro`:
+
+```sh
+retro osd "ACCESS GRANTED"
+retro effect glitch
+retro set phosphor=green load=0.9
+```
+
+For a game in Node there is a [client](sdk/README.md), one file without dependencies, under MIT: `npm install retro-term-sdk`.
+This program runs in every terminal, and does more in ours:
+
+```js
+import { connect, isRetroTerm } from 'retro-term-sdk'
+
+console.log('SIGNAL FOUND')
+
+const monitor = isRetroTerm() ? await connect({ name: 'game' }).catch(() => undefined) : undefined
+if (monitor) {
+  await monitor.set({ phosphor: 'green' })
+  await monitor.keys({ 1: { legend: 'SCAN' } })
+  monitor.on('key', ({ action }) => { if (action === 'press') void monitor.effect('glitch') })
+}
+```
+
+From any other language it is a line of JSON over a socket. [docs/api.md](docs/api.md) has every call, and
+[recipes for a game](docs/api.md#recipes-for-a-game).
+
+<p align="center">
+  <img src=".github/assets/sonar.webp" alt="The tube in green. A program from the examples draws a sonar with a turning beam and five contacts, and a list of them beside it" width="80%">
+</p>
+
+The sonar is a smaller example: `node sdk/examples/sonar.mjs`. None of this is for games alone. A script that watches a
+server or a long build can work the monitor in the same way.
 
 ## The front panel
 
@@ -73,6 +147,8 @@ that one kind. P7 is the double layer of old radar screens, where new text is bl
 
 ## Features
 
+Between two games it is the terminal you work in, with what one expects of that:
+
 - **Eight channels**, each with a shell of its own. A lamp blinks when a long command is done or a program waits for you.
   After a restart they come back, each with a fresh shell in its folder.
 - **Everything from the keyboard.** Search through all that was printed, a copy mode with the keys of vi, jumps from prompt
@@ -88,8 +164,23 @@ that one kind. P7 is the double layer of old radar screens, where new text is bl
 
 ## Install
 
-There is no release yet, so you build it yourself. You need a Mac with Apple silicon, [Node.js](https://nodejs.org) 22.12
-or newer and [pnpm](https://pnpm.io).
+You need a Mac with Apple silicon and macOS 13 or newer.
+
+1. Download the zip of the [latest release](https://github.com/mkatanski/retro-term/releases/latest), unpack it, and move
+   `Retro-Term.app` to your Applications.
+2. Open it. macOS refuses, because Apple has not checked this app: that takes a paid membership, which the project does not
+   have.
+3. If you trust it all the same, open System Settings > Privacy & Security, and choose Open Anyway next to its name
+   ([how Apple describes it](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac)).
+   Once is enough for each version.
+
+Each release is built by [a workflow of this repository](.github/workflows/release.yml) from the source you see, and
+`SHA256SUMS.txt` beside it has the checksum.
+
+### Build it yourself
+
+What you have built yourself macOS opens without a question. It takes [Node.js](https://nodejs.org) 22.12 or newer and
+[pnpm](https://pnpm.io).
 
 ```sh
 git clone https://github.com/mkatanski/retro-term.git
@@ -98,8 +189,8 @@ pnpm install
 pnpm dist
 ```
 
-That leaves `Retro-Term.app` in `release/mac-arm64/`, to be moved to your Applications. It is not signed, so other Macs
-will refuse to open it at first. AppleScript needs the command line tools of Xcode to be installed when you build.
+That leaves `Retro-Term.app` in `release/mac-arm64/`. AppleScript needs the command line tools of Xcode to be installed when
+you build.
 
 Only to look at it, `pnpm build && pnpm start` runs it from the folder.
 
@@ -119,51 +210,6 @@ Only to look at it, `pnpm build && pnpm start` runs it from the folder.
 
 All of them can be changed. The rest is in [the manual](docs/manual.md#shortcuts).
 
-## Programs can work the monitor
-
-<p align="center">
-  <img src=".github/assets/sonar.webp" alt="The tube in green. A program from the examples draws a sonar with a turning beam and five contacts, and a list of them beside it" width="100%">
-</p>
-
-A script or a game can turn the knobs, light the lamps, take over the five keys and draw on the tube: lines, dials, moving
-charts, another sonar. In every shell there is the command `retro`:
-
-```sh
-retro osd "ACCESS GRANTED"
-retro effect glitch
-retro set phosphor=green load=0.9
-```
-
-And there is a [client for Node](sdk/README.md) without dependencies, or a line of JSON over a socket from any other language:
-
-```js
-import { connect } from './sdk/retro-term.mjs'
-
-const monitor = await connect({ name: 'game' })
-await monitor.set({ phosphor: 'green' })
-await monitor.keys({ 1: { legend: 'SCAN' } })
-monitor.on('key', ({ action }) => { if (action === 'press') void monitor.effect('glitch') })
-```
-
-What a program sets is gone when the program is, however it ends, and your hand on a knob always wins. No call can read
-the screen or the clipboard, or type into a shell. Try `node sdk/examples/sonar.mjs` in a channel, then read
-[docs/api.md](docs/api.md).
-
-### A whole game to read
-
-<p align="center">
-  <img src=".github/assets/slack-water.webp" alt="The tube of an old radar in bluish light with a yellow-green trail. On the left a radar with a turning beam, two shoals, eight ships by their letters and an echo without a name; two ships are in rings because they come too close. On the right the table of the ships, what was said on the radio, and a dial for the generator. Below, a red lamp is lit and the five keys say PORT, STBD, SLOW, STOP and HORN" width="80%">
-</p>
-
-Slack Water is a night at the radar of a harbour in fog. It is a game of text for any terminal, and in Retro-Term the monitor
-becomes the radar station. What it takes for that is in one folder of about 400 lines, with a small file for each question: how do I
-draw something that moves, what if the user turns a knob that I hold? [Its guide](sdk/examples/slack-water/README.md) says
-where to begin.
-
-```sh
-node sdk/examples/slack-water/main.mjs
-```
-
 ## How it works
 
 <p align="center">
@@ -179,17 +225,21 @@ The page runs in a sandbox and loads nothing from the network, and the main proc
 
 ## Good to know
 
+- The platform is young. The only game so far that uses the monitor is the example that comes with it.
+- A game that runs on another machine, behind ssh, is played as text: it cannot reach the monitor yet. In tmux the way to it
+  needs [a line in the configuration](docs/api.md#where-the-variables-do-not-reach).
 - One window with up to eight channels, no splits. tmux works.
 - Made and tried on one Mac with Apple silicon. Tests cover what a test can reach. What needs a person has not been checked
   by hand yet: HDR, sound, input methods, VoiceOver, the drop-down, the Dock, AppleScript, the way into full screen and back
   ([the list](docs/PRD-V5.md#4-checks-by-hand-postponed-and-why)).
 - fish and nushell have not been tried on a real one yet. Any shell without integration runs plain.
-- Programs behind ssh cannot reach the monitor, and tmux needs [a line in its configuration](docs/api.md#where-the-variables-do-not-reach).
 
 ## Documentation
 
-- [Operating manual](docs/manual.md): panel, shortcuts, channels, settings, shells, AppleScript.
-- [The interface for programs](docs/api.md) and [the client for Node](sdk/README.md).
+- For whoever makes a game: [the interface for programs](docs/api.md), [the client for Node](sdk/README.md) and
+  [the guide to the example game](sdk/examples/slack-water/README.md).
+- For whoever uses the monitor: [the operating manual](docs/manual.md), with panel, shortcuts, channels, settings, shells
+  and AppleScript.
 - [Requirements](docs/PRD.md): what it does and why, each with an ID that the tests refer to.
 - [Designs and plans](docs/superpowers): how it got here.
 

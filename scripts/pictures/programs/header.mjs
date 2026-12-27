@@ -2,7 +2,7 @@
 import { wordmark } from '../lettering.mjs'
 import { openTube, write } from './tube.mjs'
 
-const LINE = 'A REAL TERMINAL INSIDE A WORN 1979 MONITOR'
+const LINE = 'A PLATFORM FOR TERMINAL AND RETRO GAMES'
 
 const { monitor, rows, cell, width, height, options } = await openTube('header')
 const letters = { height: 128, width: 88, gap: 17, step: 7.5, radius: 17, lights: [1.7, 1.25, 0.9, 0.6], stroke: 2.4, y: 0, ...options }

@@ -1,0 +1,49 @@
+# The client for programs (sdk/) has releases of its own. A tag such as sdk-v0.2.0 hands the package to npm, where it waits
+# until a person approves it with 2FA (npm: staged publishing). There is no secret here: npm trusts this workflow, which is
+# set in the settings of the package (npm: trusted publisher). The first version was published by hand.
+name: Release SDK
+
+on:
+  push:
+    tags: ['sdk-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  names:
+    name: Tag and version belong together
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: test "$GITHUB_REF_NAME" = "sdk-v$(jq -r .version sdk/package.json)" || { echo "::error::sdk/package.json has another version than the tag"; exit 1; }
+
+  check:
+    needs: names
+    uses: ./.github/workflows/check.yml
+
+  # Apart from the checks, so that no package they install runs where npm trusts us. The client itself needs none.
+  stage:
+    name: Hand it to npm
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      # Staged publishing needs 11.15 or newer.
+      - run: npm install --global npm@11.20.0
+      - run: npm stage publish
+        working-directory: sdk

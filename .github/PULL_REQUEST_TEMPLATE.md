@@ -8,7 +8,7 @@
 
 ## Checked
 
-<!-- The commands you ran and what they said. There is no CI yet. -->
+<!-- The commands you ran and what they said. CI does not run the e2e tests. -->
 
 ## Checklist
 

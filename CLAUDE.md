@@ -1,6 +1,6 @@
 # retro-term
 
-A real macOS terminal (Electron) whose whole window is a worn 1979-style CRT monitor: the user's own login zsh/bash in a real PTY, drawn with raw WebGPU. vim, htop, tmux, ssh, less and Claude Code must work.
+A platform for terminal and retro games: a real macOS terminal (Electron) whose whole window is a worn 1979-style CRT monitor that a game can work through an interface. It holds the user's own login zsh/bash in a real PTY, drawn with raw WebGPU. vim, htop, tmux, ssh, less and Claude Code must work.
 
 - Requirements: `docs/PRD.md` (IDs are stable; P0 = prototype, V2 to V5 = later versions, all done; P1 = later). What V5 has postponed, and which checks need a person: `docs/PRD-V5.md`.
 - Plans and DOM contracts: `docs/superpowers/plans/2026-12-24-prototype.md`, then `2026-12-24-monitor-v2.md`, `2026-12-25-monitor-v3.md` and `2026-12-26-monitor-v5.md` (with measurements). Forms of the chassis: `docs/superpowers/specs/2026-12-25-chassis-forms-design.md`. Settings screen: `docs/design/settings-screen.md`.
@@ -25,7 +25,10 @@ pnpm build && pnpm test:e2e   # Playwright; it runs out/, so rebuild after every
 pnpm test:e2e -g INPUT-10     # one test by title / requirement ID
 pnpm shot chassis .lab/chassis.png 1283 861   # lab scene in a hidden window
 pnpm pictures [name ...]      # after pnpm build: takes the pictures of README and manual anew, with the real app
-pnpm dist                     # unsigned .app in release/, with the native addon
+pnpm dist                     # .app in release/, signed ad hoc, with the native addon
+pnpm dist:zip                 # the same as a zip, as a release has it
+pnpm check:app release/*.zip  # unpacks it, checks signature and parts, starts it hidden (APP-19)
+pnpm check:sdk                # packs the client as npm gets it, installs it into an empty project, reads its types
 node scripts/build-native.mjs # after pnpm build: the addon alone, or e2e skips shared memory (IMG-12)
 ```
 
@@ -69,6 +72,8 @@ macOS arm64/x64 only. pnpm 12, Electron 45 (Chrome 156, Node 24).
 
 ## Product invariants
 
+- The platform is tied to no game: neither code nor documents of the app know one. A call of the interface has to be of use to a quite different program, too. `sdk/examples/slack-water` is an example, not the purpose.
+- The monitor is an extra for a game, never a condition: what is recommended and shown in `sdk/` runs in every terminal.
 - Option is not Meta: Option+letter types Polish characters (ą ć ę ł ń ó ś ź ż). Dead keys and IME go through the textarea. Only the user's own choice makes a side Alt (`optionAsAlt`, off).
 - No key is taken from the shell, except one `y` while something is selected with the mouse, in view and not copied yet (SEL-06).
 - AMBER (default), GREEN, ICE and P7 are strictly one phosphor (ANSI maps to intensity plus slight hue shift); COLOR shows true colour.
@@ -125,6 +130,8 @@ A scene is `src/renderer/lab/scenes/<name>.ts` default-exporting a `LabScene`. O
 - After two GPU process crashes Chromium blocks WebGPU for the app; main disables that limit (`disableDomainBlockingFor3DAPIs`, `disable-gpu-process-crash-limit`).
 - VT323 has 12.5 font pixels per em (not 16): font sizes in `FONT_SIZES` are steps of 6.25 CSS px so letters stay sharp on a 2x display.
 - In a git worktree, link the main checkout's `node_modules` instead of installing; Vite is configured to serve through the link.
+- The app is signed ad hoc (`identity: '-'`) without the hardened runtime. With `identity: null` only the binary carries a signature that does not fit the bundle, and macOS calls a downloaded copy damaged.
+- CI (`.github/workflows/`) checks each push; a tag `v*` makes a draft release of the app, `sdk-v*` hands the client to npm. They have versions of their own, and only the owner publishes either. electron-builder publishes by itself on a tag unless it gets `--publish never`.
 - `posix_spawnp failed`: pnpm dropped the execute bit on node-pty's `spawn-helper`. Run `node scripts/postinstall.mjs`; it also runs Electron's `install.js` (Electron 45 does not download on install).
 - pnpm 12 blocks dependency build scripts unless listed in `allowBuilds` in `pnpm-workspace.yaml`.
 - TypeScript stays on 6.0.x: typescript-eslint 8 needs `< 6.1`.

@@ -7,15 +7,18 @@ const ROOT = resolve(FOLDER, '../../..')
 const GUIDE = relative(ROOT, join(FOLDER, 'README.md'))
 /** The documents in which somebody who writes a program for the monitor begins to read. */
 const DOCUMENTS = ['README.md', 'sdk/README.md', 'docs/api.md']
+/** On npm the README of the client stands alone, so it names the repository in full. */
+const HERE = /^https:\/\/github\.com\/mkatanski\/retro-term(?:\/(?:blob|tree)\/main\/|(?=#readme$))/
 
 const read = (name) => readFileSync(join(ROOT, name), 'utf8')
 
 /** Where the links and pictures of a document lead within the repository: `{ file, heading }`, from its root. */
 const linksOf = (name) => [...read(name).matchAll(/\]\(([^)\s]+)\)|(?:href|src|srcset)="([^"]+)"/g)]
   .map(([, link, attribute]) => link ?? attribute)
-  .filter((link) => !/^[a-z]+:/.test(link))
-  .map((link) => link.split('#'))
-  .map(([path, heading]) => ({ file: path === '' ? name : relative(ROOT, resolve(ROOT, dirname(name), path)), heading }))
+  .map((link) => ({ link: link.replace(HERE, ''), from: HERE.test(link) ? '.' : dirname(name) }))
+  .filter(({ link }) => link !== '#readme' && !/^[a-z]+:/.test(link))
+  .map(({ link, from }) => ({ path: link.split('#')[0], heading: link.split('#')[1], from }))
+  .map(({ path, heading, from }) => ({ file: path === '' ? name : relative(ROOT, resolve(ROOT, from, path)), heading }))
 
 /** The headings of a document as GitHub names them in a link. */
 const headingsOf = (name) => [...read(name).replaceAll(/^```[\s\S]*?^```/gm, '').matchAll(/^#+ (.+)$/gm)]

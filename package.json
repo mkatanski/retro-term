@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A real terminal inside a worn, GPU-rendered 1979 CRT monitor.",
+  "description": "A platform for terminal and retro games: a real terminal in a worn, GPU-rendered 1979 CRT monitor that games can work.",
   "license": "SEE LICENSE IN LICENSE",
   "author": "Michał Katański",
   "homepage": "https://github.com/mkatanski/retro-term#readme",
@@ -31,7 +31,10 @@
     "check": "node scripts/check.mjs",
     "shot": "node scripts/lab-shot.mjs",
     "pictures": "node scripts/pictures/pictures.mjs",
-    "dist": "electron-vite build && node scripts/build-native.mjs && electron-builder --mac dir --config electron-builder.yml"
+    "dist": "electron-vite build && node scripts/build-native.mjs && electron-builder --mac dir --publish never --config electron-builder.yml",
+    "dist:zip": "electron-vite build && node scripts/build-native.mjs && electron-builder --mac zip --publish never --config electron-builder.yml",
+    "check:app": "node scripts/check-app.mjs",
+    "check:sdk": "node scripts/check-sdk.mjs"
   },
   "dependencies": {
     "@fontsource/vt323": "5.3.1",
