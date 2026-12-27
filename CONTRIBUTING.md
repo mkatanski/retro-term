@@ -55,7 +55,8 @@ and what they have to agree on is the [version of the interface](docs/api.md#ver
 
 **The app**
 
-1. Set `version` in `package.json`, and describe the release in `docs/releases/v<version>.md`.
+1. Set `version` in `package.json`, and describe the release in `docs/releases/v<version>.md`. One line for each
+   paragraph: GitHub shows every line break there.
 2. When that is on `main`, push the tag: `git tag v<version> && git push origin v<version>`.
 3. The [workflow](.github/workflows/release.yml) checks everything, builds the app and makes a **draft** with the zip and its
    checksum. Nobody sees it until the maintainer publishes it.
