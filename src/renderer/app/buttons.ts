@@ -44,11 +44,15 @@ export interface ButtonBoard {
   readonly strike: (number: number) => void
   /** Keys that belong to a program of the channel shown, by number; an empty map gives all of them back. */
   setClaims(claims: ReadonlyMap<number, KeyClaim>): void
+  /** Keys with which the user answers the monitor; they go before those of programs. */
+  readonly setQuestion: (keys: ReadonlyMap<number, KeyClaim>) => void
 }
 
 export function createButtonBoard(options: ButtonBoardOptions): ButtonBoard {
   const { now, settings, shown, isFullScreen, isSecureByHand, find, palette, onChange } = options
-  let claims: ReadonlyMap<number, KeyClaim> = new Map()
+  let programs: ReadonlyMap<number, KeyClaim> = new Map()
+  let question: ReadonlyMap<number, KeyClaim> = new Map()
+  const claimOf = (number: number): KeyClaim | null => question.get(number) ?? programs.get(number) ?? null
   /** Pressed with the mouse, and the program that has to hear of its release, whoever owns the key by then. */
   let held: { readonly number: number; readonly claim: KeyClaim | null } | null = null
   let strike: { readonly number: number; readonly until: number } | null = null
@@ -87,9 +91,9 @@ export function createButtonBoard(options: ButtonBoardOptions): ButtonBoard {
   const isDown = (number: number, t: number): boolean => held?.number === number || (strike?.number === number && t < strike.until)
 
   const faceOf = (action: ButtonAction, index: number, t: number): ButtonFace => {
-    const claim = claims.get(index + 1)
+    const claim = claimOf(index + 1)
     const down = isDown(index + 1, t)
-    if (claim !== undefined) return { name: claim.legend === '' ? 'Program' : claim.legend, legend: claim.legend, light: down ? 1 : claim.light, on: null }
+    if (claim !== null) return { name: claim.name ?? (claim.legend === '' ? 'Program' : claim.legend), legend: claim.legend, light: down ? 1 : claim.light, on: null }
     const on = action !== null && 'command' in action ? switches[action.command]?.() ?? null : null
     return { name: nameOf(action), legend: legendOf(action), light: action !== null && (down || on === true) ? 1 : 0, on }
   }
@@ -97,10 +101,10 @@ export function createButtonBoard(options: ButtonBoardOptions): ButtonBoard {
   return {
     faces: (t) => settings().buttons.map((action, index) => faceOf(action, index, t)),
     struck: (t) => (strike !== null && t < strike.until ? strike.number - 1 : -1),
-    isIdle: (number) => !claims.has(number) && actionOf(number) === null,
+    isIdle: (number) => claimOf(number) === null && actionOf(number) === null,
     nextChange: (t) => (strike !== null && t < strike.until ? strike.until : Number.POSITIVE_INFINITY),
     press(number) {
-      const claim = claims.get(number) ?? null
+      const claim = claimOf(number)
       held = { number, claim }
       claim?.press()
       onChange()
@@ -108,23 +112,27 @@ export function createButtonBoard(options: ButtonBoardOptions): ButtonBoard {
     release(number, clicked) {
       const claim = held?.number === number ? held.claim : null
       held = null
-      if (claim !== null) claim.release()
+      if (claim !== null) claim.release(clicked)
       // A program may have taken the key since: then the press was meant for something that it no longer does.
-      else if (clicked && !claims.has(number)) perform(actionOf(number))
+      else if (clicked && claimOf(number) === null) perform(actionOf(number))
       onChange()
     },
     strike(number) {
       strike = { number, until: now() + STRIKE_SECONDS }
-      const claim = claims.get(number)
-      if (claim === undefined) perform(actionOf(number))
+      const claim = claimOf(number)
+      if (claim === null) perform(actionOf(number))
       else {
         claim.press()
-        claim.release()
+        claim.release(true)
       }
       onChange()
     },
     setClaims(next) {
-      claims = next
+      programs = next
+      onChange()
+    },
+    setQuestion(next) {
+      question = next
       onChange()
     },
   }

@@ -2,7 +2,7 @@ import type { PtySpawnOptions, RestoredChannels, RetroTermBridge } from '@shared
 import type { Settings } from '@shared/settings'
 import type { ImageLayer } from '../images'
 import type { ProgressWatch } from '../progress'
-import type { TerminalSession } from '../terminal'
+import type { StreamListener, TerminalSession } from '../terminal'
 
 /** A shell with everything that belongs to it. The same object for as long as the channel is open. */
 export interface Channel {
@@ -55,6 +55,8 @@ export interface ChannelBankOptions {
   readonly onBell: (channel: Channel) => void
   /** A program wants this on the clipboard, encoded as for decodeClipboard(). */
   readonly onCopy: (channel: Channel, encoded: string) => void
+  /** Hears what programs of this channel say to the monitor through their terminal, also while it is closed and may come back. */
+  readonly stream: (channel: Channel) => StreamListener
   /** Null: a command has started. */
   readonly onCommand: (channel: Channel, exitCode: number | null) => void
   /** Once per call, not again while the channel is still calling. */

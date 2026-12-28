@@ -49,6 +49,8 @@ export interface ChannelBank {
   undoClose(): UndoOutcome
   /** For tests: the closed ones have waited this much longer. */
   passTime(seconds: number): void
+  /** The monitor itself has something to ask about the channel of this shell, PtySession.id. */
+  raiseCall(id: string): void
   /** The user is there: a key or the mouse. Answers the call of the shown channel. */
   seen(t: number): void
   /** For the shown channel. Others keep their size, shell and terminal alike, until they are shown. */
@@ -101,12 +103,7 @@ export function createChannelBank(options: ChannelBankOptions): ChannelBank {
       onCopy: whileOpen(options.onCopy),
       onCommand: whileOpen(options.onCommand),
       onProgress: whileOpen(options.onProgress),
-      onCall: whileOpen((channel) => {
-        if (!calls.raise(channel.number, now())) return
-        markCalling()
-        onCall(channel)
-        onChange()
-      }),
+      onCall: whileOpen(raise),
       onChange: () => {
         // Nobody would see why the shell of a closed one has failed.
         for (const channel of closed.list) if (channel.state === 'failed') forget(channel)
@@ -131,6 +128,13 @@ export function createChannelBank(options: ChannelBankOptions): ChannelBank {
 
   const markCalling = (): void => {
     for (const channel of open) channel.setCalling(calls.numbers.includes(channel.number))
+  }
+
+  function raise(channel: Channel): void {
+    if (!calls.raise(channel.number, now())) return
+    markCalling()
+    onCall(channel)
+    onChange()
   }
 
   const answer = (number: number): boolean => {
@@ -285,6 +289,10 @@ export function createChannelBank(options: ChannelBankOptions): ChannelBank {
     },
     passTime(seconds) {
       closed.passTime(seconds)
+    },
+    raiseCall(id) {
+      const channel = open.find((one) => one.id === id)
+      if (channel !== undefined) raise(channel)
     },
     seen() {
       if (isSeen(shown) && answer(shown.number)) onChange()

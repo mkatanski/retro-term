@@ -101,6 +101,17 @@ export class PtyManager {
     return this.#sessions.get(id)?.terminal ?? null
   }
 
+  /** The shell and its device, to ask macOS about what runs there. */
+  shellOf(id: string): { readonly pid: number; readonly terminal: string | null } | null {
+    const session = this.#sessions.get(id)
+    return session === undefined ? null : { pid: session.pid, terminal: session.terminal }
+  }
+
+  /** Writes to this shell that no program has taken yet. */
+  waiting(id: string): number {
+    return this.#sessions.get(id)?.waiting ?? 0
+  }
+
   /** Null for a shell that does not run any more. */
   startedAs(id: string): ShellStart | null {
     return this.#starts.get(id) ?? null

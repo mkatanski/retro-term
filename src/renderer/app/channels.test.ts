@@ -65,6 +65,7 @@ async function setup() {
     onOutput: note('output'),
     onProgress: note('progress'),
     onCopy: () => undefined,
+    stream: () => ({ said: () => undefined, ended: () => undefined, reset: () => undefined }),
   })
   void bank.start()
   await main.answer('one')

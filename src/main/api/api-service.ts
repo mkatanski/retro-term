@@ -1,5 +1,7 @@
-import { API_SOCKET_VARIABLE, API_TOKEN_VARIABLE, type ApiAnswer, type ApiNotice, type ApiRequest } from '@shared/api'
+import { randomUUID } from 'node:crypto'
+import { API_SOCKET_VARIABLE, API_TOKEN_VARIABLE, type ApiAnswer, type ApiNotice, type ApiRequest, type Opening } from '@shared/api'
 import { isProcessAlive } from '../pty/node-pty-spawn'
+import type { ApiConnection, ApiWire } from './api-connection'
 import { ApiHub } from './api-hub'
 import { ApiServer } from './api-server'
 import { SessionTokens } from './session-tokens'
@@ -24,9 +26,17 @@ export interface ApiService {
   readonly turn: (on: boolean) => void
   readonly answer: (answer: ApiAnswer) => void
   readonly notify: (notice: ApiNotice) => void
+  /**
+   * Takes in a program that has no token because it is on another machine. Whoever calls this answers for it. It is a
+   * client of that shell like any other: the same calls, limits and errors. The answer has the id "open".
+   */
+  readonly admit: (session: string, wire: ApiWire, opening: Pick<Opening, 'name' | 'protocol'>) => ApiConnection
   /** Leaves nothing behind. */
   readonly dispose: () => void
 }
+
+/** Of the answer to a program that came in through its terminal. */
+export const OPEN_ID = 'open'
 
 export function createApiService({ folders, onRequest, onGone }: ApiServiceOptions): ApiService {
   removeStaleFolders(folders, { uid: process.getuid?.() ?? -1, isAlive: isProcessAlive })
@@ -34,8 +44,10 @@ export function createApiService({ folders, onRequest, onGone }: ApiServiceOptio
   if (path === null) console.warn('Programs cannot connect to the monitor: no folder for the socket in', folders.join(', '))
   const tokens = new SessionTokens()
   const resting = new Set<string>()
+  /** Good for one hello, which is said by us. */
+  let pass: { readonly token: string; readonly session: string } | null = null
   const findSession = (token: string): string | null => {
-    const session = tokens.find(token)
+    const session = token === pass?.token ? pass.session : tokens.find(token)
     return session !== null && resting.has(session) ? null : session
   }
   const hub = new ApiHub({ findSession, onRequest, onGone, now: () => performance.now() / 1000 })
@@ -65,6 +77,14 @@ export function createApiService({ folders, onRequest, onGone }: ApiServiceOptio
     turn,
     answer: (answer) => { hub.answer(answer) },
     notify: (notice) => { hub.notify(notice) },
+    admit: (session, wire, { name, protocol }) => {
+      const connection = hub.connect(wire)
+      const token = randomUUID()
+      pass = { token, session }
+      connection.received(Buffer.from(`${JSON.stringify({ jsonrpc: '2.0', id: OPEN_ID, method: 'hello', params: { token, name, protocol } })}\n`))
+      pass = null
+      return connection
+    },
     dispose: () => {
       turn(false)
       if (path !== null) removeSocketFolder(path)

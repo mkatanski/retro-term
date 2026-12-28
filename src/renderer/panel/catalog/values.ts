@@ -16,9 +16,10 @@ export const factoryShortcut = (command: CommandId): string | null => COMMANDS[c
 
 /** Why the row moves nothing right now, or null. */
 export function idleReason(row: Row, settings: Settings): IdleReason | null {
-  if (row.kind !== 'slider' && row.kind !== 'switch') return null
+  if (!('idleWhen' in row)) return null
   if (row.idleWhen === 'effects' && settings.effects === 'off') return 'effects'
   if (row.idleWhen === 'sound' && !settings.sound) return 'sound'
+  if (row.idleWhen === 'api' && !settings.api) return 'api'
   return null
 }
 

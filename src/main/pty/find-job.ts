@@ -28,7 +28,8 @@ export function createJobFinder(ps: RunPs = runPs): (shellPid: number) => Promis
     })
 }
 
-function runPs(args: readonly string[]): Promise<string> {
+/** For what ps has to say about processes, see `man ps`. Rejects when it cannot be asked in time. */
+export function runPs(args: readonly string[]): Promise<string> {
   return new Promise((resolve, reject) => {
     const options = {
       // One character per byte, because the names are cut by bytes.

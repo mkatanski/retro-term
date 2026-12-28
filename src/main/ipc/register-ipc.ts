@@ -1,6 +1,7 @@
 import type { ApiAnswer, ApiNotice } from '@shared/api'
 import { IPC, type AppInfo, type DockProgress, type DropDownState, type LinkOutcome, type OpenChannels, type PopUpContext, type RestoredChannels, type ShellList, type WindowCommand } from '@shared/ipc'
 import type { ScriptAnswer } from '@shared/scripting'
+import type { StreamDesk } from '../api/stream-desk'
 import type { TextClipboard } from '../clipboard/clipboard'
 import type { PtyManager } from '../pty/pty-manager'
 import type { ReadPictureFile } from '../pictures/read-picture-file'
@@ -9,7 +10,7 @@ import type { SecureInput } from '../secure-input/secure-input'
 import type { SettingsStore } from '../settings/settings-store'
 import {
   isCallCount, isCharCount, isDockProgress, isId, isLink, isText, parseApiAnswer, parseApiNotice, parseOpenChannels, parsePictureRequest, parsePopUp, parseSize, parseSpawnOptions,
-  parseWindowCommand,
+  parseStreamHeard, parseVerdict, parseWindowCommand,
 } from './validate'
 
 /** The part of `ipcMain` this app uses. */
@@ -42,6 +43,7 @@ export interface IpcServices {
   readonly onWindowDrawn: () => void
   readonly secureInput: Pick<SecureInput, 'show' | 'touched' | 'toggle'>
   readonly api: { readonly answer: (answer: ApiAnswer) => void; readonly notify: (notice: ApiNotice) => void }
+  readonly stream: Pick<StreamDesk, 'hear' | 'answer' | 'takeBack'>
   readonly onScriptAnswer: (answer: ScriptAnswer) => void
 }
 
@@ -50,12 +52,12 @@ export interface IpcServices {
  * not trusted: every sender and every argument is checked. Bad requests fail, bad messages are dropped.
  */
 export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: Event) => boolean, services: IpcServices): void {
-  const { info, ptys, channels, settings, clipboard, onWindowCommand, onCallsWaiting, watchProcesses, captureShortcut, dropDownState, secureInput, api } = services
+  const { info, ptys, channels, settings, clipboard, onWindowCommand, onCallsWaiting, watchProcesses, captureShortcut, dropDownState, secureInput, api, stream } = services
 
-  const answer = (channel: string, run: (argument: unknown) => unknown): void => {
-    ipc.handle(channel, (event, argument) => {
+  const answer = (channel: string, run: (...args: unknown[]) => unknown): void => {
+    ipc.handle(channel, (event, ...args) => {
       if (!isTrusted(event)) throw new Error(`${channel}: unknown sender`)
-      return run(argument)
+      return run(...args)
     })
   }
   /** `run` returns false when it does not accept the arguments. */
@@ -79,6 +81,11 @@ export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: E
   answer(IPC.pictureRead, (value) => {
     const request = parsePictureRequest(value)
     return request === null ? null : services.readPicture(request)
+  })
+  answer(IPC.remoteHear, (session, value) => {
+    const heard = parseStreamHeard(value)
+    // Whatever it was, the text goes on.
+    return isId(session) && heard !== null ? stream.hear(session, heard) : undefined
   })
   answer(IPC.dropDownState, () => dropDownState())
   answer(IPC.secureInputToggle, () => secureInput.toggle())
@@ -153,6 +160,17 @@ export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: E
   deliver(IPC.apiAnswer, parseApiAnswer, api.answer)
   deliver(IPC.apiNotice, parseApiNotice, api.notify)
   deliver(IPC.scriptAnswer, parseScriptAnswer, services.onScriptAnswer)
+  receive(IPC.remoteAnswer, (question, value) => {
+    const verdict = parseVerdict(value)
+    if (!isCharCount(question) || verdict === null) return false
+    stream.answer(question, verdict)
+    return true
+  })
+  receive(IPC.remoteTakeBack, (session) => {
+    if (!isId(session)) return false
+    stream.takeBack(session)
+    return true
+  })
   receive(IPC.windowDrawn, () => {
     services.onWindowDrawn()
     return true

@@ -1,6 +1,6 @@
 # retro-term: product requirements
 
-Status, 2026-12-26: everything up to the fifth version (V5) is built. What is still to be tried by hand stands in section 8. Look target: [`reference/target-look.png`](reference/target-look.png). Settings screen: [`design/settings-screen.md`](design/settings-screen.md). Interface for programs: [`api.md`](api.md). What V5 left out, and why: [`PRD-V5.md`](PRD-V5.md). The example game for the interface, built: [`PRD-slack-water.md`](PRD-slack-water.md).
+Status, 2026-12-26: everything up to the fifth version (V5) is built. What is still to be tried by hand stands in section 8. Look target: [`reference/target-look.png`](reference/target-look.png). Settings screen: [`design/settings-screen.md`](design/settings-screen.md). Interface for programs: [`api.md`](api.md). What V5 left out, and why: [`PRD-V5.md`](PRD-V5.md). The example game for the interface, built: [`PRD-slack-water.md`](PRD-slack-water.md). The interface for programs on other machines, over ssh and in tmux, planned: [`PRD-remote.md`](PRD-remote.md).
 Priorities: **P0** = in the prototype, **V2** = in the second version (sections 4.14 to 4.24), **V3** = in the third (sections 4.25 to 4.30 and rows elsewhere), **V4** = in the fourth (forms of the chassis), **V5** = in the fifth (sections 4.31 to 4.34 and rows elsewhere), **P1** = later. IDs are stable: never renumber or reuse one.
 
 ## 1. Problem and vision
@@ -714,7 +714,7 @@ Third version (V3), decided for the owner, who asked for no questions:
 - Cmd+W asks on the tube, by asking for the same key again, because a dialog for each channel would be heavy. The window and quitting ask with a system dialog: the monitor may be hidden or rolled up just then.
 - Ligatures are off by default: what is on the screen should be what was typed.
 - OSC 52 may write (on by default, TERM-10 asked for it) and never read.
-- The interface for programs is a socket, not escape sequences: whatever is printed with `cat` could send those (NFR-09), and they have no answers. It is on by default, because the token is only known to programs that the user started in that channel; those can already do more than the interface allows. ssh is left for later.
+- The interface for programs is a socket, not escape sequences: whatever is printed with `cat` could send those (NFR-09), and they have no answers. It is on by default, because the token is only known to programs that the user started in that channel; those can already do more than the interface allows. ssh is left for later: since 2026-12-27 there is a plan for it, in which the user is asked and a secret keeps out what is only printed ([`PRD-remote.md`](PRD-remote.md)).
 - What programs set is held and given back, never stored, so a crashed game cannot leave the monitor green.
 - The double click on the top strip belongs to Chromium: it asks macOS what a double click on a title bar does and does that. The app adds nothing, so there is no second reaction.
 - The lamps around the phosphor switch glimmer in the colour of their phosphor, so that the choice can be seen before it is made; a lit key and the channel lamps take the colour of the chosen one.

@@ -24,6 +24,17 @@ describe('sanitizeSettings', () => {
     expect(sanitizeSettings({ optionAsAlt: 'middle', historyLines: 12_345, confirmPaste: 'no', secureInput: 0 })).toEqual(DEFAULT_SETTINGS)
   })
 
+  it('REMOTE-13 asks about programs on servers unless told otherwise', () => {
+    expect(DEFAULT_SETTINGS.remotePrograms).toBe('ask')
+    expect(sanitizeSettings({ remotePrograms: 'off' })).toEqual({ ...DEFAULT_SETTINGS, remotePrograms: 'off' })
+    const off = sanitizeSettings({ remotePrograms: 'off' })
+    // Whatever a later version stores there, and whatever nobody ever did: what holds now stays.
+    for (const remotePrograms of ['trusted', 'ASK', true, false, 0, null, []]) {
+      expect(sanitizeSettings({ remotePrograms })).toEqual(DEFAULT_SETTINGS)
+      expect(sanitizeSettings({ remotePrograms }, off)).toEqual(off)
+    }
+  })
+
   it('applies a patch on top of the given base', () => {
     const base = sanitizeSettings({ phosphor: 'ice', sound: true })
     expect(sanitizeSettings({ glow: 0.1 }, base)).toEqual({ ...base, glow: 0.1 })

@@ -144,8 +144,8 @@ exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 6`] = `
   PROGRAMS MAY COPY     OFF  ON
   PICTURES FROM FILES   OFF  ON
   PROGRAM INTERFACE     OFF  ON
+  REMOTE PROGRAMS       ASK  OFF
   APPLESCRIPT           OFF  ON
-
 
 
 
@@ -492,8 +492,8 @@ PICTURE  BEHAVIOUR  TEXT  SOUND  CALLS  WINDOW  PROGRAMS  BUTTONS  KEYS  SERVICE
   PICTURES FROM FILES   OFF  ON
   PROGRAM INTERFACE     OFF  ON                                     $
                                                                       ^
+  REMOTE PROGRAMS       ASK  OFF
   APPLESCRIPT           OFF  ON
-
 
 
 
@@ -864,18 +864,18 @@ exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 6`] = `
   SHELL                 SYSTEM
  ^^^^^^^^^^^^^^^^^^^^^^
 
-
   ASK BEFORE CLOSING    OFF  ON
-                                                                       $
+
+  PROGRAMS MAY COPY     OFF  ON                                        $
                                                                          ^
-
-  PROGRAMS MAY COPY     OFF  ON
-
   PICTURES FROM FILES   OFF  ON
-
   PROGRAM INTERFACE     OFF  ON
-
+  REMOTE PROGRAMS       ASK  OFF
   APPLESCRIPT           OFF  ON
+
+
+
+
 
   Channels opened from now on start it.                                               3 CHANNELS KEEP RUNNING
   RETURN choose   / find   ESC close
@@ -925,9 +925,9 @@ exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 8`] = `
   SELECT OUTPUT             CMD+SHIFT+O    CHANNEL 3             OPT+CMD+3    SOUND                CMD+SHIFT+S
   PREVIOUS PROMPT                CMD+UP    CHANNEL 4             OPT+CMD+4    BOOT SEQUENCE               NONE
   NEXT PROMPT                  CMD+DOWN    CHANNEL 5             OPT+CMD+5    SECURE KEYBOARD ENTRY       NONE
-  WINDOW                                   CHANNEL 6             OPT+CMD+6    PROCESS RADAR        CMD+SHIFT+R
-  DROP DOWN FROM ANYWHERE    CTRL+OPT+T    CHANNEL 7             OPT+CMD+7    FOCUS CONTROLS       CMD+SHIFT+K
-  FULL SCREEN                CTRL+CMD+F    CHANNEL 8             OPT+CMD+8    PRESS KEY 1           CTRL+OPT+1
+  WINDOW                                   CHANNEL 6             OPT+CMD+6    TAKE MONITOR BACK           NONE
+  DROP DOWN FROM ANYWHERE    CTRL+OPT+T    CHANNEL 7             OPT+CMD+7    PROCESS RADAR        CMD+SHIFT+R
+  FULL SCREEN                CTRL+CMD+F    CHANNEL 8             OPT+CMD+8    FOCUS CONTROLS       CMD+SHIFT+K
 
   RETURN records a new shortcut for it.                                               3 CHANNELS KEEP RUNNING
       column   RETURN record   DELETE no shortcut   / find   ESC close
@@ -981,7 +981,7 @@ exports[`PANEL-01 the picture at 110 x 20 cells > shows the recorder asking, the
   SOUND                    CMD  SHIFT  S
   BOOT SEQUENCE            NONE                                    FREE     TAKEN     NOT YOURS     HELD
   SECURE KEYBOARD ENTRY    NONE
-  PROCESS RADAR            CMD  SHIFT  R
+  TAKE MONITOR BACK        NONE
 
   NEXT EFFECT LEVEL has this shortcut. Move it?                                       3 CHANNELS KEEP RUNNING
       choose   RETURN do it   ANY SHORTCUT try another   ESC leave it
@@ -1293,9 +1293,9 @@ exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 6`] = `
 
   PROGRAM INTERFACE     OFF  ON
 
+  REMOTE PROGRAMS       ASK  OFF
+
   APPLESCRIPT           OFF  ON
-
-
 
 
 
@@ -1351,13 +1351,13 @@ exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 8`] = `
   SELECT OUTPUT                                    CMD+SHIFT+O    CHANNEL 3                                    OPT+CMD+3    SOUND                                        CMD+SHIFT+S
   PREVIOUS PROMPT                                       CMD+UP    CHANNEL 4                                    OPT+CMD+4    BOOT SEQUENCE                                       NONE
   NEXT PROMPT                                         CMD+DOWN    CHANNEL 5                                    OPT+CMD+5    SECURE KEYBOARD ENTRY                               NONE
-                                                                  CHANNEL 6                                    OPT+CMD+6    PROCESS RADAR                                CMD+SHIFT+R
-  WINDOW                                                          CHANNEL 7                                    OPT+CMD+7    FOCUS CONTROLS                               CMD+SHIFT+K
-  DROP DOWN FROM ANYWHERE                           CTRL+OPT+T    CHANNEL 8                                    OPT+CMD+8    PRESS KEY 1                                   CTRL+OPT+1
-  FULL SCREEN                                       CTRL+CMD+F    VIEW                                                      PRESS KEY 2                                   CTRL+OPT+2
-  ZOOM WINDOW                                             NONE    COMMAND PALETTE                            CMD+SHIFT+P    PRESS KEY 3                                   CTRL+OPT+3
-  MINIMIZE                                               CMD+M    ZOOM IN                                          CMD+=    PRESS KEY 4                                   CTRL+OPT+4
-  CLOSE WINDOW                                     CMD+SHIFT+W    ZOOM OUT                                         CMD+-    PRESS KEY 5                                   CTRL+OPT+5
+                                                                  CHANNEL 6                                    OPT+CMD+6    TAKE MONITOR BACK                                   NONE
+  WINDOW                                                          CHANNEL 7                                    OPT+CMD+7    PROCESS RADAR                                CMD+SHIFT+R
+  DROP DOWN FROM ANYWHERE                           CTRL+OPT+T    CHANNEL 8                                    OPT+CMD+8    FOCUS CONTROLS                               CMD+SHIFT+K
+  FULL SCREEN                                       CTRL+CMD+F    VIEW                                                      PRESS KEY 1                                   CTRL+OPT+1
+  ZOOM WINDOW                                             NONE    COMMAND PALETTE                            CMD+SHIFT+P    PRESS KEY 2                                   CTRL+OPT+2
+  MINIMIZE                                               CMD+M    ZOOM IN                                          CMD+=    PRESS KEY 3                                   CTRL+OPT+3
+  CLOSE WINDOW                                     CMD+SHIFT+W    ZOOM OUT                                         CMD+-    PRESS KEY 4                                   CTRL+OPT+4
 
   RETURN records a new shortcut for it.                                                                                                                     3 CHANNELS KEEP RUNNING
       column   RETURN record   DELETE no shortcut   / find   ESC close
@@ -1417,9 +1417,9 @@ exports[`PANEL-01 the picture at 180 x 24 cells > shows the recorder asking, the
   SOUND                    CMD  SHIFT  S
   BOOT SEQUENCE            NONE                                                                                FREE     TAKEN     NOT YOURS     HELD
   SECURE KEYBOARD ENTRY    NONE
+  TAKE MONITOR BACK        NONE
   PROCESS RADAR            CMD  SHIFT  R
   FOCUS CONTROLS           CMD  SHIFT  K
-  PRESS KEY 1              CTRL  OPT  1
 
   NEXT EFFECT LEVEL has this shortcut. Move it?                                                                                                             3 CHANNELS KEEP RUNNING
       choose   RETURN do it   ANY SHORTCUT try another   ESC leave it

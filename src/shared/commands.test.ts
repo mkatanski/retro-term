@@ -26,6 +26,14 @@ describe('KEYS-10 the commands of V5', () => {
   })
 })
 
+describe('REMOTE-16 the command that takes the monitor back', () => {
+  it('is one of the page, about the monitor, and has no shortcut until the user gives it one', () => {
+    expect(COMMANDS['take-back']).toEqual({ label: 'Take Monitor Back', group: 'MONITOR', scope: 'page', shortcut: null })
+    expect(isMenuCommand('take-back')).toBe(true)
+    expect(resolveShortcuts({ 'take-back': 'Cmd+Shift+B' })['take-back']).toBe('Cmd+Shift+B')
+  })
+})
+
 describe('KEYS-05 resolveShortcuts', () => {
   it('puts overrides over the defaults', () => {
     const shortcuts = resolveShortcuts({ copy: 'Cmd+Shift+C', paste: null })

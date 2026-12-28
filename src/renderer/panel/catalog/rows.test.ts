@@ -3,7 +3,7 @@ import { COMMAND_IDS } from '@shared/commands'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { describe, expect, it } from 'vitest'
 import { PAGE_IDS, rowOf, ROWS, rowsOfPage } from './rows'
-import { changesOf, factoryPatch, isChanged, restoreSummary, uptimeText, valueText } from './values'
+import { changesOf, factoryPatch, idleReason, isChanged, restoreSummary, uptimeText, valueText } from './values'
 import { searchRows } from './search'
 
 const withButton = (index: number, action: ButtonAction): Settings =>
@@ -23,7 +23,17 @@ describe('the rows of the settings screen', () => {
   })
 
   it('PANEL-16 has a page for the shell, closing, the clipboard and the interface', () => {
-    expect(rowsOfPage('programs').map((row) => row.id)).toEqual(['shell', 'confirmClose', 'clipboardWrite', 'pictureFiles', 'api', 'scripting'])
+    expect(rowsOfPage('programs').map((row) => row.id)).toEqual(['shell', 'confirmClose', 'clipboardWrite', 'pictureFiles', 'api', 'remotePrograms', 'scripting'])
+  })
+
+  it('REMOTE-13 has a row for programs on other machines, which can do nothing while the interface is off', () => {
+    const row = rowOf('remotePrograms')
+    if (row?.kind !== 'choice') throw new Error('No choice')
+    expect([row.values, row.stops, row.stopNames]).toEqual([['ask', 'off'], ['ASK', 'OFF'], ['Ask', 'Off']])
+    expect(valueText(row, DEFAULT_SETTINGS)).toBe('ASK')
+    expect(isChanged(row, { ...DEFAULT_SETTINGS, remotePrograms: 'off' })).toBe(true)
+    expect([idleReason(row, DEFAULT_SETTINGS), idleReason(row, { ...DEFAULT_SETTINGS, remotePrograms: 'off' }), idleReason(row, { ...DEFAULT_SETTINGS, api: false })]).toEqual([null, null, 'api'])
+    for (const word of ['ssh', 'server', 'telnet', 'remote']) expect(searchRows(word, DEFAULT_SETTINGS).map(({ id }) => id), word).toContain('remotePrograms')
   })
 
   it('PANEL-18 has a page for selecting, pasting and typing', () => {

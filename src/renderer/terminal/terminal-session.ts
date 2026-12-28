@@ -33,6 +33,7 @@ import { Selection } from './selection'
 import { SessionColors } from './session-colors'
 import { ShellMarks } from './shell-marks'
 import { SoftWraps } from './soft-wraps'
+import { followStream, type StreamListener } from './stream-reader'
 import { plainTitle } from './title'
 import { useClusters } from './unicode'
 import { repairXterm } from './xterm-repairs'
@@ -430,6 +431,11 @@ export class TerminalSession {
 
   onCommandFinished(listener: (exitCode: number) => void): Unsubscribe {
     return this.commandFinished$.add(listener)
+  }
+
+  /** For programs that talk with the monitor through their terminal (docs/PRD-remote.md, 4.1). */
+  followStream(listener: StreamListener): void {
+    followStream(this.terminal, listener)
   }
 
   dispose(): void {

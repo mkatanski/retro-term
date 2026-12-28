@@ -18,7 +18,7 @@ test('NFR-06 the page has no Node and the bridge exposes only functions', async 
     }
   })
   expect(page.node).toEqual([])
-  expect(page.bridge).toEqual(['api', 'app', 'channels', 'clipboard', 'files', 'links', 'menu', 'pty', 'script', 'secureInput', 'settings', 'shells', 'shortcuts', 'system', 'window'])
+  expect(page.bridge).toEqual(['api', 'app', 'channels', 'clipboard', 'files', 'links', 'menu', 'pty', 'remote', 'script', 'secureInput', 'settings', 'shells', 'shortcuts', 'system', 'window'])
   expect(page.notFunctions).toEqual([])
   const renderers = await term.app.evaluate(({ app }) =>
     app.getAppMetrics().filter((metric) => metric.type === 'Tab').map((metric) => metric.sandboxed),

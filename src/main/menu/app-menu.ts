@@ -145,6 +145,7 @@ export function createMenuTemplate(options: MenuOptions): MenuItemConstructorOpt
         item('toggle-boot-sequence'),
         SEPARATOR,
         item('secure-input'),
+        item('take-back'),
         item('focus-controls'),
         ...buttons.map((id) => item(id)),
       ],

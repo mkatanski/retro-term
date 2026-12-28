@@ -50,6 +50,7 @@ body {
 [data-testid='osd'],
 [data-testid='radar'],
 [data-testid='secure-input'],
+[data-testid='question-text'],
 [data-testid='message'][data-quiet] {
   position: fixed;
   width: 1px;
@@ -68,6 +69,26 @@ body {
   color: transparent;
   white-space: pre;
   pointer-events: none;
+}
+
+/* The tube draws the words; only the mouse and a screen reader need these. */
+[data-testid='question']:not([hidden]) {
+  position: fixed;
+  z-index: 2;
+  pointer-events: none;
+}
+
+[data-testid='question'] button {
+  position: fixed;
+  pointer-events: auto;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  color: transparent;
+  white-space: pre;
+  cursor: pointer;
+  outline: none;
 }
 
 /* A list is pointed at, and holds no text to select. */

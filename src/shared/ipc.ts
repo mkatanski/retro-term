@@ -1,4 +1,4 @@
-import type { ApiAnswer, ApiNotice, ApiRequest } from './api'
+import type { ApiAnswer, ApiNotice, ApiRequest, RemoteQuestion, RemoteVerdict, StreamHeard } from './api'
 import type { CommandId, MenuCommand } from './commands'
 import type { ScriptAnswer, ScriptRequest } from './scripting'
 import type { Settings } from './settings'
@@ -49,6 +49,12 @@ export const IPC = {
   apiAnswer: 'api:answer',
   apiNotice: 'api:notice',
   apiGone: 'api:gone',
+  remoteHear: 'remote:hear',
+  remoteQuestion: 'remote:question',
+  remoteWithdrawn: 'remote:withdrawn',
+  remoteAnswer: 'remote:answer',
+  remoteLights: 'remote:lights',
+  remoteTakeBack: 'remote:take-back',
   scriptRequest: 'script:request',
   scriptAnswer: 'script:answer',
 } as const
@@ -312,6 +318,19 @@ export interface RetroTermBridge {
     notify(notice: ApiNotice): void
     /** A client has left: everything it held is to go. */
     onGone(listener: (client: number) => void): Unsubscribe
+  }
+  /** Programs that reach the monitor through their terminal (docs/PRD-remote.md). Main alone knows their secrets and what they may. */
+  readonly remote: {
+    /** Something that the shell of `session` has printed. Resolves when the text behind it may follow. */
+    hear(session: string, heard: StreamHeard): Promise<void>
+    onQuestion(listener: (question: RemoteQuestion) => void): Unsubscribe
+    /** Nobody waits for the answer to this question any more. */
+    onWithdrawn(listener: (question: number) => void): Unsubscribe
+    answer(question: number, verdict: RemoteVerdict): void
+    /** The shells with a program that works the monitor that way, whenever that changes. */
+    onLights(listener: (sessions: readonly string[]) => void): Unsubscribe
+    /** Whoever works it in this channel is to let go at once. */
+    takeBack(session: string): void
   }
   /** Scripts of the user (SCRIPT-02). Main has checked who they are and what they want; one request at a time. */
   readonly script: {

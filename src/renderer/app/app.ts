@@ -6,6 +6,7 @@ import { createAudioEngine } from '../audio'
 import type { Channel } from '../channels'
 import { mountControls } from '../chassis/controls'
 import { formOf, isThere, type ChassisForm, type ChassisLayout } from '../chassis/layout'
+import type { CursorState } from '../contracts/cell-grid'
 import { ONE_CHANNEL, STEADY_SIGNAL, type ChannelState } from '../contracts/signal'
 import type { ScreenKind } from '../contracts/test-api'
 import { createEffectsDirector, createOsd } from '../effects'
@@ -17,6 +18,7 @@ import { listenForFiles, type ScreenGeometry } from '../input'
 import { createLookUp } from '../look-up'
 import { createPalette } from '../palette'
 import { createSettingsPanel } from '../panel'
+import { createRemote } from '../remote'
 import { createStage } from '../scene'
 import { createAnnouncer, createMirror } from '../terminal'
 import { createAwaitedForm } from './awaited-form'
@@ -51,7 +53,7 @@ import { createProgramLink } from './program-link'
 import { createRadarScreen } from './radar-screen'
 import { createSeededRandom } from './random'
 import { createRepeatLimit } from './repeat-limit'
-import { createScreenPictures } from './screen-pictures'
+import { createScreenPictures, type ScreenPicture } from './screen-pictures'
 import { createScreens, type Cover } from './screens'
 import { createScripted } from './scripted'
 import { createSecureInput } from './secure-input'
@@ -213,6 +215,13 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
       wake()
     },
   })
+  const remote = createRemote({
+    bridge: bridge.remote, elements: page.question, now, later, geometry,
+    place: () => ({ session: bank.shown.id, isFree: hasPicture && mayLieOver() && !find.isOpen && !palette.isOpen }),
+    setKeys: (keys) => { buttons.setQuestion(keys) },
+    onCall: (session) => { bank.raiseCall(session) },
+    onChange: wake,
+  })
   const bank = createChannels({
     bridge, clock, restored, wake, settings, screens, lifecycle, mirror, status, director, audio, osd, echo, keys,
     page: { setChannel: page.setChannel, setTitle: createLatestOnly({ clock, pause: TITLE_PAUSE, write: page.setTitle }) },
@@ -231,6 +240,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     onOutput: () => { radar.touched(now()) },
     onProgress: () => { tellDock() },
     onCopy: copyForProgram,
+    stream: (channel) => remote.stream(channel),
   })
   const tellDock = createDockFeed({ clock, progress: () => bank.shown.progress, send: (progress) => { bridge.app.setDockProgress(progress) } })
   const secureInput = createSecureInput({
@@ -341,6 +351,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
         isFullScreenProgram: session.modes.alternateScreen, openChannels: bank.open.length, canReopen: bank.canReopen,
         shownChannel: number, calls: bank.calling.filter((calling) => calling !== number).length,
         mayCover, isKeyIdle: buttons.isIdle,
+        hasRemoteLight: remote.hasLight,
       })
     },
     perform: (deed) => {
@@ -449,6 +460,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
       palette.toggle()
     },
     toggleSecureInput: secureInput.toggle,
+    takeBack: () => { remote.takeBack() },
     jumpToPrompt: (direction) => {
       if (!find.jumpToPrompt(direction) && mayJump(now(), keys.isRepeating)) bank.shown.session.jumpToPrompt(direction)
     },
@@ -678,6 +690,11 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     return Number.POSITIVE_INFINITY
   }
 
+  /** What the on-screen display must not cover: the cursor, or a question of the monitor. */
+  function placeToSpare({ grid, cursor }: Pick<ScreenPicture, 'grid' | 'cursor'>): Pick<CursorState, 'col' | 'row' | 'visible'> {
+    return remote.rowOfLine === null ? cursor : { col: grid.cols - 1, row: remote.rowOfLine, visible: true }
+  }
+
   /** One look at the state: updates the page, draws if that makes a difference, and says when to look again. */
   function tick(t: number): number {
     if (boot !== null) boot.screen.advance(t - boot.startedAt)
@@ -688,7 +705,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     const { shown } = screens
     secureInput.look()
     find.advance()
-    const picture = palette.apply(find.apply(pictureOf(shown, t), t), t)
+    const picture = remote.apply(palette.apply(find.apply(pictureOf(shown, t), t), t), t)
     const channels = bank.lamps(t, reducedMotion.matches)
     const leds = programs.leds(bank.shown.state === 'failed' ? failedLeds(director.leds(t)) : director.leds(t), t)
     const faces = buttons.faces(t)
@@ -709,7 +726,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     const { drawn, next } = painter.paint({
       input: {
         time: t,
-        grid: hasOsd ? osd.apply(picture.grid, picture.cursor, t) : picture.grid,
+        grid: hasOsd ? osd.apply(picture.grid, placeToSpare(picture), t) : picture.grid,
         cursor: picture.cursor,
         vectors: secureSign.draw(picture.vectors, secureInput.isOn, view.layout, t),
         images: picture.images,
@@ -746,7 +763,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     const mustPoll = notice !== '' || picture.pending || user.pointerIsDown
     return Math.min(
       next, picture.next, mirrorNext, idleNext, director.nextChange(t), buttons.nextChange(t), bank.nextChange(t, reducedMotion.matches),
-      settings.nextChange(t), programs.nextChange(t), drawer.nextChange(t),
+      settings.nextChange(t), programs.nextChange(t), drawer.nextChange(t), remote.nextChange(t),
       mustPoll ? t + POLL_SECONDS : Number.POSITIVE_INFINITY,
     )
   }

@@ -39,6 +39,7 @@ export const HELP: Readonly<Record<string, string>> = {
   clipboardWrite: 'Programs may fill the clipboard, but never read it.',
   pictureFiles: 'Programs may show a picture by naming its file.',
   api: 'Programs may work the monitor and draw on it.',
+  remotePrograms: 'Programs on servers ask you first. OFF refuses all.',
   scripting: 'Scripts of apps may open, show and close channels.',
   button: 'What this key of the chassis does when it is pressed.',
   service: 'For a bug report. RETURN copies all the lines.',
@@ -74,6 +75,7 @@ export const RECORDER_HELP = 'No shortcut does anything while this one is asked 
 export const IDLE_HELP = {
   effects: 'Shows nothing while EFFECTS is OFF.',
   sound: 'Not heard while SOUND is OFF.',
+  api: 'Nobody can ask while PROGRAM INTERFACE is OFF.',
 } as const
 
 export const WORDS: Readonly<Record<string, readonly string[]>> = {
@@ -85,6 +87,7 @@ export const WORDS: Readonly<Record<string, readonly string[]>> = {
   fontSize: ['font', 'zoom'],
   ligatures: ['font', 'arrows'],
   api: ['socket', 'game', 'sonar', 'sdk'],
+  remotePrograms: ['ssh', 'server', 'telnet', 'game'],
   scripting: ['automation', 'osascript', 'script'],
   clipboardWrite: ['clipboard', 'osc 52'],
   confirmClose: ['quit', 'job'],

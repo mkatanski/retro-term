@@ -316,6 +316,69 @@ export interface ConnectOptions {
 
 export declare function connect(options?: ConnectOptions): Promise<Monitor>
 
+// Wherever the monitor is
+
+/** With the types of Node its keyboard, `process.stdin`; without them what is needed of it. */
+type Keyboard = typeof globalThis extends { process: { stdin: infer Stream extends object } } ? Stream : PlainInput
+
+interface PlainInput {
+  /** Bytes, or text when an encoding is set. */
+  on<Keys extends Uint8Array | string = Uint8Array>(event: 'data', listener: (keys: Keys) => void): this
+  on(event: 'end' | 'close', listener: () => void): this
+  on(event: 'error', listener: (error: Error) => void): this
+  setEncoding(encoding: string): this
+  pause(): this
+  resume(): this
+}
+
+/** What the player types: a `Readable` of Node. */
+export type PlayerInput = Pick<Keyboard, Extract<keyof Keyboard,
+  | 'on' | 'once' | 'off' | 'addListener' | 'removeListener' | 'removeAllListeners' | 'prependListener' | 'prependOnceListener' | 'emit'
+  | 'listenerCount' | 'listeners' | 'rawListeners' | 'eventNames' | 'setMaxListeners' | 'getMaxListeners'
+  | 'read' | 'setEncoding' | 'pause' | 'resume' | 'isPaused' | 'pipe' | 'unpipe' | 'unshift' | 'wrap' | 'readable' | 'readableEncoding' | symbol>>
+
+/** Where the player types; `process.stdin` is one. */
+export interface KeyboardStream {
+  readonly isTTY?: boolean
+  /** Nothing is asked before this is true, since the answers come as if they had been typed: call `setRawMode(true)`. */
+  readonly isRaw?: boolean
+  on(event: string, listener: (...values: unknown[]) => void): unknown
+  off(event: string, listener: (...values: unknown[]) => void): unknown
+  pause(): unknown
+}
+
+/** Where the program draws; `process.stdout` is one. */
+export interface ScreenStream {
+  readonly isTTY?: boolean
+  write(text: string): unknown
+}
+
+export interface FollowOptions {
+  /** Who is there, up to 32 characters. The player is not shown it: the question names the server. */
+  readonly name?: string
+  /** Where the variables of Retro-Term, TMUX and TERM are; process.env if left out. */
+  readonly env?: Readonly<Record<string, string | undefined>>
+  readonly stdin?: KeyboardStream
+  readonly stdout?: ScreenStream
+}
+
+export interface Following {
+  /** Read the keyboard here and nowhere else: what the monitor answers comes the same way, and is taken out. */
+  readonly input: PlayerInput
+  /** Leaves the monitor, gives everything back and asks for no other. `input` goes on. */
+  close(): Promise<void>
+}
+
+/**
+ * Finds the monitor wherever it is: in a channel of Retro-Term at once, and on another machine by asking through the
+ * terminal, where the player has to say yes. Everywhere else nothing happens.
+ *
+ * `listener` gets a monitor each time there is one, and undefined when it has gone, because the line was dead for a while
+ * or the player has taken it back. A new one holds nothing, so show everything again. After `monitor.close()` no other is
+ * looked for, and nothing is said.
+ */
+export declare function followMonitor(options: FollowOptions, listener: (monitor: Monitor | undefined) => void): Following
+
 /** Whether this program was started in a channel of Retro-Term. */
 export declare function isRetroTerm(env?: Readonly<Record<string, string | undefined>>): boolean
 

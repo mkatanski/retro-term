@@ -57,6 +57,7 @@ function setup({ selected = '', clipboardText = '', shown = 'terminal', isRepeat
     toggleCopyMode: call('copyMode'),
     togglePalette: call('palette'),
     toggleSecureInput: call('secureInput'),
+    takeBack: call('takeBack'),
     jumpToPrompt: (direction) => { calls.push(`prompt ${direction}`) },
     pressButton: (button) => { calls.push(`button ${button}`) },
     isRepeating: () => isRepeating,
@@ -148,6 +149,7 @@ describe('createCommands', () => {
     ['select-output', 'selectOutput'],
     ['palette', 'palette'],
     ['secure-input', 'secureInput'],
+    ['take-back', 'takeBack'],
     ['channel-undo-close', 'undoClose'],
     ['prompt-previous', 'prompt -1'],
     ['prompt-next', 'prompt 1'],
@@ -208,6 +210,15 @@ describe('createCommands', () => {
     for (const command of ['phosphor-ice', 'zoom-in', 'degauss', 'settings', 'channel-calling', 'radar', 'focus-controls'] as const) run(command)
     expect(settings()).toMatchObject({ phosphor: 'ice', fontSize: 31.25 })
     expect(calls).toEqual(['degauss', 'toggle settings', 'answer', 'toggle radar', 'uncover', 'focusControls'])
+  })
+
+  it('REMOTE-16 the monitor is taken back at once, whatever is on the tube, and that stays there', () => {
+    for (const shown of ['terminal', 'settings', 'radar', 'boot'] as const) {
+      const { run, calls } = setup({ shown })
+      run('take-back')
+      run('take-back', 'key')
+      expect(calls, shown).toEqual(['takeBack', 'takeBack'])
+    }
   })
 
   it('RADAR-03 a command that touches a shell only ends the radar, one for the tube leaves it on', () => {

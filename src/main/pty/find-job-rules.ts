@@ -6,9 +6,9 @@ export const JOB_COLUMNS = 'pid=,ppid=,pgid=,tpgid=,stat=,ucomm=,args='
 const LINE = /^ *(\d+) +(\d+) +(\d+) +(\d+) +(\S+) +(.{16}) (.*)$/s
 
 /** Closing the terminal costs the user nothing that runs in one of these: it waits to be attached again. */
-const MULTIPLEXERS: ReadonlySet<string> = new Set(['tmux', 'screen', 'zellij'])
+export const MULTIPLEXERS: ReadonlySet<string> = new Set(['tmux', 'screen', 'zellij'])
 /** These only open a shell for somebody. While that waits at its prompt, they have nothing to lose. */
-const DOORS: ReadonlySet<string> = new Set(['sudo', 'su', 'doas', 'login'])
+export const DOORS: ReadonlySet<string> = new Set(['sudo', 'su', 'doas', 'login'])
 
 interface Process {
   readonly pid: number
@@ -79,7 +79,7 @@ const WITH_VALUE = /^(?:--rcfile|--init-file|--config|--env-config|[-+][oO])$/
 const RUNS_COMMAND = /^(?:-[A-Za-z]*c|--commands?(?:=|$))/
 
 /** Whether a shell with these arguments has neither a script nor a command to run. */
-function readsKeyboard(args: string): boolean {
+export function readsKeyboard(args: string): boolean {
   const words = args.split(' ').slice(1).filter((word) => word !== '')
   for (let index = 0; index < words.length; index += 1) {
     const word = words[index] ?? ''

@@ -69,6 +69,15 @@ describe('APP-04 application menu', () => {
     expect(ticked).toEqual(['phosphor-amber', 'toggle-boot-sequence'])
   })
 
+  it('REMOTE-16 has the way to take the monitor back in the menu Monitor', () => {
+    const { template, commands, click } = setup()
+    const monitor = template.find(({ label }) => label === 'Monitor')?.submenu
+    const item = Array.isArray(monitor) ? monitor.find(({ id }) => id === 'take-back') : undefined
+    expect(item).toMatchObject({ label: 'Take Monitor Back' })
+    click(item)
+    expect(commands).toEqual(['take-back'])
+  })
+
   it('SEC-03 ticks secure keyboard entry while it is on by hand', () => {
     const ticked = (byHand: boolean) => setup(false, {}, byHand).items.find((item) => item.id === 'secure-input')
     expect(ticked(false)).toMatchObject({ type: 'checkbox', checked: false })

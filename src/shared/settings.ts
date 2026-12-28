@@ -28,6 +28,13 @@ export const HISTORY_LINES = [1_000, 5_000, 10_000, 25_000, 50_000, 100_000] as 
 export const OPTION_AS_ALT = ['off', 'left', 'right', 'both'] as const
 export type OptionAsAlt = (typeof OPTION_AS_ALT)[number]
 
+/**
+ * What becomes of programs that reach the monitor through their terminal, mostly over ssh (REMOTE-13): the user is asked
+ * about each, or they get nothing. The interface has to be on in any case.
+ */
+export const REMOTE_PROGRAMS = ['ask', 'off'] as const
+export type RemotePrograms = (typeof REMOTE_PROGRAMS)[number]
+
 export interface Settings {
   readonly phosphor: PhosphorId
   /** Knob 1, 0..1. */
@@ -76,6 +83,7 @@ export interface Settings {
   readonly clipboardWrite: boolean
   /** Programs may work the monitor and draw on it (docs/api.md). */
   readonly api: boolean
+  readonly remotePrograms: RemotePrograms
   /** Scripts of apps may open, show and close channels, and never type (SCRIPT-03). */
   readonly scripting: boolean
   /** Arrows and comparison signs of several characters are drawn as one. */
@@ -127,6 +135,7 @@ export const DEFAULT_SETTINGS: Settings = {
   confirmClose: true,
   clipboardWrite: true,
   api: true,
+  remotePrograms: 'ask',
   scripting: false,
   ligatures: false,
   selectionKeys: true,
@@ -187,6 +196,7 @@ export function sanitizeSettings(value: unknown, base: Settings = DEFAULT_SETTIN
     confirmClose: bool(raw.confirmClose, base.confirmClose),
     clipboardWrite: bool(raw.clipboardWrite, base.clipboardWrite),
     api: bool(raw.api, base.api),
+    remotePrograms: oneOf(REMOTE_PROGRAMS, raw.remotePrograms, base.remotePrograms),
     scripting: bool(raw.scripting, base.scripting),
     ligatures: bool(raw.ligatures, base.ligatures),
     selectionKeys: bool(raw.selectionKeys, base.selectionKeys),

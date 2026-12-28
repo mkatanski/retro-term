@@ -31,6 +31,13 @@ describe('PANEL-18 figures of the settings of the fifth version', () => {
     expect(fieldOf(key, { [key]: false })).toEqual([title, off])
   })
 
+  it('REMOTE-13 shows whether a program far away is asked about, and that it gets nothing without the interface', () => {
+    const title = 'A PROGRAM FAR AWAY'
+    expect(fieldOf('remotePrograms')).toEqual([title, 'ASKS FIRST'])
+    expect(fieldOf('remotePrograms', { remotePrograms: 'off' })).toEqual([title, 'REFUSED'])
+    expect(fieldOf('remotePrograms', { api: false })).toEqual([title, 'REFUSED'])
+  })
+
   it('names the Option keys that are Alt', () => {
     expect(OPTION_AS_ALT.map((optionAsAlt) => fieldOf('optionAsAlt', { optionAsAlt })[1])).toEqual(['BOTH TYPE ACCENTS', 'LEFT IS ALT', 'RIGHT IS ALT', 'BOTH ARE ALT'])
   })

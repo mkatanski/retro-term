@@ -26,7 +26,7 @@ export interface OpenChannel extends Channel {
 
 type Reports = 'onOutput' | 'onParsed' | 'onTitle' | 'onBell' | 'onCopy' | 'onCommand' | 'onCall' | 'onProgress' | 'onChange'
 
-export interface OpenChannelOptions extends Pick<ChannelBankOptions, 'create' | 'now' | 'callSettings' | 'isSeen' | Reports> {
+export interface OpenChannelOptions extends Pick<ChannelBankOptions, 'create' | 'now' | 'callSettings' | 'isSeen' | 'stream' | Reports> {
   readonly number: number
   /** Knows only the shell of this channel. */
   readonly pty: RetroTermBridge['pty']
@@ -141,6 +141,8 @@ export function createOpenChannel(options: OpenChannelOptions): OpenChannel {
       session.dispose()
     },
   }
+
+  session.followStream(options.stream(channel))
 
   const onInput = (listener: (data: string) => void): Unsubscribe => session.onInput((data) => {
     if (!isStray(data)) listener(data)

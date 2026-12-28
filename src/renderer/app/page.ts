@@ -4,6 +4,7 @@ import type { ScreenKind } from '../contracts/test-api'
 import type { LineElements } from '../find'
 import type { PaletteElements } from '../palette'
 import type { Progress } from '../progress'
+import type { QuestionElements } from '../remote'
 import { createProgressBar } from './progress-bar'
 
 export interface Page {
@@ -16,6 +17,8 @@ export interface Page {
   readonly announcer: HTMLElement
   readonly find: LineElements
   readonly palette: PaletteElements
+  /** Somebody asks for the monitor (REMOTE-18). */
+  readonly question: QuestionElements
   readonly message: HTMLElement
   /** What the radar shows, in words. It has the focus meanwhile, so that no input method takes the key that ends it. */
   readonly radar: HTMLElement
@@ -68,6 +71,10 @@ export function findPage(document: Document): Page {
     },
     palette: {
       line: find('palette', HTMLElement), input: find('palette-field', HTMLInputElement), list: find('palette-list', HTMLElement), count: find('palette-count', HTMLElement),
+    },
+    question: {
+      dialog: find('question', HTMLElement), text: find('question-text', HTMLElement),
+      answers: { once: find('question-once', HTMLButtonElement), no: find('question-no', HTMLButtonElement) },
     },
     message: find('message', HTMLElement),
     radar,

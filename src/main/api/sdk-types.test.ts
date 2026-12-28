@@ -1,3 +1,4 @@
+import type { PassThrough } from 'node:stream'
 import {
   API_LIMITS, API_PROTOCOL, parseCall,
   type ApiCall, type ApiEffect, type ApiEvent, type ApiLamp, type ApiMethod, type ApiSound, type ClaimedKey, type ElementType, type MonitorPatch,
@@ -64,6 +65,15 @@ describe('API-09 the types of the client are those of the monitor', () => {
       const rest = Object.fromEntries(Object.entries(element).filter(([key]) => key !== name))
       expect(show(rest), `${type} without ${name}`).toHaveProperty('problem')
     }
+  })
+
+  it('REMOTE-50 followMonitor takes the streams of Node, and what it gives is one', () => {
+    expectTypeOf(process.stdin).toExtend<NonNullable<Sdk.FollowOptions['stdin']>>()
+    expectTypeOf(process.stdout).toExtend<NonNullable<Sdk.FollowOptions['stdout']>>()
+    expectTypeOf<PassThrough>().toExtend<NonNullable<Sdk.FollowOptions['stdin']>>()
+    // Good enough for readline and everything else that reads a keyboard.
+    expectTypeOf<Sdk.Following['input']>().toExtend<NodeJS.ReadableStream>()
+    expectTypeOf<Parameters<Parameters<typeof Sdk.followMonitor>[1]>>().toEqualTypeOf<[monitor: Sdk.Monitor | undefined]>()
   })
 
   it('and its numbers, too', () => {

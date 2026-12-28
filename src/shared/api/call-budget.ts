@@ -1,4 +1,4 @@
-import { API_LIMITS } from '@shared/api'
+import { API_LIMITS } from './limits'
 
 const { burst, callsPerSecond, bytesPerCall } = API_LIMITS
 /** Calls that must fit again before a client is listened to that has asked too much. */

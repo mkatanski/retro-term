@@ -1,6 +1,6 @@
 import { DEFAULT_BUTTONS } from '@shared/buttons'
 import { COMMAND_IDS, COMMANDS, type CommandGroup, type CommandId } from '@shared/commands'
-import { CALL_AFTER_SECONDS, CHASSIS_SIZES, EFFECT_LEVELS, FONT_SIZES, HISTORY_LINES, IDLE_MINUTES, OPTION_AS_ALT, PHOSPHOR_IDS, type Settings } from '@shared/settings'
+import { CALL_AFTER_SECONDS, CHASSIS_SIZES, EFFECT_LEVELS, FONT_SIZES, HISTORY_LINES, IDLE_MINUTES, OPTION_AS_ALT, PHOSPHOR_IDS, REMOTE_PROGRAMS, type Settings } from '@shared/settings'
 import type { PanelAction } from '../types'
 import { HELP, WORDS } from './words'
 
@@ -9,14 +9,14 @@ export type PageId = (typeof PAGE_IDS)[number]
 
 type KeysOf<Value> = { [Key in keyof Settings]: Settings[Key] extends Value ? Key : never }[keyof Settings]
 export type SwitchKey = KeysOf<boolean>
-export type ChoiceKey = 'phosphor' | 'effects' | 'fontSize' | 'idleMinutes' | 'callAfter' | 'chassisSize' | 'optionAsAlt' | 'historyLines'
+export type ChoiceKey = 'phosphor' | 'effects' | 'fontSize' | 'idleMinutes' | 'callAfter' | 'chassisSize' | 'optionAsAlt' | 'historyLines' | 'remotePrograms'
 export type SliderKey = Exclude<KeysOf<number>, ChoiceKey>
 
 export const FACT_IDS = ['version', 'electron', 'chrome', 'gpu', 'shell', 'uptime', 'channels'] as const
 export type FactId = (typeof FACT_IDS)[number]
 
 /** Why a row moves nothing at the moment. */
-export type IdleReason = 'effects' | 'sound'
+export type IdleReason = 'effects' | 'sound' | 'api'
 
 interface RowBase {
   /** Stable name: it is what the state remembers. */
@@ -47,6 +47,7 @@ export interface ChoiceRow extends RowBase {
   readonly stops: readonly string[]
   /** As read out. */
   readonly stopNames: readonly string[]
+  readonly idleWhen?: IdleReason
 }
 
 export interface SwitchRow extends RowBase {
@@ -101,8 +102,8 @@ const slider = (key: SliderKey, place: Place, names: Text, idleWhen?: IdleReason
   ({ ...base(key, place, names), kind: 'slider', key, ...(idleWhen === undefined ? {} : { idleWhen }) })
 const toggle = (key: SwitchKey, place: Place, names: Text, idleWhen?: IdleReason): SwitchRow =>
   ({ ...base(key, place, names), kind: 'switch', key, ...(idleWhen === undefined ? {} : { idleWhen }) })
-const choice = (key: ChoiceKey, place: Place, names: Text, values: readonly (string | number)[], stops: readonly string[], stopNames: readonly string[]): ChoiceRow =>
-  ({ ...base(key, place, names), kind: 'choice', key, values, stops, stopNames })
+const choice = (key: ChoiceKey, place: Place, names: Text, values: readonly (string | number)[], stops: readonly string[], stopNames: readonly string[], idleWhen?: IdleReason): ChoiceRow =>
+  ({ ...base(key, place, names), kind: 'choice', key, values, stops, stopNames, ...(idleWhen === undefined ? {} : { idleWhen }) })
 const action = (id: string, place: Place, names: Text, act: ActionRow['action'], button: string): ActionRow =>
   ({ ...base(id, place, names), kind: 'action', action: act, button })
 const fact = (about: InfoRow['fact'], place: Place, label: string, id: string = about): InfoRow =>
@@ -177,6 +178,7 @@ export const ROWS: readonly Row[] = [
   toggle('clipboardWrite', ['programs', 2], text('PROGRAMS MAY COPY', 'Programs may copy')),
   toggle('pictureFiles', ['programs', 2], text('PICTURES FROM FILES', 'Pictures from files')),
   toggle('api', ['programs', 2], text('PROGRAM INTERFACE', 'Program interface')),
+  choice('remotePrograms', ['programs', 2], text('REMOTE PROGRAMS', 'Remote programs'), REMOTE_PROGRAMS, ['ASK', 'OFF'], ['Ask', 'Off'], 'api'),
   toggle('scripting', ['programs', 2], text('APPLESCRIPT', 'AppleScript')),
 
   ...DEFAULT_BUTTONS.map((_, index) => buttonRow(index)),

@@ -73,7 +73,7 @@ Checked sizes: the smallest window, 802x631, at 1x (58 x 12) and 2x (78 x 17), 8
 | 4 SOUND | SOUND switch · VOLUME, MAINS HUM sliders · KEY CLICKS switch |
 | 5 CALLS | CALL AFTER choice (NEVER 5S 10S 30S 1M 5M) · PROGRAMS MAY CALL, SHOW IN THE DOCK switches |
 | 6 WINDOW | DROP-DOWN KEY shortcut · STATE OF THE KEY information (READY, TAKEN, OFF) · HIDE ON APP SWITCH switch · CHASSIS, PERCENT choice (60 to 150) · COMPACT MONITOR switch |
-| 7 PROGRAMS | SHELL list · ASK BEFORE CLOSING, PROGRAMS MAY COPY, PICTURES FROM FILES, PROGRAM INTERFACE, APPLESCRIPT switches |
+| 7 PROGRAMS | SHELL list · ASK BEFORE CLOSING, PROGRAMS MAY COPY, PICTURES FROM FILES, PROGRAM INTERFACE switches · REMOTE PROGRAMS choice (ASK OFF) · APPLESCRIPT switch |
 | 8 BUTTONS | KEY 1 to KEY 5 lists: the five keys of the chassis, each with its legend, section 5 |
 | 9 KEYS | all commands with their shortcuts, section 4 |
 | 0 SERVICE | VERSION, ELECTRON, CHROME, GPU, SHELL, UPTIME, CHANNELS information · FACTORY SETTINGS `RESTORE` |
@@ -113,6 +113,7 @@ Checked sizes: the smallest window, 802x631, at 1x (58 x 12) and 2x (78 x 17), 8
 | ASK BEFORE CLOSING | a channel with a job in it, and the question that lies over it, or not; `ASKS FIRST`, `CLOSES AT ONCE` |
 | PROGRAMS MAY COPY | a program, the way to the clipboard with its gate open or shut, and none back; `OPEN`, `SHUT` |
 | PROGRAM INTERFACE | plug and socket, together or apart; `PLUGGED IN`, `UNPLUGGED` |
+| REMOTE PROGRAMS | a cabinet with a lit drawer, the dashed line to the tube, and there a question with two answers, or a cross before the tube; `ASKS FIRST`, `REFUSED`, the latter also while PROGRAM INTERFACE is off |
 | APPLESCRIPT | a script, the way to the tube with its gate; `OBEYED`, `REFUSED` |
 | BUTTONS (all, the dial too) | the five keys as they stand on the chassis with their legends, the one of the row lit and named below; the marked entry and the text that is being written show there before they count; `A COMMAND`, `TYPED AND RUN`, `ONLY TYPED`, `DOES NOTHING` |
 | SERVICE | the tube in section with its beam; `PHOSPHOR AMBER`. On FACTORY SETTINGS: the list of section 8 |
@@ -266,6 +267,7 @@ Help lines have at most 53 characters. In brackets the plain words that find als
 | SHELL (zsh, bash, login) / one without marks / one that is gone | `Channels opened from now on start it.` / `It runs, but the monitor does not see its commands.` / `This shell is gone, so channels start the system's.` |
 | ASK BEFORE CLOSING (quit, job) | `Asks first when a command is still running.` |
 | PROGRAMS MAY COPY (clipboard, osc 52) / PROGRAM INTERFACE (socket, game, sonar, sdk) | `Programs may fill the clipboard, but never read it.` / `Programs may work the monitor and draw on it.` |
+| REMOTE PROGRAMS (ssh, server, telnet, game) | `Programs on servers ask you first. OFF refuses all.` |
 | PICTURES FROM FILES (kitty, images) | `Programs may show a picture by naming its file.` |
 | APPLESCRIPT (automation, osascript, script) / in a copy without the addon | `Scripts of apps may open, show and close channels.` / `This copy of the app was built without AppleScript.` |
 | KEY 1 to KEY 5 (button, legend, macro) | `What this key of the chassis does when it is pressed.` |
@@ -273,7 +275,7 @@ Help lines have at most 53 characters. In brackets the plain words that find als
 | the text of a key | `It is typed where the cursor of the terminal stands.` |
 | SERVICE rows / FACTORY SETTINGS (reset, default) | `For a bug report. RETURN copies all the lines.` / `Puts every setting and shortcut back. Asks first.` |
 | a command | `RETURN records a new shortcut for it.` |
-| without effect | `Shows nothing while EFFECTS is OFF.` / `Not heard while SOUND is OFF.` |
+| without effect | `Shows nothing while EFFECTS is OFF.` / `Not heard while SOUND is OFF.` / `Nobody can ask while PROGRAM INTERFACE is OFF.` |
 
 Key line: `< > turn`, `RETURN type` / `next` / `switch` / `do it` / `record` / `choose` / `copy`, `DELETE no shortcut` / `nothing`, `R back to <value>` (only on a changed row), `U undo` (only when there is something), `/ find`, `ESC close`. It drops hints from the left of `/ find` when they do not fit, never `ESC close`. In a list: `< > group   RETURN take it   A-Z go to   ESC leave it`.
 

@@ -151,6 +151,18 @@ export function createBridge(ipc: RendererIpc, files: FilePaths): RetroTermBridg
       },
       onGone: (listener) => listen(IPC.apiGone, listener),
     },
+    remote: {
+      hear: (session, heard) => ask(IPC.remoteHear, session, heard),
+      onQuestion: (listener) => listen(IPC.remoteQuestion, listener),
+      onWithdrawn: (listener) => listen(IPC.remoteWithdrawn, listener),
+      answer: (question, verdict) => {
+        ipc.send(IPC.remoteAnswer, question, verdict)
+      },
+      onLights: (listener) => listen(IPC.remoteLights, listener),
+      takeBack: (session) => {
+        ipc.send(IPC.remoteTakeBack, session)
+      },
+    },
     script: {
       onRequest: onScript,
       answer: (answer) => {

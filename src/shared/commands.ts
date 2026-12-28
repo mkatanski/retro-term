@@ -56,6 +56,7 @@ export const COMMANDS = {
   'toggle-sound': { label: 'Sound', group: 'MONITOR', scope: 'page', shortcut: 'Cmd+Shift+S' },
   'toggle-boot-sequence': { label: 'Boot Sequence', group: 'MONITOR', scope: 'page', shortcut: null },
   'secure-input': { label: 'Secure Keyboard Entry', group: 'MONITOR', scope: 'page', shortcut: null },
+  'take-back': { label: 'Take Monitor Back', group: 'MONITOR', scope: 'page', shortcut: null },
   radar: { label: 'Process Radar', group: 'MONITOR', scope: 'page', shortcut: 'Cmd+Shift+R' },
   'focus-controls': { label: 'Focus Controls', group: 'MONITOR', scope: 'page', shortcut: 'Cmd+Shift+K' },
   'button-1': { label: 'Press Key 1', group: 'MONITOR', scope: 'page', shortcut: 'Ctrl+Alt+1' },

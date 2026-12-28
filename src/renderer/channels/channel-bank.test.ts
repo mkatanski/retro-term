@@ -54,6 +54,7 @@ function setup(restored: ChannelBankOptions['restored'] = null) {
     onParsed: parsed,
     onTitle: (channel) => { log(`title ${channel.number} ${channel.title}`) },
     onBell: (channel) => { log(`bell ${channel.number}`) },
+    stream: (channel) => ({ said: (data) => { log(`stream ${channel.number} ${data}`) }, ended: () => undefined, reset: () => undefined }),
     onCopy: (channel, encoded) => { log(`copy ${channel.number} ${encoded}`) },
     onCommand: (channel, exitCode) => { log(`command ${channel.number} ${exitCode ?? 'started'}`) },
     onCall: (channel) => { log(`call ${channel.number}`) },

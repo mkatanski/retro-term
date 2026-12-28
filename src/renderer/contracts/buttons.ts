@@ -14,6 +14,9 @@ export interface ButtonFace {
 
 /** A key that belongs to a program of the channel shown: it does nothing else meanwhile. */
 export interface KeyClaim extends ClaimedKey {
+  /** For a screen reader; its legend unless given. */
+  readonly name?: string
   press(): void
-  release(): void
+  /** `clicked` is false when the pointer had left the key. */
+  release(clicked?: boolean): void
 }

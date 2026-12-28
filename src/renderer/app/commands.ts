@@ -37,6 +37,8 @@ export interface CommandTargets {
   readonly togglePalette: () => void
   /** Secure keyboard entry by hand (SEC-03). */
   readonly toggleSecureInput: () => void
+  /** From a program on another machine that has it (REMOTE-16). */
+  readonly takeBack: () => void
   /** To the prompt before or after the one in view. */
   readonly jumpToPrompt: (direction: 1 | -1) => void
   /** A programmable key of the chassis, 1..BUTTON_COUNT, pressed from the keyboard. */
@@ -65,7 +67,7 @@ export type CommandSource = 'menu' | 'key'
 
 /** Carries out the commands of the menu and its shortcuts (APP-04), whatever is on the screen. */
 export function createCommands(targets: CommandTargets): (command: MenuCommand, from?: CommandSource) => void {
-  const { settings, terminal, tuner, screens, clipboard, pastesInto, mayPaste, dpr, degauss, focusControls, find, toggleCopyMode, togglePalette, toggleSecureInput, jumpToPrompt, pressButton, isRepeating } = targets
+  const { settings, terminal, tuner, screens, clipboard, pastesInto, mayPaste, dpr, degauss, focusControls, find, toggleCopyMode, togglePalette, toggleSecureInput, takeBack, jumpToPrompt, pressButton, isRepeating } = targets
   const report = (error: unknown): void => {
     console.warn('The clipboard could not be used', error)
   }
@@ -111,6 +113,7 @@ export function createCommands(targets: CommandTargets): (command: MenuCommand, 
     'focus-controls': focusControls,
     palette: togglePalette,
     'secure-input': toggleSecureInput,
+    'take-back': takeBack,
     'phosphor-color': () => { settings.set({ phosphor: 'color' }) },
     'phosphor-ice': () => { settings.set({ phosphor: 'ice' }) },
     'phosphor-green': () => { settings.set({ phosphor: 'green' }) },

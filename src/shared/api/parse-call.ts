@@ -16,6 +16,13 @@ export interface Greeting {
   readonly keep: boolean
 }
 
+/** What a program says that comes through its terminal (docs/PRD-remote.md, 4.1). */
+export interface Opening extends Pick<Greeting, 'name'> {
+  readonly protocol: number
+  /** There is a tmux on the way. */
+  readonly tmux: boolean
+}
+
 export type Parsed<T> = { readonly value: T } | { readonly problem: string }
 
 const unit = (reader: Reader): number => reader.number(0, 1)
@@ -109,4 +116,10 @@ export const parseGreeting = (params: unknown): Parsed<Greeting> => attempt(() =
   const { token, name, keep, protocol } = new Reader(params).fields(['token', 'name', 'keep', 'protocol'])
   protocol.integer(1, 1_000_000, 1)
   return { token: token.text(256), name: name.text(API_LIMITS.name, ''), keep: keep.boolean(false) }
+})
+
+/** The same without a token and `keep`, which mean nothing on another machine. */
+export const parseOpening = (params: unknown): Parsed<Opening> => attempt(() => {
+  const { name, protocol, tmux } = new Reader(params).fields(['name', 'protocol', 'tmux'])
+  return { name: name.text(API_LIMITS.name, ''), protocol: protocol.integer(1, 1_000_000, 1), tmux: tmux.boolean(false) }
 })

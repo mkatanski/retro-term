@@ -27,6 +27,8 @@ const NEW_DEFAULTS = {
   // The fifth version (docs/PRD-V5.md).
   selectionKeys: true, copyOnSelect: false, confirmPaste: true, optionAsAlt: 'off', secureInput: true,
   historyLines: 10_000, restoreChannels: true, pictureFiles: true, scripting: false,
+  // Programs on other machines (docs/PRD-remote.md).
+  remotePrograms: 'ask',
 }
 const DEFAULTS = {
   phosphor: 'amber', brightness: 0.65, glow: 0.5, interference: 0.25, effects: 'full', fontSize: 25, sound: false, bootSequence: true, ...NEW_DEFAULTS,

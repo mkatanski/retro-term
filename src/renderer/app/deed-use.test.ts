@@ -9,7 +9,7 @@ const BUSY: DeedFacts = {
   settings: DEFAULT_SETTINGS, stored: DEFAULT_SETTINGS, dpr: 2,
   hasSelection: true, hasPrompts: true, hasOutput: true, isFullScreenProgram: false,
   openChannels: 2, canReopen: true, shownChannel: 1, calls: 1,
-  mayCover: () => true, isKeyIdle: () => false,
+  mayCover: () => true, isKeyIdle: () => false, hasRemoteLight: true,
 }
 const idleCommands = (facts: Partial<DeedFacts>): CommandId[] => {
   const isIdle = idleWith({ ...BUSY, ...facts })
@@ -37,6 +37,7 @@ describe('PAL-03 commands that mean nothing now', () => {
     ['at the smallest letters', { settings: { ...DEFAULT_SETTINGS, fontSize: FONT_SIZES[0] } }, ['zoom-out']],
     ['while the tube cannot be covered', { mayCover: () => false }, ['settings', 'radar']],
     ['while the channel says why it has no shell', { mayCover: (cover) => cover === 'settings' }, ['radar']],
+    ['REMOTE-16 while no program on another machine has the monitor', { hasRemoteLight: false }, ['take-back']],
     ['with a key that does nothing', { isKeyIdle: (number) => number === 3 }, ['button-3']],
   ]
   it.each(cases)('%s', (_, facts, expected) => { expect(added(facts)).toEqual(expected) })

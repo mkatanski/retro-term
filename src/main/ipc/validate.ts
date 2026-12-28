@@ -1,4 +1,4 @@
-import type { ApiAnswer, ApiNotice } from '@shared/api'
+import { API_LIMITS, isStreamSecret, REMOTE_VERDICTS, type ApiAnswer, type ApiNotice, type RemoteVerdict, type StreamHeard } from '@shared/api'
 import { MAX_CHANNELS } from '@shared/commands'
 import {
   WINDOW_COMMANDS, type DockProgress, type NamedFiles, type OpenChannels, type PictureFileKind, type PictureFileRequest, type PopUpContext, type PtySize, type PtySpawnOptions, type WindowCommand,
@@ -11,6 +11,7 @@ const MAX_CELLS_PER_SIDE = 4096
 const MAX_ID_LENGTH = 64
 const MAX_LINK_LENGTH = 2048
 const MAX_REFUSAL_LENGTH = 200
+const MAX_DROPPED = 1000
 
 const isCellCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_CELLS_PER_SIDE
@@ -87,6 +88,23 @@ export function parseApiNotice(value: unknown): ApiNotice | null {
   if (!isRecord(value) || !isNumber(value.client) || !isRecord(value.event) || typeof value.event.name !== 'string') return null
   return { client: value.client, event: value.event as unknown as ApiNotice['event'] }
 }
+
+const isCallId = (value: unknown): value is string | number | null =>
+  value === null || typeof value === 'number' || (typeof value === 'string' && value.length <= API_LIMITS.id)
+
+/** Its text comes from a program and is read where every line of the interface is. */
+export function parseStreamHeard(value: unknown): StreamHeard | null {
+  if (!isRecord(value)) return null
+  const { kind, version, secret, text, ids } = value
+  if (kind === 'hello') return isNumber(version) ? { kind, version } : null
+  if (kind === 'ended' || kind === 'reset') return { kind }
+  if (!isStreamSecret(secret)) return null
+  if (kind === 'open' || kind === 'call') return isText(text) && text.length <= API_LIMITS.lineBytes ? { kind, secret, text } : null
+  if (kind === 'dropped') return Array.isArray(ids) && ids.length <= MAX_DROPPED && ids.every(isCallId) ? { kind, secret, ids } : null
+  return kind === 'here' || kind === 'bye' || kind === 'long' ? { kind, secret } : null
+}
+
+export const parseVerdict = (value: unknown): RemoteVerdict | null => REMOTE_VERDICTS.find((verdict) => verdict === value) ?? null
 
 export const parseWindowCommand = (value: unknown): WindowCommand | null => WINDOW_COMMANDS.find((command) => command === value) ?? null
 

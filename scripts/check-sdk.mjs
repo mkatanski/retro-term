@@ -11,22 +11,36 @@ const sdk = join(root, 'sdk')
 const FILES = ['LICENSE', 'README.md', 'package.json', 'retro-term.d.mts', 'retro-term.mjs']
 
 /** What a game does: it asks where it is, and goes on when the monitor is not there. */
-const PROGRAM = `import { connect, isRetroTerm } from 'retro-term-sdk'
+const PROGRAM = `import { connect, followMonitor, isRetroTerm } from 'retro-term-sdk'
 if (isRetroTerm()) throw new Error('This is no Retro-Term')
 const code = await connect({ name: 'game' }).then(() => 'connected', (error) => error.code)
 if (code !== 'OUTSIDE') throw new Error('Expected OUTSIDE, got ' + code)
+// There is no terminal either, so nobody is asked, and what comes in is what is typed. Then the program ends by itself.
+const { input } = followMonitor({ name: 'game' }, () => { throw new Error('There is no monitor here') })
+let typed = ''
+for await (const keys of input) typed += keys
+if (typed !== 'wasd') throw new Error('Expected wasd, got ' + typed)
 `
-const TYPED = `import { connect, isRetroTerm } from 'retro-term-sdk'
+const TYPED = `import { connect, followMonitor, isRetroTerm, type Monitor } from 'retro-term-sdk'
 const monitor = isRetroTerm() ? await connect({ name: 'game' }).catch(() => undefined) : undefined
 await monitor?.set({ phosphor: 'green', load: 0.9 })
 // @ts-expect-error there is no such phosphor
 await monitor?.set({ phosphor: 'pink' })
+let light: Monitor | undefined
+const following = followMonitor({ name: 'harbour' }, (found) => { light = found })
+let keys = 0
+following.input.on('data', (typed) => { keys += typed.length })
+following.input.on('data', (typed: string) => { keys += typed.charCodeAt(0) })
+light?.tell('effect.play', { name: 'glitch' })
+await following.close()
+// @ts-expect-error a listener has to be there
+followMonitor({ name: 'harbour' })
 `
 
 const folder = mkdtempSync(join(tmpdir(), 'retro-term-sdk-'))
-const run = (command, args, cwd = folder) => {
+const run = (command, args, cwd = folder, input = '') => {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(RETRO_TERM_|npm_)/.test(name)))
-  return execFileSync(command, args, { cwd, env: { ...env, npm_config_cache: join(folder, 'cache') }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+  return execFileSync(command, args, { cwd, env: { ...env, npm_config_cache: join(folder, 'cache') }, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'inherit'] })
 }
 const ensure = (isSo, problem) => { if (!isSo) throw new Error(problem) }
 
@@ -43,7 +57,8 @@ try {
   writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: 'game', private: true, type: 'module' }))
   run('npm', ['install', '--offline', '--no-audit', '--no-fund', `./${archive}`])
   writeFileSync(join(folder, 'game.mjs'), PROGRAM)
-  run(process.execPath, ['game.mjs'])
+  const said = run(process.execPath, ['game.mjs'], folder, 'wasd')
+  ensure(said === '', `Nobody asked, and yet it wrote ${JSON.stringify(said)}`)
   console.log('It can be installed, and a program goes on without Retro-Term.')
 
   writeFileSync(join(folder, 'typed.mts'), TYPED)

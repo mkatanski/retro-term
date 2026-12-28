@@ -1,5 +1,4 @@
-import { API_LIMITS } from '@shared/api'
-import { CallBudget } from './call-budget'
+import { API_LIMITS, CallBudget } from '@shared/api'
 
 /**
  * The budgets of each channel, one for every program it may have at once. They outlive their connections: a program

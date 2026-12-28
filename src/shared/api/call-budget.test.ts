@@ -1,4 +1,4 @@
-import { API_LIMITS } from '@shared/api'
+import { API_LIMITS } from './limits'
 import { describe, expect, it } from 'vitest'
 import { CallBudget } from './call-budget'
 

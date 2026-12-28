@@ -71,6 +71,11 @@ describe('registerIpc', () => {
         touched: (id) => calls.push(['touched', id]),
         toggle: () => ({ on: true, byHand: true }),
       },
+      stream: {
+        hear: (session, heard) => { calls.push(['hear', session, heard]); return Promise.resolve() },
+        answer: (question, verdict) => calls.push(['verdict', question, verdict]),
+        takeBack: (session) => calls.push(['take back', session]),
+      },
       api: { answer: (answer) => calls.push(['answer', answer]), notify: (notice) => calls.push(['notify', notice]) },
     })
   })
@@ -142,6 +147,25 @@ describe('registerIpc', () => {
     expect(await invoke(IPC.pictureRead, request)).toEqual(new Uint8Array([1]))
     for (const change of [{ path: '' }, { path: 7 }, { path: 'a'.repeat(500) }, { kind: 'file' }]) expect(await invoke(IPC.pictureRead, { ...request, ...change })).toBeNull()
     expect(calls).toEqual([['picture', request]])
+  })
+
+  it('REMOTE-01 passes on what programs say through their terminal, and drops the malformed', async () => {
+    const secret = '0123456789abcdef0123456789abcdef'
+    const heard = [
+      { kind: 'hello', version: 1 }, { kind: 'open', secret, text: '{}' }, { kind: 'call', secret, text: '{}' }, { kind: 'here', secret }, { kind: 'bye', secret }, { kind: 'long', secret },
+      { kind: 'dropped', secret, ids: [1, 'a', null] }, { kind: 'ended' }, { kind: 'reset' },
+    ]
+    for (const message of heard) await invoke(IPC.remoteHear, 'one', message)
+    expect(calls.splice(0)).toEqual(heard.map((message) => ['hear', 'one', message]))
+    const malformed = [null, { kind: 'fly', secret }, { kind: 'hello' }, { kind: 'here', secret: 'x' }, { kind: 'call', secret }, { kind: 'call', secret, text: 'x'.repeat(300_000) }, { kind: 'dropped', secret, ids: [{}] }]
+    for (const message of malformed) await invoke(IPC.remoteHear, 'one', message)
+    await invoke(IPC.remoteHear, 7, { kind: 'reset' })
+    send(IPC.remoteAnswer, 3, 'once')
+    send(IPC.remoteAnswer, 3, 'always')
+    send(IPC.remoteAnswer, -1, 'no')
+    send(IPC.remoteTakeBack, 'one')
+    send(IPC.remoteTakeBack, null)
+    expect(calls).toEqual([['verdict', 3, 'once'], ['take back', 'one']])
   })
 
   it('NFR-06 passes on what the page tells about menus, drawing and programs, and drops the malformed', () => {
@@ -254,7 +278,7 @@ describe('registerIpc', () => {
     const fromMain: string[] = [
       IPC.ptyData, IPC.ptyExit, IPC.settingsChanged, IPC.menuCommand, IPC.menuClosed,
       IPC.windowPlace, IPC.windowLowered, IPC.windowFullScreen, IPC.systemLoad, IPC.processes, IPC.dropDownChanged, IPC.secureInputChanged,
-      IPC.apiRequest, IPC.apiGone, IPC.scriptRequest,
+      IPC.apiRequest, IPC.apiGone, IPC.scriptRequest, IPC.remoteQuestion, IPC.remoteWithdrawn, IPC.remoteLights,
     ]
     expect([...handlers.keys(), ...listeners.keys()].sort()).toEqual(Object.values(IPC).filter((channel) => !fromMain.includes(channel)).sort())
   })

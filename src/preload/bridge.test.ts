@@ -69,6 +69,8 @@ describe('createBridge', () => {
     bridge.menu.popUp({ hasSelection: true, link: null })
     bridge.api.answer({ ticket: 1, result: null })
     bridge.api.notify({ client: 2, event: { name: 'shown', shown: true } })
+    bridge.remote.answer(3, 'once')
+    bridge.remote.takeBack('one')
     expect(calls).toEqual([
       ['send', IPC.ptyWrite, 'one', 'ls\r'],
       ['send', IPC.ptyResize, 'one', 80, 24],
@@ -80,6 +82,8 @@ describe('createBridge', () => {
       ['send', IPC.menuPopUp, { hasSelection: true, link: null }],
       ['send', IPC.apiAnswer, { ticket: 1, result: null }],
       ['send', IPC.apiNotice, { client: 2, event: { name: 'shown', shown: true } }],
+      ['send', IPC.remoteAnswer, 3, 'once'],
+      ['send', IPC.remoteTakeBack, 'one'],
     ])
   })
 

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { homedir, tmpdir, userInfo } from 'node:os'
 import { basename, join } from 'node:path'
@@ -6,6 +7,7 @@ import { app, clipboard, dialog, ipcMain, protocol, session, systemPreferences, 
 import { version } from '../../package.json'
 import { formOf } from '../renderer/chassis/layout'
 import { createApiService } from './api/api-service'
+import { connectStream } from './api/connect-stream'
 import { ChannelKeeper } from './channels/channel-keeper'
 import { createMemoryClipboard } from './clipboard/clipboard'
 import { connectWindow, type WindowServices } from './connect-window'
@@ -91,6 +93,8 @@ function start(): void {
     },
   })
   api.turn(settings.get().api)
+  const stream = connectStream({ admit: api.admit, ptys: () => ptys, send: (channel, payload) => { send(channel, payload) }, secret: () => randomBytes(16).toString('hex') })
+  stream.applySettings(settings.get())
   const commands = installCommands([join(userData, 'shell-integration/bin'), join(homedir(), 'Library/Caches', basename(userData), 'bin')])
   const { username, shell: accountShell } = userInfo()
   const ptys: PtyManager = new PtyManager({
@@ -114,10 +118,12 @@ function start(): void {
       send(IPC.ptyExit, event)
     },
     onGone: (id) => {
+      stream.desk.endSession(id)
       api.endSession(id)
       services.secureInput.gone(id)
     },
     onRest: (id, on) => {
+      stream.desk.rest(id, on)
       api.rest(id, on)
       if (on) services.secureInput.gone(id)
     },
@@ -196,9 +202,12 @@ function start(): void {
       },
     }),
     api,
+    stream: stream.desk,
     onScriptAnswer: services.scripting.answer,
   })
   settings.onChange((changed) => {
+    // First: whoever came through a terminal hears why.
+    stream.applySettings(changed)
     api.turn(changed.api)
     channels.settingChanged()
     send(IPC.settingsChanged, changed)

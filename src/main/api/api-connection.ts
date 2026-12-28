@@ -1,8 +1,7 @@
 import {
   API_LIMITS, API_METHODS, API_PROTOCOL, isApiMethod, parseCall, parseGreeting,
-  type ApiAnswer, type ApiCall, type ApiErrorName, type ApiEvent, type Greeting,
+  type CallBudget, type ApiAnswer, type ApiCall, type ApiErrorName, type ApiEvent, type Greeting,
 } from '@shared/api'
-import type { CallBudget } from './call-budget'
 import { encodeError, encodeEvent, encodeResult, readMessage, type CallId, type Message } from './json-rpc'
 import { LineReader, type Line } from './line-reader'
 
@@ -64,6 +63,8 @@ export class ApiConnection {
   #pause: NodeJS.Timeout | null = null
   #hasEnded = false
   #isClosed = false
+  /** Who waits until nothing is open any more. */
+  #idlers: readonly (() => void)[] = []
 
   constructor(wire: ApiWire, desk: ApiDesk) {
     this.#wire = wire
@@ -101,6 +102,12 @@ export class ApiConnection {
     this.#close(() => { this.#wire.finish() })
   }
 
+  /** Resolves once every call so far has been carried out, or the client has left. */
+  idle(): Promise<void> {
+    if (this.#isIdle) return Promise.resolve()
+    return new Promise((resolve) => { this.#idlers = [...this.#idlers, resolve] })
+  }
+
   answer(id: CallId, method: ApiCall['method'], answer: ApiAnswer): void {
     this.#open -= 1
     if ('refusal' in answer) this.#refuse(id, 'refused', answer.refusal)
@@ -109,6 +116,7 @@ export class ApiConnection {
       this.#send(encodeResult(id, method === 'hello' ? { protocol: API_PROTOCOL, ...result } : result))
     }
     this.#work()
+    this.#tellIdle()
   }
 
   tell(event: ApiEvent): void {
@@ -124,6 +132,17 @@ export class ApiConnection {
     if (this.#isClosed) return
     this.#wire.listen(this.#isListening)
     if (this.#hasEnded && this.#isListening && this.#open === 0) this.dismiss()
+  }
+
+  get #isIdle(): boolean {
+    return this.#open === 0 || this.#isClosed
+  }
+
+  #tellIdle(): void {
+    if (!this.#isIdle) return
+    const idlers = this.#idlers
+    this.#idlers = []
+    for (const tell of idlers) tell()
   }
 
   get #isListening(): boolean {
@@ -221,5 +240,6 @@ export class ApiConnection {
     if (this.#pause !== null) clearTimeout(this.#pause)
     this.#desk.leave(this)
     hangUp()
+    this.#tellIdle()
   }
 }

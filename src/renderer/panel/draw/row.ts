@@ -129,7 +129,7 @@ export function drawStops(s: Surface, line: number, col: number, names: readonly
 }
 
 function drawChoice(s: Surface, line: number, { control }: Columns, row: ChoiceRow, settings: Settings, look: RowLook): number {
-  const end = drawStops(s, line, control, row.stops, choiceIndex(row, settings), choiceIndex(row, DEFAULT_SETTINGS), look, false)
+  const end = drawStops(s, line, control, row.stops, choiceIndex(row, settings), choiceIndex(row, DEFAULT_SETTINGS), look, idleReason(row, settings) !== null)
   placeStops(row.stops, control).forEach((stop, index) => {
     s.area(stop.col - 1, line, stop.cols + 2, 1, { kind: 'stop', row: row.id, index })
   })

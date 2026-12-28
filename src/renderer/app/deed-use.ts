@@ -25,6 +25,8 @@ export interface DeedFacts {
   readonly mayCover: (cover: Cover) => boolean
   /** A key of the chassis, by number, does nothing. */
   readonly isKeyIdle: (number: number) => boolean
+  /** A program on another machine has the monitor in the channel shown (REMOTE-16). */
+  readonly hasRemoteLight: boolean
 }
 
 const isPhosphor = (phosphor: PhosphorId) => ({ settings, stored }: DeedFacts): boolean => settings.phosphor === phosphor && stored.phosphor === phosphor
@@ -53,6 +55,7 @@ const IDLE: Readonly<Partial<Record<CommandId, (facts: DeedFacts) => boolean>>> 
   'phosphor-color': isPhosphor('color'), 'phosphor-ice': isPhosphor('ice'), 'phosphor-green': isPhosphor('green'),
   'phosphor-amber': isPhosphor('amber'), 'phosphor-p7': isPhosphor('p7'),
   'button-1': isKeyIdle(1), 'button-2': isKeyIdle(2), 'button-3': isKeyIdle(3), 'button-4': isKeyIdle(4), 'button-5': isKeyIdle(5),
+  'take-back': ({ hasRemoteLight }) => !hasRemoteLight,
   // It is open.
   palette: () => true,
   'zoom-in': isEndOfZoom(1),

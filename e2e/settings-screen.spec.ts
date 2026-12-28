@@ -55,6 +55,7 @@ const TURNS: Readonly<Record<SettingKey, Turn>> = {
   confirmClose: { page: 'Programs', keys: ['ArrowLeft'], to: false },
   ligatures: { page: 'Picture', keys: ['ArrowRight'], to: true },
   api: { page: 'Programs', keys: ['ArrowLeft'], to: false },
+  remotePrograms: { page: 'Programs', keys: ['ArrowRight'], to: 'off' },
   clipboardWrite: { page: 'Programs', keys: ['ArrowLeft'], to: false },
   pictureFiles: { page: 'Programs', keys: ['ArrowLeft'], to: false },
   scripting: { page: 'Programs', keys: ['ArrowRight'], to: true },
@@ -192,6 +193,41 @@ test('PANEL-03 what a row says, the monitor does', async ({ launch }) => {
   await term.expectScreen('terminal')
   await term.passTime(5 * 60)
   await term.expectScreen('radar')
+})
+
+test('REMOTE-13 a row on page 7 says what becomes of programs on servers, with the keyboard and with the mouse, and is stored', async ({ launch }) => {
+  const term = await launch()
+  const settings = new SettingsScreen(term)
+  const row = settings.row('remotePrograms')
+  const stop = (name: string) => row.getByRole('radio', { name, exact: true })
+  await settings.open()
+  await settings.page('Programs')
+  expect(await settings.rows()).toEqual(['shell', 'confirmClose', 'clipboardWrite', 'pictureFiles', 'api', 'remotePrograms', 'scripting'])
+  await expect(row).toHaveAccessibleName('Remote programs')
+  await expect(stop('Ask')).toBeChecked()
+
+  await settings.goTo('remotePrograms')
+  await expect(settings.status).toHaveText('Programs on servers ask you first. OFF refuses all.')
+  await term.press('ArrowRight')
+  await expect(stop('Off')).toBeChecked()
+  await expect.poll(() => settings.stored()?.remotePrograms).toBe('off')
+  await settings.clickOn(stop('Ask'))
+  await expect(stop('Ask')).toBeChecked()
+  await expect.poll(() => settings.stored()?.remotePrograms).toBe('ask')
+
+  // Without the interface there is nobody who could ask.
+  await expect(row).not.toHaveAttribute('aria-description')
+  await settings.goTo('api')
+  await term.press('ArrowLeft')
+  await expect(row).toHaveAccessibleDescription('Nobody can ask while PROGRAM INTERFACE is OFF.')
+  await term.press('ArrowRight')
+  await expect(row).not.toHaveAttribute('aria-description')
+
+  await settings.clickOn(stop('Off'))
+  await expect.poll(() => settings.stored()?.remotePrograms).toBe('off')
+  await settings.close()
+  await term.close()
+  expect((await (await launch({ dirs: term.dirs })).settings()).remotePrograms).toBe('off')
 })
 
 test('PANEL-03 the rows about calls and the dropped monitor act at once', async ({ term }) => {

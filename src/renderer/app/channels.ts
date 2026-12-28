@@ -6,7 +6,7 @@ import type { LedState } from '../contracts/signal'
 import type { EffectsDirector, Osd } from '../effects'
 import { createComposer, createImageLayer, createImageStore, createLightMeter, createPictureFiles, type ImageLayer } from '../images'
 import { QUARTER_FIELD } from '../scene'
-import { TerminalSession } from '../terminal'
+import { TerminalSession, type StreamListener } from '../terminal'
 import { createChannelMemory } from './channel-memory'
 import { CLOSED_NOTICE_SECONDS, closedNotice } from './closed-notice'
 import type { EchoMeter } from './echo-meter'
@@ -53,6 +53,8 @@ export interface ChannelsOptions {
   readonly onProgress: () => void
   /** A program of any channel wants this on the clipboard: see decodeClipboard(). */
   readonly onCopy: (channel: Channel, encoded: string) => void
+  /** What programs say to the monitor through their terminal (docs/PRD-remote.md). */
+  readonly stream: (channel: Channel) => StreamListener
 }
 
 /** Lets input, output and frames go first. */
@@ -179,6 +181,7 @@ export function createChannels(options: ChannelsOptions): ChannelBank {
       wake()
     },
     onCopy: options.onCopy,
+    stream: options.stream,
     onCommand: (channel, exitCode) => {
       if (channel !== bank.shown) return
       if (exitCode === null) director.commandStarted(now())

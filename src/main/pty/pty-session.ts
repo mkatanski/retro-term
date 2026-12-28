@@ -73,6 +73,11 @@ export class PtySession {
     return this.#pty.terminal
   }
 
+  /** Writes that no program has taken yet. */
+  get waiting(): number {
+    return this.#pty.unread
+  }
+
   /**
    * A program can put questions to the terminal for ever without reading one answer. Those would pile up here, so
    * they are dropped at some point; what the user types never is (NFR-09).
