@@ -116,9 +116,11 @@ the token is refused with -32002. It is good again once the channel is back; a p
 
 ### Where the variables do not reach
 
-- **tmux** gives a new pane the environment of its server. `set -ga update-environment ' RETRO_TERM_SOCKET RETRO_TERM_TOKEN'`
+- **tmux** gives a new pane the environment of its server. So the pane has the token of the shell in which that was started,
+  which may be one of another channel, or gone. `set -ga update-environment ' RETRO_TERM_SOCKET RETRO_TERM_TOKEN'`
   in `~/.tmux.conf` takes both from the shell that attaches; panes that are open already keep the old ones.
-  An [area](#area) counts the cells of the whole terminal, not those of the pane, so a scene may lie over another one.
+  An [area](#area) counts the cells of the whole terminal, so a scene may lie over another pane, unless the program says
+  which part it has: with [`part.set`](#partset), or with `markPart(monitor)` of the client, which does all of it.
 - **sudo** clears the environment: `sudo --preserve-env=RETRO_TERM_SOCKET,RETRO_TERM_TOKEN ...`
 - **ssh**: the socket is on this Mac. There is no way for remote programs yet.
 
@@ -180,7 +182,7 @@ Takes nothing. The answer:
 |---|---|---|
 | `channel` | number | The channel of the program, 1..8 |
 | `shown` | `true` or `false` | It is the one on the tube |
-| `cols`, `rows` | numbers | Size of the terminal |
+| `cols`, `rows` | numbers | Size of the terminal, or of the part that the program has told with [`part.set`](#partset) |
 | `cell` | `{"width", "height"}` | Size of one cell in CSS px, to draw something in proportion |
 | `idle` | `true` or `false` | The idle screen is on |
 | `reducedMotion` | `true` or `false` | The user wants nothing to move by itself. Widgets see to it; a program that animates should, too |
@@ -309,6 +311,62 @@ A sonar and a gauge go on from where they are.
 |---|---|---|---|
 | `id` | text, up to 64, or `null` | `null` | Which scene; left out or `null` for all of this program |
 
+### `part.set`
+
+For a program that has only a part of the terminal, such as a pane of tmux. The monitor cannot know where that is. So the
+program writes [two marks](#the-marks) into its text, into the first and into the last cell of its part, and tells with this
+call which ones they are, and how large the part is.
+
+```json
+{"jsonrpc":"2.0","id":9,"method":"part.set","params":{"marks":"3f09a1c27be45d86","cols":60,"rows":20}}
+```
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `marks` | 16 hexadecimal digits | required | Made by chance, in small letters: 8 for the first mark, then 8 for the last |
+| `cols` | whole number 1..4096 | required | Width of the part |
+| `rows` | whole number 1..4096 | required | Its height |
+
+- **Scenes over the text count from there.** Without `area` a scene has the whole part; an [area](#area) counts from its
+  first cell, a negative one from its right or lower edge. Nothing leaves the part: no light, no letter, and an opaque scene
+  hides nothing beside it. Scenes with `"place": "idle"` have the whole screen, as always.
+- **While the marks are not found, these scenes are not shown.** That is so when one of them is missing or there twice, or
+  when they are not as far apart as `cols` and `rows` say, as for a moment while tmux moves its panes, or for as long as it
+  shows another window. The scenes come back with the marks, without a call.
+- When the part gets another size, call it again, write the last mark to its new place, and a blank to the old one.
+- `cols` and `rows` in the state of the monitor are those of the part from now on. The event [`resize`](#resize) does not
+  come for a size that the program has told itself.
+- It stays until the connection ends, also after `release`; until then there is no way back to the whole screen. After `hello`
+  with `keep` it is `refused`, since kept connections have everything in common.
+
+#### The marks
+
+A mark is one cell with the character U+10EEED, followed by 8 of the signs below, one for each digit. In the example above
+the first cell has `3f09a1c2` and the last one `7be45d86`. tmux takes them for letters and moves them along with the text,
+as long as it runs in UTF-8. The monitor draws, copies and reads them out as blanks.
+
+The two cells belong to the marks. Write them again after whatever has written over them, such as clearing the screen, and
+write blanks there before you leave.
+
+| Digit | Sign |
+|---|---|
+| `0` | U+0305 |
+| `1` | U+030D |
+| `2` | U+030E |
+| `3` | U+0310 |
+| `4` | U+0312 |
+| `5` | U+033D |
+| `6` | U+033E |
+| `7` | U+033F |
+| `8` | U+0346 |
+| `9` | U+034A |
+| `a` | U+034B |
+| `b` | U+034C |
+| `c` | U+0350 |
+| `d` | U+0351 |
+| `e` | U+0352 |
+| `f` | U+0357 |
+
 ### `idle.set`
 
 Shows the idle screen now, or goes back to the terminal. It is the process radar, or a scene with `"place": "idle"`.
@@ -323,7 +381,7 @@ another channel is on the tube.
 ### `release`
 
 Takes nothing. Gives back all that this program holds, claims or shows: values, lamps, keys and scenes. The connection
-stays.
+stays, and so does the [part of the screen](#partset) that the program has told.
 
 ## Scenes
 
@@ -355,7 +413,8 @@ of it: keys and mouse reach the program as if it were not there, and a copy of t
 ### Area
 
 Cells of the terminal. A negative column or row counts from the right or the lower edge, so that a scene keeps to its
-corner when the window changes. What reaches beyond the screen is cut off.
+corner when the window changes. What reaches beyond the screen is cut off. After [`part.set`](#partset) all of this is meant
+within the part of the program.
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
@@ -545,7 +604,8 @@ A key that the program has claimed. When the user turns to another channel while
 
 ### `resize`
 
-The terminal has another size. A scene without `area` and those with `view` adapt by themselves.
+The terminal has another size. A scene without `area` and those with `view` adapt by themselves. A program that has told
+its part with [`part.set`](#partset) knows its size better, and does not hear this.
 
 ```json
 {"jsonrpc":"2.0","method":"resize","params":{"cols":120,"rows":40}}
@@ -655,12 +715,13 @@ are none.
 
 ## Versions
 
-This is version 1 of the protocol. `hello` answers with the version the monitor knows, in `protocol`.
+This is version 2 of the protocol. `hello` answers with the version the monitor knows, in `protocol`.
 
+- Version 2: [`part.set`](#partset) is new.
 - The number grows by one when something is added: a method, a field, a value, an element, an event.
 - What exists keeps its name and its meaning. A program that was written for an older version goes on working.
-- A monitor refuses fields it does not know. So before using something newer than version 1 look at `protocol`, and do
-  without it if the number is lower.
+- A monitor refuses methods and fields it does not know. So before using something newer than version 1 look at `protocol`
+  in the answer of `hello` first, and do without it if the number is lower.
 - Ignore events and fields of answers that you do not know.
 
 ## Recipes for a game

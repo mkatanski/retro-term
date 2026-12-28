@@ -1,6 +1,7 @@
 import { CallBudget, parseStreamMessage, type StreamHeard } from '@shared/api'
 import type { StreamListener } from '../terminal'
 import { createBucket } from './bucket'
+import { createLostCalls } from './lost-calls'
 
 export interface StreamGateOptions {
   /** Seconds. */
@@ -44,7 +45,7 @@ function idOf(text: string): Id | undefined {
 
 /**
  * What programs say through their terminal, on its way to main: bounded, for they can print faster than anybody answers
- * (REMOTE-05), and in order with the text around it (REMOTE-06).
+ * (REMOTE-05), in order with the text around it (REMOTE-06), and with a word where a call is missing (REMOTE-45).
  */
 export function createStreamGate({ now, later, hear, isLive }: StreamGateOptions): StreamGate {
   const waitFor = (heard: Promise<void>): Promise<void> => new Promise((resolve) => {
@@ -59,6 +60,7 @@ export function createStreamGate({ now, later, hear, isLive }: StreamGateOptions
   return {
     channel(id) {
       const [hellos, signs, calls] = [createBucket(HELLOS, now), createBucket(SIGNS, now), new CallBudget(now)]
+      const lost = createLostCalls(now)
       /** Ids of calls that were dropped, by the secret they came with. */
       const dropped = new Map<string, Id[]>()
       let isReportDue = false
@@ -69,6 +71,8 @@ export function createStreamGate({ now, later, hear, isLive }: StreamGateOptions
         if (holdsUp) return waitFor(done)
         done.catch(() => undefined)
       }
+
+      const miss = (session: string, secret: string): void => { void tell(session, { kind: 'gap', secret }, false) }
 
       const report = (session: string, secret: string, ids: readonly Id[]): void => { void tell(session, { kind: 'dropped', secret, ids }, false) }
 
@@ -114,8 +118,12 @@ export function createStreamGate({ now, later, hear, isLive }: StreamGateOptions
           if (kind !== 'call') {
             // What did not fit is no `open` that anybody could read.
             if (data.length < length || !signs.take()) return
+            if (kind === 'open') lost.opened(secret)
+            else if (kind === 'here' && lost.counted(secret, message.number)) miss(session, secret)
             return tell(session, message, kind === 'bye' && isLive(session))
           }
+          // Whatever happens to it now, it has got here.
+          if (lost.called(secret, message.number)) miss(session, secret)
           const isWhole = data.length === length
           if (calls.take(length)) return tell(session, isWhole ? message : { kind: 'long', secret }, isLive(session))
           if (isWhole) drop(session, secret, message.text)

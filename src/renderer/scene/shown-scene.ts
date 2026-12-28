@@ -6,14 +6,16 @@ import { isLit, nextEdge } from './blink'
 import type { Brush } from './brush'
 import { createCast } from './cast'
 import type { CellCover } from './cell-cover'
-import { glowing, writeRun, type GlowingRun, type Run } from './letters'
+import { glowing, writeRun, type CellArea, type GlowingRun, type Run } from './letters'
 import type { Part, PartView } from './parts/part'
 import { createBoard, type Board } from './sonar/tags'
 import { spaceOf, type Space } from './space'
 
-/** How the screen looks at which scenes are shown. The same object for as long as nothing about it changes. */
+/** How the screen looks at which the scenes of one program are shown. The same object for as long as nothing about it changes. */
 export interface Look {
   readonly metrics: GridMetrics
+  /** The cells that they must not leave; null for the whole screen. */
+  readonly part: CellArea | null
   readonly scale: number
   readonly still: boolean
   readonly tube: Tube
@@ -45,8 +47,10 @@ export interface ShownScene {
   update(update: SceneUpdate, t: number): string | null
   /** Draws its elements up to the first that does not fit, and places their texts. */
   draw(round: Round): void
-  /** Tells which cells of the terminal it hides, and how bright its texts are. */
-  cover(cells: CellCover): void
+  /** Instead of draw() while nobody can tell where it belongs: nothing of it is on the screen. */
+  leave(): void
+  /** Tells which cells of the terminal it hides for its program, and how bright its texts are. */
+  cover(cells: CellCover, owner: number): void
   write(grid: CellGrid, isHeld?: (cell: number) => boolean): void
   painted(): void
 }
@@ -87,8 +91,8 @@ export function createShownScene(first: Scene, t: number): ShownScene {
 
   const viewOf = (look: Look): PartView => {
     if (seen?.look !== look) {
-      const { metrics, scale, still, tube } = look
-      seen = { look, view: { space: spaceOf(scene.area, scene.view, metrics), metrics, still, tube, unit: scale } }
+      const { metrics, scale, still, tube, part } = look
+      seen = { look, view: { space: spaceOf(scene.area, scene.view, metrics, part), metrics, still, tube, unit: scale } }
     }
     return seen.view
   }
@@ -153,7 +157,7 @@ export function createShownScene(first: Scene, t: number): ShownScene {
       }
       const { runs, board } = letter(now, look, view, seen, round.letters)
       const shown: number[] = []
-      brush.clipTo(view.space)
+      brush.clipTo(view.space, view.space.walls)
       for (const [index, part] of cast.parts.slice(0, seen.length).entries()) {
         const mark = brush.mark()
         const isSeen = seen[index] === true
@@ -181,11 +185,18 @@ export function createShownScene(first: Scene, t: number): ShownScene {
       if (shown.length !== lit.length || shown.some((index, at) => index !== lit[at])) textVersion += 1
       lit = shown
     },
-    cover(cells) {
+    leave() {
+      if (seen !== null) textVersion += 1
+      seen = null
+      lettering = null
+      lit = []
+      fresh = []
+    },
+    cover(cells, owner) {
       if (seen === null) return
       const { cells: bounds } = seen.view.space
-      if (scene.opaque) cells.hide(bounds)
-      for (const run of litRuns()) cells.write(run, bounds)
+      if (scene.opaque) cells.hide(bounds, owner)
+      for (const run of litRuns()) cells.write(run, bounds, owner)
     },
     write(grid, isHeld) {
       if (seen === null) return

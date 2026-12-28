@@ -1,3 +1,4 @@
+import { marksOf } from '@shared/api'
 import { describe, expect, it } from 'vitest'
 import { PLACEHOLDER } from '../terminal'
 import { createTestSession } from '../terminal/testing'
@@ -79,6 +80,12 @@ describe('SEL-02 words', () => {
     const picture = `${PLACEHOLDER}\u0305\u0305${PLACEHOLDER.repeat(5)}`
     expect(await walk(`a ${picture}b c\r\n${picture}\r\nd`, [0, 0], [...times(3, 'word'), ...times(3, 'word-back')])).toEqual(['0:8', '0:10', '2:0', '0:10', '0:8', '0:0'])
     expect(await walk(`ab ${picture}`, [0, 0], ['line-end'])).toEqual(['0:1'])
+  })
+
+  it('REMOTE-42 so are the marks of a part of the screen', async () => {
+    const [first, last] = marksOf('0123456789abcdef')
+    expect(await walk(`a ${first}b c\r\n${last}\r\nd`, [0, 0], [...times(3, 'word'), ...times(3, 'word-back')])).toEqual(['0:3', '0:5', '2:0', '0:5', '0:3', '0:0'])
+    expect(await walk(`ab ${last}`, [0, 0], ['line-end'])).toEqual(['0:1'])
   })
 
   it('b goes to the beginning of the word, then to the one before', async () => {

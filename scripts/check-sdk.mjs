@@ -11,21 +11,27 @@ const sdk = join(root, 'sdk')
 const FILES = ['LICENSE', 'README.md', 'package.json', 'retro-term.d.mts', 'retro-term.mjs']
 
 /** What a game does: it asks where it is, and goes on when the monitor is not there. */
-const PROGRAM = `import { connect, followMonitor, isRetroTerm } from 'retro-term-sdk'
+const PROGRAM = `import { connect, followMonitor, isRetroTerm, markPart } from 'retro-term-sdk'
 if (isRetroTerm()) throw new Error('This is no Retro-Term')
 const code = await connect({ name: 'game' }).then(() => 'connected', (error) => error.code)
 if (code !== 'OUTSIDE') throw new Error('Expected OUTSIDE, got ' + code)
+// Without tmux it has the whole screen, and there is nothing to mark.
+markPart({ protocol: 1 }, { env: {} })()
 // There is no terminal either, so nobody is asked, and what comes in is what is typed. Then the program ends by itself.
 const { input } = followMonitor({ name: 'game' }, () => { throw new Error('There is no monitor here') })
 let typed = ''
 for await (const keys of input) typed += keys
 if (typed !== 'wasd') throw new Error('Expected wasd, got ' + typed)
 `
-const TYPED = `import { connect, followMonitor, isRetroTerm, type Monitor } from 'retro-term-sdk'
+const TYPED = `import { connect, followMonitor, isRetroTerm, markPart, type Monitor } from 'retro-term-sdk'
 const monitor = isRetroTerm() ? await connect({ name: 'game' }).catch(() => undefined) : undefined
 await monitor?.set({ phosphor: 'green', load: 0.9 })
 // @ts-expect-error there is no such phosphor
 await monitor?.set({ phosphor: 'pink' })
+const takeAway: (() => void) | null | undefined = monitor && markPart(monitor, { env: { TERM: 'tmux-256color' } })
+takeAway?.()
+// @ts-expect-error there is nothing to mark without a monitor
+markPart()
 let light: Monitor | undefined
 const following = followMonitor({ name: 'harbour' }, (found) => { light = found })
 let keys = 0

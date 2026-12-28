@@ -55,6 +55,8 @@ export interface ChannelBankOptions {
   readonly onBell: (channel: Channel) => void
   /** A program wants this on the clipboard, encoded as for decodeClipboard(). */
   readonly onCopy: (channel: Channel, encoded: string) => void
+  /** The text on its screen or the size of that may be another one, also while it is closed and may come back. */
+  readonly onTouched: (channel: Channel) => void
   /** Hears what programs of this channel say to the monitor through their terminal, also while it is closed and may come back. */
   readonly stream: (channel: Channel) => StreamListener
   /** Null: a command has started. */

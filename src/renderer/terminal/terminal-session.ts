@@ -29,6 +29,7 @@ import type { Recoloring } from './recolor-gate'
 import { limitRepeats } from './repeat-limit'
 import { parseFolder, type ReportedFolder } from './reported-folder'
 import { ScreenCapture, type CaptureOptions } from './screen-capture'
+import { MarkWait, type ScreenMarks } from './screen-marks'
 import { Selection } from './selection'
 import { SessionColors } from './session-colors'
 import { ShellMarks } from './shell-marks'
@@ -51,7 +52,7 @@ export interface TerminalSessionOptions {
   readonly recoloring?: Recoloring
 }
 
-export type TerminalEngine = Pick<Terminal, 'parser' | 'buffer' | 'registerMarker' | 'cols' | 'rows' | 'options' | 'onWriteParsed'>
+export type TerminalEngine = Pick<Terminal, 'parser' | 'buffer' | 'registerMarker' | 'cols' | 'rows' | 'options' | 'onWriteParsed' | 'onResize'>
 
 const DEFAULT_SCROLLBACK = 10_000
 const AT_ONCE: Recoloring = { mayChange: () => true, freeCells: () => 0 }
@@ -85,6 +86,7 @@ export class TerminalSession {
   private readonly prompts: PromptHistory
   private readonly marks: ShellMarks
   private readonly flashBudget: FlashBudget
+  private readonly markWait = new MarkWait()
   private readonly workCell: IBufferCell
   private readonly captureHooks: Pick<CaptureOptions, 'overlay' | 'selectedColumns'>
   private readonly cellsInColors = (isAmong: Uint8Array): number => cellsInColors(this.terminal.buffer.active, this.grid, this.workCell, isAmong)
@@ -171,6 +173,11 @@ export class TerminalSession {
     return this.screen.grid
   }
 
+  /** The marks of programs in the picture that `grid` holds: both always belong together. */
+  get screenMarks(): ScreenMarks {
+    return this.screen.marks
+  }
+
   /** The pointer over the terminal as its program wants it, by its name in CSS; null for the usual one. */
   get pointerShape(): PointerShape | null {
     return this.pointerShapes.current
@@ -203,9 +210,17 @@ export class TerminalSession {
     return this.reportedFolder
   }
 
-  /** The program is in the middle of a synchronized update: the buffer is ahead of `grid`, which shows the last whole picture. */
+  /**
+   * The program is in the middle of a synchronized update, or of a page that has not got its marks back yet: the buffer is
+   * ahead of `grid`, which shows the last whole picture.
+   */
   get isUpdating(): boolean {
-    return this.privateModes.isUpdating()
+    return this.privateModes.isUpdating() || Number.isFinite(this.waitsUntil)
+  }
+
+  /** When sync() shows what a page without its marks looks like, though nothing else happens until then; Infinity while there is no such page. */
+  get waitsUntil(): number {
+    return this.markWait.until
   }
 
   /** True while sync() still has something to show, possibly later: keep calling it. */
@@ -244,7 +259,7 @@ export class TerminalSession {
 
   /** Brings `grid` and `cursor` up to date. Call once per frame; true when anything visible changed. */
   sync(): boolean {
-    if ((this.dirty || this.colors.isWaiting) && !this.privateModes.isUpdating()) this.capture()
+    if ((this.dirty || this.colors.isWaiting) && !this.privateModes.isUpdating() && !this.isWaitingForMarks()) this.capture()
     const { changed } = this
     this.changed = false
     this.savedFromUpdate = false
@@ -287,8 +302,9 @@ export class TerminalSession {
     this.colors.setPhosphor(phosphor)
   }
 
-  /** The tube comes to this terminal from something else: whatever its colours are by now, it is no change of colours (COLOR-08). */
+  /** The tube comes to this terminal from something else: whatever its colours are by now, it is no change of colours (COLOR-08), and its last picture is an old one. */
   comeUp(): void {
+    if (this.dirty) this.markWait.skip()
     if (!this.colors.comeUp()) return
     this.dirty = true
     this.quiet = true
@@ -506,8 +522,14 @@ export class TerminalSession {
     this.savedFromUpdate = true
   }
 
+  /** Whoever scrolls, or gets another screen, wants to see that at once. */
+  private isWaitingForMarks(): boolean {
+    return !this.quiet && this.markWait.look(this.screen.marks, this.terminal, this.now())
+  }
+
   private capture(): void {
     const time = this.now()
+    this.markWait.end()
     this.selection.validate()
     // Old text in new colours has not just been written.
     if (this.colors.look(time, this.cellsInColors)) this.quiet = true

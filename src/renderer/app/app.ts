@@ -18,6 +18,7 @@ import { listenForFiles, type ScreenGeometry } from '../input'
 import { createLookUp } from '../look-up'
 import { createPalette } from '../palette'
 import { createSettingsPanel } from '../panel'
+import { createPartWatch, frameOf } from '../parts'
 import { createRemote, holderLines, holderText } from '../remote'
 import { createStage } from '../scene'
 import { createAnnouncer, createMirror } from '../terminal'
@@ -128,6 +129,11 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
       const channel = bank.open.find(({ id }) => id === session)
       return channel === undefined ? null : { number: channel.number, cols: channel.session.grid.cols, rows: channel.session.grid.rows }
     },
+    // The marks are those of the picture that is drawn, and so is the light between them.
+    frameOf: (session, part) => {
+      const channel = bank.open.find(({ id }) => id === session)
+      return channel === undefined ? null : frameOf(channel.session.screenMarks, part)
+    },
     tuned: () => bank.shown.id,
     user: () => store.current,
     cell: () => ({ width: view.metrics.cellWidth, height: view.metrics.cellHeight }),
@@ -225,6 +231,11 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     onHolder: (server) => { osd.tell(holderText(server), (cols) => holderLines(server, cols), now(), HOLDER_SECONDS) },
     onChange: wake,
   })
+  const parts = createPartWatch({
+    now, later,
+    screenOf: (session) => bank.living.find(({ id }) => id === session)?.session.engine ?? null,
+    tell: (session, marks, state) => { bridge.remote.part(session, marks, state) },
+  })
   const bank = createChannels({
     bridge, clock, restored, wake, settings, screens, lifecycle, mirror, status, director, audio, osd, echo, keys,
     page: { setChannel: page.setChannel, setTitle: createLatestOnly({ clock, pause: TITLE_PAUSE, write: page.setTitle }) },
@@ -243,6 +254,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     onOutput: () => { radar.touched(now()) },
     onProgress: () => { tellDock() },
     onCopy: copyForProgram,
+    onTouched: ({ id }) => { if (id !== null) parts.touched(id) },
     stream: (channel) => remote.stream(channel),
   })
   const tellDock = createDockFeed({ clock, progress: () => bank.shown.progress, send: (progress) => { bridge.app.setDockProgress(progress) } })
@@ -550,6 +562,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     radar.touched(now())
     if (screens.shown === 'radar') screens.uncover()
   })
+  bridge.remote.onWatch(parts.watch)
   bridge.remote.onTrusted((servers) => { panel.setServers(servers) })
   void bridge.remote.trusted().then((servers) => { panel.setServers(servers) })
   bridge.shortcuts.onDropDownState((state) => { panel.setDropDownState(state) })

@@ -1,10 +1,12 @@
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { describe, expect, it, vi } from 'vitest'
 import type { Channel } from '../channels'
-import type { ScenePlace } from '@shared/api'
+import { marksOf, type ScenePlace } from '@shared/api'
 import type { Progress } from '../progress'
 import { createFakeStage, scene as sceneOf, type FakeStage } from '../api/testing'
 import { computeLayout, HOUSING } from '../chassis/layout'
+import type { ScreenImage } from '../contracts/pictures'
+import type { CellArea } from '../scene'
 import { createTestSession } from '../terminal/testing'
 import { createScreenPictures } from './screen-pictures'
 
@@ -17,8 +19,8 @@ function setup(patch: Partial<Settings> = {}, reducedMotion = false) {
   const boot = createTestSession(20, 5)
   const scene = { isBooting: false, presentAt: 0, isSearching: false, progress: null as Progress | null }
   const stages: Partial<Record<ScenePlace, FakeStage>> = {}
-  const show = (place: ScenePlace, next?: number): FakeStage => {
-    const stage = createFakeStage(next === undefined ? {} : { next })
+  const show = (place: ScenePlace, next?: number, veiled: readonly CellArea[] = []): FakeStage => {
+    const stage = createFakeStage({ veiled, ...(next === undefined ? {} : { next }) })
     stage.show('1:a', sceneOf('a', { place }), 0)
     stages[place] = stage
     return stage
@@ -27,7 +29,7 @@ function setup(patch: Partial<Settings> = {}, reducedMotion = false) {
   const linked: unknown[] = []
   const lying: unknown[] = []
   const film = { next: NEVER }
-  const images = { visible: vi.fn(() => []), isAnimating: () => true, nextChange: () => film.next }
+  const images = { visible: vi.fn((): readonly ScreenImage[] => []), isAnimating: () => true, nextChange: () => film.next }
   const frame = { grid: boot.session.grid, vectors: null }
   const radarFrame = vi.fn(() => ({ ...frame, vectors: { strokes: new Float32Array(), count: 0, revision: 0 } }))
   const pictureOf = createScreenPictures({
@@ -39,7 +41,7 @@ function setup(patch: Partial<Settings> = {}, reducedMotion = false) {
       fontSize: 18.75, metrics: PANEL, isAnimating: () => false, nextChange: (t) => t + 1,
     },
     radar: { frame: radarFrame, nextChange: (t) => t + 1 / 30 },
-    programs: { stage: (place) => stages[place] ?? null, get covered() { return [{ left: covered.col, top: 0, right: covered.col + 1, bottom: 5 }] } },
+    programs: { stage: (place) => stages[place] ?? null, get covered() { return [{ left: covered.col, top: 0, right: covered.col + 1, bottom: 5 }] }, regionOf: (client) => (client === 1 ? 'nowhere' : 'everywhere') },
     links: { draw: (grid, session, over) => { linked.push(session); if (over !== undefined) lying.push(over.images); return grid } },
     isSearching: () => scene.isSearching,
     view: () => ({ layout: computeLayout({ width: 1283, height: 861 }), form: HOUSING, dpr: 2, fontSize: 25, metrics: TERMINAL }),
@@ -110,6 +112,33 @@ describe('createScreenPictures', () => {
     expect(setup().pictureOf('terminal', 99)).toMatchObject({ next: NEVER, calm: false })
   })
 
+  it('REMOTE-42 pictures wait together with the text that they stand in, while a page has not got its marks back', async () => {
+    const { pictureOf, shell: { feed, clock }, images, film } = setup()
+    const [old, fresh, later]: readonly (readonly ScreenImage[])[] = [[], [], []]
+    const see = async (data: string, seconds = 0) => {
+      await feed(data)
+      clock.time += seconds
+      return pictureOf('terminal', clock.time)
+    }
+    const [first, last] = marksOf('0123456789abcdef')
+    images.visible.mockReturnValue(old ?? [])
+    expect((await see(`${first}${last}game`)).images).toBe(old)
+    // Those that belong to the text to come are there already, but nobody may see them yet.
+    images.visible.mockReturnValue(fresh ?? [])
+    const between = await see('\x1b[2J\x1b[Hshell')
+    expect([between.images, between.grid.chars[2]]).toEqual([old, 'g'])
+    expect(between.images).toBe(old)
+    expect([between.next < clock.time + 1 / 60, between.next > clock.time]).toEqual([true, true])
+    film.next = clock.time + 0.001
+    expect((await see('')).next).toBe(film.next)
+    film.next = NEVER
+    const after = await see('', 1 / 60)
+    expect([after.grid.chars[0], after.next]).toEqual(['s', NEVER])
+    expect(after.images).toBe(fresh)
+    images.visible.mockReturnValue(later ?? [])
+    expect((await see('')).images).toBe(later)
+  })
+
   it('RADAR-05 stands still with the effects off or reduced motion', () => {
     const still = (patch: Partial<Settings>, reducedMotion: boolean): unknown => {
       const { pictureOf, radarFrame } = setup(patch, reducedMotion)
@@ -119,6 +148,26 @@ describe('createScreenPictures', () => {
     expect(still({}, false)).toMatchObject([0, { still: false }])
     expect(still({ effects: 'off' }, false)).toMatchObject([0, { still: true }])
     expect(still({}, true)).toMatchObject([0, { still: true }])
+  })
+
+  it('NFR-08, REMOTE-42 pictures that a scene has let go are faint until they may light up, and the cursor is there at once', () => {
+    const { pictureOf, show, shell } = setup()
+    show('terminal', undefined, [{ left: 0, top: 0, right: 4, bottom: 2 }])
+    const { plates, cursor } = pictureOf('terminal', 0)
+    expect(plates).toMatchObject([{ x: -40, y: 0, width: 40, height: 500 }, { x: 0, y: 0, width: 160, height: 200 }])
+    expect(plates[0]?.light).toBeUndefined()
+    expect(plates[1]?.light).toBeGreaterThan(0)
+    expect(plates[1]?.light).toBeLessThan(0.1)
+    expect(cursor).toBe(shell.session.cursor)
+  })
+
+  it('REMOTE-42 programs with a part of the terminal keep to it there, but have all of the idle screen', () => {
+    const { pictureOf, show } = setup()
+    const [terminal, idle] = [show('terminal'), show('idle')]
+    pictureOf('terminal', 0)
+    pictureOf('radar', 0)
+    expect([1, 2].map((client) => terminal.views[0]?.regionOf?.(client))).toEqual(['nowhere', 'everywhere'])
+    expect(idle.views[0]?.regionOf).toBeUndefined()
   })
 
   it('TERM-13 draws progress above the text, and only on the terminal', () => {

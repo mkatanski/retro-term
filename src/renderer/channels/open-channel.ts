@@ -26,7 +26,7 @@ export interface OpenChannel extends Channel {
 
 type Reports = 'onOutput' | 'onParsed' | 'onTitle' | 'onBell' | 'onCopy' | 'onCommand' | 'onCall' | 'onProgress' | 'onChange'
 
-export interface OpenChannelOptions extends Pick<ChannelBankOptions, 'create' | 'now' | 'callSettings' | 'isSeen' | 'stream' | Reports> {
+export interface OpenChannelOptions extends Pick<ChannelBankOptions, 'create' | 'now' | 'callSettings' | 'isSeen' | 'stream' | 'onTouched' | Reports> {
   readonly number: number
   /** Knows only the shell of this channel. */
   readonly pty: RetroTermBridge['pty']
@@ -46,7 +46,7 @@ const SOFT_RESET = '\x1b[!p'
 
 /** One shell with its terminal, its pictures and its calls. */
 export function createOpenChannel(options: OpenChannelOptions): OpenChannel {
-  const { now, pacer, pty, callSettings, isSeen, isStray, onOutput, onParsed, onTitle, onBell, onCopy, onCommand, onCall, onProgress, onChange, onEnded } = options
+  const { now, pacer, pty, callSettings, isSeen, isStray, onOutput, onParsed, onTitle, onBell, onCopy, onCommand, onCall, onProgress, onChange, onTouched, onEnded } = options
   const { session, images } = options.create(options.number)
   let { number, shell } = options
   let id: string | null = null
@@ -177,7 +177,11 @@ export function createOpenChannel(options: OpenChannelOptions): OpenChannel {
 
   const progress = watchProgress({ session, now, onChange: () => { onProgress(channel) } })
 
+  const { engine } = session
+  const touches = [engine.onWriteParsed(() => { onTouched(channel) }), engine.onResize(() => { onTouched(channel) })]
+
   const stops = [
+    ...touches.map((touch) => () => { touch.dispose() }),
     onInput((data) => {
       // The key that closes it goes nowhere: there is no shell any more.
       if (state === 'failed' && isTyped(data)) onEnded(channel, exitCode)

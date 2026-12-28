@@ -1,3 +1,4 @@
+import { marksOf } from '@shared/api'
 import { describe, expect, it } from 'vitest'
 import { paletteColor } from '../terminal'
 import { createTestSession, type TestSession } from '../terminal/testing'
@@ -25,6 +26,14 @@ describe('findLink', () => {
     expect(link).toEqual({ target: 'https://a.bc/1234日本', isHidden: false, parts: [{ row: 0, from: 2, to: 10 }, { row: 1, from: 0, to: 9 }, { row: 2, from: 0, to: 4 }] })
     expect(at(test, 9, 1)).toBeNull()
     for (const [col, row] of [[2, 0], [9, 0], [8, 1], [0, 2], [3, 2]] as const) expect(at(test, col, row)).toEqual(link)
+  })
+
+  it('REMOTE-42 an address ends at the mark of a part of the screen, as at a blank', async () => {
+    const [first, last] = marksOf('0123456789abcdef')
+    const test = createTestSession(40, 5)
+    await test.feed(`${first}${A}${last}b`)
+    expect(at(test, 1, 0)).toEqual({ target: A, isHidden: false, parts: [{ row: 0, from: 1, to: 1 + A.length }] })
+    expect([at(test, 0, 0), at(test, 1 + A.length, 0)]).toEqual([null, null])
   })
 
   it('LINK-01 does not join rows that the program has not wrapped', async () => {

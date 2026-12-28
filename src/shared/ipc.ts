@@ -1,4 +1,4 @@
-import type { ApiAnswer, ApiNotice, ApiRequest, RemoteHolder, RemoteQuestion, RemoteVerdict, StreamHeard, TrustedServer } from './api'
+import type { ApiAnswer, ApiNotice, ApiRequest, PartState, PartWatch, RemoteHolder, RemoteQuestion, RemoteVerdict, StreamHeard, TrustedServer } from './api'
 import type { CommandId, MenuCommand } from './commands'
 import type { ScriptAnswer, ScriptRequest } from './scripting'
 import type { Settings } from './settings'
@@ -59,6 +59,8 @@ export const IPC = {
   remoteTrusted: 'remote:trusted',
   remoteTrustedChanged: 'remote:trusted-changed',
   remoteForget: 'remote:forget',
+  remoteWatch: 'remote:watch',
+  remotePart: 'remote:part',
   scriptRequest: 'script:request',
   scriptAnswer: 'script:answer',
 } as const
@@ -342,6 +344,10 @@ export interface RetroTermBridge {
     onTrusted(listener: (servers: readonly TrustedServer[]) => void): Unsubscribe
     /** Takes one off that list, by its `id`, or all. Counts at once, also for what has the monitor (REMOTE-25). */
     forget(server: number | 'all'): void
+    /** Which parts of a channel main wants to know of, whenever that changes (docs/PRD-remote.md, 4.5). */
+    onWatch(listener: (watch: PartWatch) => void): Unsubscribe
+    /** Where the part with these marks is now. Told once for each one that is watched, and then whenever it changes. */
+    part(session: string, marks: string, state: PartState): void
   }
   /** Scripts of the user (SCRIPT-02). Main has checked who they are and what they want; one request at a time. */
   readonly script: {

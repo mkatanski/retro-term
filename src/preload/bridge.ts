@@ -168,6 +168,10 @@ export function createBridge(ipc: RendererIpc, files: FilePaths): RetroTermBridg
       forget: (server) => {
         ipc.send(IPC.remoteForget, server)
       },
+      onWatch: (listener) => listen(IPC.remoteWatch, listener),
+      part: (session, marks, state) => {
+        ipc.send(IPC.remotePart, session, marks, state)
+      },
     },
     script: {
       onRequest: onScript,

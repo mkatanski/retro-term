@@ -43,14 +43,24 @@ export class Swing {
     this.#turn(tile, UP)
   }
 
-  /** It may not rise now. What little it does all the same is neither a rise nor, after that, a fall. */
-  keepDown(tile: number): void {
+  /**
+   * It may not rise now. What little it does all the same is neither a rise nor, after that, a fall. `low`: from where it
+   * is counted, when it has risen a little already.
+   */
+  keepDown(tile: number, low = this.lowOf(tile)): void {
     this.#ways[tile] = DOWN
+    this.#lows[tile] = Math.min(this.lowOf(tile), low)
   }
 
   /** From here on the level is what counts, whatever was before. */
   rest(tile: number): void {
     this.#turn(tile, RESTS)
+  }
+
+  /** The light has changed by so much for a reason that does not count: the way it goes from there does. */
+  shift(tile: number, change: number): void {
+    this.#lows[tile] = (this.#lows[tile] ?? 0) + change
+    this.#highs[tile] = (this.#highs[tile] ?? 0) + change
   }
 
   /** Follows the level that is shown. True when that is a fall that counts. */

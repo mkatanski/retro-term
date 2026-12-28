@@ -1,6 +1,11 @@
+import type { PhosphorId } from '@shared/settings'
 import { CellFlag, createCellGrid, type CellGrid } from '../contracts/cell-grid'
 import { STROKE_FLOATS } from '../contracts/pictures'
 import type { GridMetrics } from '../contracts/render'
+import { PHOSPHORS, type LinearRgb } from '../gpu/phosphor'
+import type { CellColors } from '../gpu/text/cell-colors'
+import { CellColorCache } from '../gpu/text/cell-style'
+import { luminance } from '../gpu/text/color-space'
 import type { StageFrame } from './stage'
 
 /** One place on the screen is two cells wide and one tall. */
@@ -17,34 +22,103 @@ export function brightTerminal({ cols, rows }: GridMetrics): CellGrid {
   return grid
 }
 
-/** The mean light of each place on the screen, 0..1, with the strokes and the text that shines. */
-export function lightOf({ grid, vectors }: StageFrame, { cols, rows, cellWidth, cellHeight, originX, originY }: GridMetrics): Float64Array {
-  const across = cols / PLACE_COLS
-  const area = PLACE_COLS * cellWidth * cellHeight
-  const light = new Float64Array(across * rows)
-  const add = (x: number, y: number, amount: number): void => {
-    const col = Math.floor((x - originX) / cellWidth / PLACE_COLS)
-    const row = Math.floor((y - originY) / cellHeight)
-    if (col >= 0 && row >= 0 && col < across && row < rows) light[row * across + col] = (light[row * across + col] ?? 0) + amount / area
-  }
-  for (let index = 0; index < (vectors?.count ?? 0); index += 1) {
-    const [x0 = 0, y0 = 0, x1 = 0, y1 = 0, width = 0, lit = 0] = vectors?.strokes.subarray(index * STROKE_FLOATS, (index + 1) * STROKE_FLOATS) ?? []
-    const reach = Math.hypot(x1 - x0, y1 - y0)
-    const length = Math.max(width, reach)
-    const steps = Math.ceil(length / 4)
-    // A stroke is as wide as three lines side by side.
-    const [sideX, sideY] = reach === 0 ? [0, 0] : [((y0 - y1) / reach) * (width / 3), ((x1 - x0) / reach) * (width / 3)]
-    for (const side of [-1, 0, 1]) {
-      for (let step = 0; step < steps; step += 1) {
-        const at = (step + 0.5) / steps
-        add(x0 + (x1 - x0) * at + side * sideX, y0 + (y1 - y0) * at + side * sideY, ((length * width) / steps / 3) * Math.min(1, 0.8 * lit))
-      }
+/**
+ * Light of a stroke on the screen in parts of that of text, which has 0.8: the pen is dimmer and has the dim colour at
+ * first, and is hot beyond 1. Measured on all five tubes, see the lab scene `scene-light`.
+ */
+const shineOf = (light: number): number => (light <= 1 ? 0.8 * light * (0.45 + 0.55 * light) : 0.8 + 0.61 * (light - 1) - 0.24 * (light - 1) ** 2)
+/** CSS px between two places where the light is taken. */
+const PITCH = 2.5
+/** Share of its cell that a letter covers. A bold one covers hardly more, but has more light. */
+const INK = 0.1875
+/** The same of surfaces. */
+const SOLID: ReadonlyMap<string, number> = new Map([['█', 1], ['▄', 0.5], ['▀', 0.5], ['▒', 0.5], ['░', 0.25], ['▓', 0.75]])
+const colours = new CellColorCache()
+
+/** What makes the field of a cell shine: colours of its own, or that it has changed places with the text. */
+const SHINES = CellFlag.DefaultBg | CellFlag.Inverse | CellFlag.Selected
+
+interface Samples {
+  readonly samples: Float32Array
+  readonly across: number
+  readonly down: number
+  readonly originX: number
+  readonly originY: number
+  readonly stepX: number
+  readonly stepY: number
+}
+
+/** As the shader does it: a capsule with a soft edge, and the brightest light stays. */
+function drawStroke(strokes: Float32Array, at: number, { samples, across, down, originX, originY, stepX, stepY }: Samples): void {
+  const [x0, y0, x1, y1] = [strokes[at] ?? 0, strokes[at + 1] ?? 0, strokes[at + 2] ?? 0, strokes[at + 3] ?? 0]
+  const reach = Math.max(1, strokes[at + 4] ?? 0) / 2 + 0.5
+  const shine = shineOf(strokes[at + 5] ?? 0)
+  const [dx, dy] = [x1 - x0, y1 - y0]
+  const square = dx * dx + dy * dy
+  const room = Math.abs(dy) < 1e-6 ? Number.POSITIVE_INFINITY : (reach * Math.sqrt(square)) / Math.abs(dy)
+  const last = Math.min(down - 1, Math.floor((Math.max(y0, y1) + reach - originY) / stepY - 0.5))
+  for (let row = Math.max(0, Math.ceil((Math.min(y0, y1) - reach - originY) / stepY - 0.5)); row <= last; row += 1) {
+    const y = originY + (row + 0.5) * stepY
+    // Where the line passes this row, with as much on both sides as the pen may cover there.
+    const middle = room === Number.POSITIVE_INFINITY ? x0 : x0 + ((y - y0) * dx) / dy
+    const left = Math.max(Math.min(x0, x1) - reach, middle - room)
+    const right = Math.min(Math.max(x0, x1) + reach, middle + room)
+    const end = Math.min(across - 1, Math.floor((right - originX) / stepX - 0.5))
+    for (let col = Math.max(0, Math.ceil((left - originX) / stepX - 0.5)); col <= end; col += 1) {
+      const x = originX + (col + 0.5) * stepX
+      const along = square === 0 ? 0 : Math.min(1, Math.max(0, ((x - x0) * dx + (y - y0) * dy) / square))
+      const [awayX, awayY] = [x - x0 - dx * along, y - y0 - dy * along]
+      const light = shine * Math.min(1, Math.max(0, reach - Math.sqrt(awayX * awayX + awayY * awayY)))
+      const sample = row * across + col
+      if (light > (samples[sample] ?? 0)) samples[sample] = light
     }
   }
-  grid.flags.forEach((flags, cell) => {
-    if ((flags & CellFlag.Inverse) !== 0) add(originX + ((cell % cols) + 0.5) * cellWidth, originY + (Math.floor(cell / cols) + 0.5) * cellHeight, 0.65 * cellWidth * cellHeight)
-  })
-  return light.map((value) => Math.min(1, value))
+}
+
+/**
+ * The mean light of each place on the screen, 1 is the brightest text and a little more, the way the tube shows it: where
+ * strokes and text lie upon each other the brightest one counts, not their sum.
+ */
+export function lightOf({ grid, vectors }: StageFrame, { cols, rows, cellWidth, cellHeight, originX, originY }: GridMetrics, id: PhosphorId = 'p7'): Float64Array {
+  const phosphor = PHOSPHORS[id]
+  const [wide, tall] = [Math.max(1, Math.round(cellWidth / PITCH)), Math.max(1, Math.round(cellHeight / PITCH))]
+  const [stepX, stepY] = [cellWidth / wide, cellHeight / tall]
+  const [across, down, each] = [cols * wide, rows * tall, wide * tall]
+  const samples = new Float32Array(across * down)
+  /** How bright the glyph and the field are, by their colours: there are few of them. */
+  const known = new Map<CellColors, readonly [number, number]>()
+  const levelsOf = (colors: CellColors): readonly [number, number] => {
+    const levelOf = (light: LinearRgb | null): number => (light === null ? 0 : (0.8 * luminance(light)) / luminance(phosphor.text))
+    const levels = known.get(colors) ?? [levelOf(colors.glyph), levelOf(colors.field)] as const
+    known.set(colors, levels)
+    return levels
+  }
+  for (let cell = 0; cell < cols * rows; cell += 1) {
+    const char = grid.chars[cell] ?? ''
+    const flags = grid.flags[cell] ?? 0
+    const isBlank = char === '' || char === ' ' || (flags & CellFlag.Invisible) !== 0
+    if (isBlank && (flags & SHINES) === CellFlag.DefaultBg) continue
+    const share = isBlank ? 0 : SOLID.get(char) ?? INK
+    const [ink, paper] = levelsOf(colours.colorsOf(grid, cell, SOLID.has(char), phosphor))
+    const first = Math.floor(cell / cols) * tall * across + (cell % cols) * wide
+    for (let down = 0, at = 0; down < tall; down += 1) {
+      for (let col = 0; col < wide; col += 1, at += 1) samples[first + down * across + col] = (at * 7) % each < share * each ? ink : paper
+    }
+  }
+  const strokes = vectors?.strokes ?? new Float32Array(0)
+  for (let from = 0; from < (vectors?.count ?? 0) * STROKE_FLOATS; from += STROKE_FLOATS) {
+    drawStroke(strokes, from, { samples, across, down, originX, originY, stepX, stepY })
+  }
+  const places = cols / PLACE_COLS
+  const light = new Float64Array(places * rows)
+  for (let row = 0, at = 0; row < down; row += 1) {
+    const first = Math.floor(row / tall) * places
+    for (let col = 0; col < across; col += 1, at += 1) {
+      const place = first + Math.floor(col / wide / PLACE_COLS)
+      light[place] = (light[place] ?? 0) + (samples[at] ?? 0) / each / PLACE_COLS
+    }
+  }
+  return light
 }
 
 export interface FlashMeter {
@@ -65,7 +139,8 @@ const AT_ONCE = 0.1
  */
 export function createFlashMeter({ cols, rows, cellWidth, cellHeight }: GridMetrics): FlashMeter {
   const CHANGE = 0.1
-  const BRIGHT = 0.8
+  /** 0.8 of the brightest light: text has less than that on every tube, see `shineOf`. */
+  const BRIGHT = 0.92
   const across = cols / PLACE_COLS
   const area = PLACE_COLS * cellWidth * cellHeight
   const [wide, tall] = [Math.min(across, Math.round(FIELD.width / (PLACE_COLS * cellWidth))), Math.min(rows, Math.round(FIELD.height / cellHeight))]

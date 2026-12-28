@@ -10,7 +10,7 @@ export interface FakeStage extends Stage {
 }
 
 /** A stage that remembers what it was told, and marks its frames with a stroke for each scene. */
-export function createFakeStage(options: { readonly refusal?: string; readonly next?: number; readonly covered?: readonly CellArea[] } = {}): FakeStage {
+export function createFakeStage(options: { readonly refusal?: string; readonly next?: number; readonly covered?: readonly CellArea[]; readonly veiled?: readonly CellArea[] } = {}): FakeStage {
   const scenes = new Map<string, Scene>()
   const log: string[] = []
   const views: StageView[] = []
@@ -41,6 +41,9 @@ export function createFakeStage(options: { readonly refusal?: string; readonly n
       return { grid: { ...under }, vectors: { strokes: new Float32Array(8 * scenes.size), count: scenes.size, revision: log.length } }
     },
     covered: options.covered ?? [],
+    veiled: options.veiled ?? [],
+    // Another place for each owner.
+    shownIn: (owner) => ({ left: owner, top: 6, right: 80, bottom: 18 }),
     reset(t) {
       log.push(`reset ${t}`)
     },

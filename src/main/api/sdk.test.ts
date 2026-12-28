@@ -4,7 +4,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { API_ERRORS, type ApiCall } from '@shared/api'
+import { API_ERRORS, API_PROTOCOL, type ApiCall } from '@shared/api'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { connect, isRetroTerm, RetroTermError, type Monitor } from '../../../sdk/retro-term.mjs'
 import { FAKE_STATE } from './fake-page'
@@ -56,8 +56,8 @@ describe('API-09 the client for Node', () => {
     const { env } = api.shell()
     expect(isRetroTerm(env)).toBe(true)
     const monitor = await connect({ name: 'game', env })
-    expect(api.page.calls).toEqual([{ method: 'hello', name: 'game' }])
-    expect([monitor.protocol, monitor.isOpen]).toEqual([1, true])
+    expect(api.page.calls).toEqual([{ method: 'hello', name: 'game', part: null }])
+    expect([monitor.protocol, monitor.isOpen]).toEqual([API_PROTOCOL, true])
     expect(monitor.state).toMatchObject(FAKE_STATE)
     await monitor.close()
     expect(monitor.isOpen).toBe(false)

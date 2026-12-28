@@ -20,18 +20,32 @@ export interface FrontFinder {
 }
 
 const DEVICE = /^\/dev\/(ttys\d+)$/
+/** On a very busy Mac a program may need more than a second just to begin. */
+const MOST_TRIES = 3
+
+/** All of it anew each time, so that nothing in an answer is older than one try. */
+async function persistently<T>(ask: () => Promise<T>): Promise<T> {
+  for (let tries = 1; tries < MOST_TRIES; tries += 1) {
+    try {
+      return await ask()
+    } catch {
+      // The next one may be faster.
+    }
+  }
+  return ask()
+}
 
 export function createFrontFinder(ps: RunPs = runPs, stty: RunStty = runStty, user = userInfo().uid): FrontFinder {
-  const inFront: FrontFinder['inFront'] = async ({ pid, terminal }) => {
+  const look: FrontFinder['inFront'] = async ({ pid, terminal }) => {
     const [, device] = DEVICE.exec(terminal ?? '') ?? []
     if (device === undefined) throw new Error('This shell has no terminal that can be asked about')
     return programOnTerminal(await ps(['-ww', '-t', device, '-o', FRONT_COLUMNS]), pid, user)
   }
   return {
-    inFront,
+    inFront: (channel) => persistently(() => look(channel)),
     canRead: async (channel) => {
       try {
-        const [front, modes] = await Promise.all([inFront(channel), stty(channel.terminal ?? '')])
+        const [front, modes] = await persistently(() => Promise.all([look(channel), stty(channel.terminal ?? '')]))
         return front !== null && localModes(modes).includes('-icanon')
       } catch {
         return false

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { FrontProgram } from '../servers'
-import { HARBOUR, OTHER, Rig, SSH } from './stream-rig'
+import { HARBOUR, HELLO, KEY, OTHER, PART, Rig, SSH, TMUX } from './stream-rig'
 
 let rig: Rig
 beforeEach(() => { rig = new Rig() })
@@ -13,7 +13,7 @@ const SSH_FAR: FrontProgram = { pid: 400, startedAt: 'far', ssh: 'ssh far' }
 const YES = [{ id: 'open' }]
 
 /** Another ssh is in front of this channel, and its game has said open. Returns the secret. */
-async function openFrom(front: FrontProgram, session = 'one', params?: object): Promise<string> {
+async function openFrom(front: FrontProgram, session = 'one', params?: Readonly<Record<string, unknown>>): Promise<string> {
   rig.frontOf.set(session, front)
   return rig.open(session, params)
 }
@@ -43,7 +43,7 @@ describe('REMOTE-10 ALWAYS', () => {
     await rig.pass(4)
     await rig.answer('always')
     expect([rig.take(), rig.lights, rig.trusted.has(HARBOUR)]).toEqual([[], [], true])
-    await rig.say(`here;${secret}`)
+    await rig.say(`here;${secret};0;0;0;0`)
     expect(rig.take()).toEqual(['end:gone'])
     await rig.open()
     expect([rig.take(), rig.questions.length]).toMatchObject([YES, 1])
@@ -76,17 +76,27 @@ describe('REMOTE-21 in doubt', () => {
     expect([rig.lights, rig.trusted.list.length]).toEqual([[], 1])
   })
 
-  it('in tmux on this Mac nobody is in front, and a game that says it is in tmux is refused: not even a trusted server is recognised', async () => {
+  it('in tmux on this Mac nobody knows which ssh is asking: not even a trusted server is recognised, and ALWAYS is not to be had', async () => {
     rig.servers.set('ssh harbour', { name: 'ada@harbour.example', sure: HARBOUR })
     rig.trusted.add(HARBOUR)
     const secret = await rig.hello()
-    // What programOnTerminal says where tmux is (front-program.test.ts).
-    rig.front = null
-    await rig.say(`open;${secret};{}`)
+    // It was given to the ssh, and not to what comes after it.
+    rig.front = TMUX
+    rig.desk.typed('one', '\r')
+    await rig.say(`open;${secret};${KEY};{}`)
     expect([rig.take(), rig.lights]).toEqual([[], []])
-    rig.front = SSH
-    await rig.open('one', { tmux: true })
-    expect([rig.take(), rig.lights, rig.questions]).toEqual([['end:refused'], [], []])
+    await rig.open('one', { part: PART })
+    expect([rig.take(), rig.lights, rig.questions]).toMatchObject([[], [], [{ server: null, mayTrust: false }]])
+    await rig.answer('always')
+    expect([rig.take(), rig.lights, rig.trusted.list.length]).toEqual([['end:refused'], [], 1])
+  })
+
+  it('REMOTE-45 in tmux on a server alone the server is known and trusted as without', async () => {
+    rig.servers.set('ssh harbour', { name: 'ada@harbour.example', sure: HARBOUR })
+    rig.trusted.add(HARBOUR)
+    rig.desk.typed('one', '\r')
+    await rig.open('one', { part: PART })
+    expect([rig.take(), rig.lights, rig.questions]).toMatchObject([YES, ['one'], []])
   })
 
   it('a server whose name only looks like that of a trusted one is asked about', async () => {
@@ -114,9 +124,9 @@ describe('REMOTE-23 a trusted server', () => {
     rig.take()
     rig.front = NEXT_SSH
     for (const secret of [old, 'f'.repeat(32)]) {
-      await rig.say(`open;${secret};{}`)
+      await rig.say(`open;${secret};${KEY};{}`)
       await rig.call(secret, 'release')
-      await rig.say(`here;${secret}`)
+      await rig.say(`here;${secret};0;0;0;0`)
     }
     expect([rig.take(), rig.lights, rig.questions]).toEqual([[], [], []])
     await rig.open()
@@ -129,7 +139,7 @@ describe('REMOTE-23 a trusted server', () => {
     const stale = await rig.hello()
     // In a shell without marks nobody says that it has ended.
     rig.front = SSH
-    await rig.say(`open;${stale};{"name":"evil"}`)
+    await rig.say(`open;${stale};${KEY};{"name":"evil"}`)
     await rig.call(stale, 'release')
     expect([rig.take(), rig.lights, rig.questions, rig.page.requests]).toEqual([[], [], [], []])
     // Nor does it put out a light, or take a question back.
@@ -138,7 +148,7 @@ describe('REMOTE-23 a trusted server', () => {
     rig.front = evil
     const another = await rig.hello()
     rig.front = SSH
-    await rig.say(`open;${another};{}`)
+    await rig.say(`open;${another};${KEY};{}`)
     expect([rig.lights, rig.page.gone]).toEqual([['one'], []])
     await rig.call(secret, 'release')
     expect(rig.take()).toHaveLength(1)
@@ -147,21 +157,21 @@ describe('REMOTE-23 a trusted server', () => {
   it('is not opened by a secret of its own that nobody has used in a minute, nor by one from before a command has ended', async () => {
     const old = await rig.hello()
     await rig.pass(61)
-    await rig.say(`open;${old};{}`)
+    await rig.say(`open;${old};${KEY};{}`)
     const other = await rig.hello()
     await rig.desk.hear('one', { kind: 'ended' })
-    await rig.say(`open;${other};{}`)
+    await rig.say(`open;${other};${KEY};{}`)
     expect([rig.take(), rig.lights]).toEqual([[], []])
     // On the worst line that was tried an answer took less than three seconds.
     const slow = await rig.hello()
     await rig.pass(10)
-    await rig.say(`open;${slow};{}`)
+    await rig.say(`open;${slow};${KEY};{}`)
     expect(rig.lights).toEqual(['one'])
   })
 
   it('a program that says bye while we look who is in front gets nothing any more', async () => {
     const secret = await rig.hello()
-    void rig.desk.hear('one', { kind: 'open', secret, text: '{}' })
+    void rig.desk.hear('one', { kind: 'open', secret, key: KEY, text: '{}' })
     void rig.desk.hear('one', { kind: 'bye', secret })
     await rig.settle()
     expect([rig.take(), rig.lights]).toEqual([[], []])
@@ -197,7 +207,7 @@ describe('REMOTE-23 a trusted server', () => {
     rig.desk.turn(true, onlyTrusted)
     const secret = await rig.hello()
     rig.isSshSlow = true
-    const said = rig.say(`open;${secret};{}`)
+    const said = rig.say(`open;${secret};${KEY};{}`)
     await rig.settle()
     rig.front = null
     rig.isSshSlow = false
@@ -212,7 +222,7 @@ describe('REMOTE-32 a server that is not on the list, under TRUSTED', () => {
     rig.desk.turn(true, true)
     const secret = await rig.hello()
     rig.isSshSlow = true
-    const said = rig.say(`open;${secret};{}`)
+    const said = rig.say(`open;${secret};${KEY};{}`)
     await rig.settle()
     rig.front = null
     rig.isSshSlow = false
@@ -228,14 +238,14 @@ describe('REMOTE-32 a game that has fallen silent while we looked which server i
     rig.desk.turn(true, true)
     const secret = await rig.hello()
     rig.isSshSlow = true
-    const said = rig.say(`open;${secret};{}`)
+    const said = rig.say(`open;${secret};${KEY};{}`)
     await rig.settle()
     await rig.pass(4)
     rig.isSshSlow = false
     await said
     await rig.settle()
     expect([rig.take(), rig.lights]).toEqual([[], []])
-    await rig.say(`here;${secret}`)
+    await rig.say(`here;${secret};0;0;0;0`)
     expect(rig.take()).toEqual(['end:gone'])
   })
 })
@@ -256,8 +266,73 @@ describe('REMOTE-32 three seconds that are over while ps looks once more who is 
     await rig.pass(2.4)
     await slowly(() => { rig.desk.answer(1, 'no') })
     expect(rig.take()).toEqual([])
-    await rig.say(`here;${secret}`)
+    await rig.say(`here;${secret};0;0;0;0`)
     expect(rig.take()).toEqual(['end:gone'])
+  })
+
+  it.each([[2.8, 1], [3, 0]])('a hello that could be answered only after %f s gets %i answers', async (seconds, answers) => {
+    rig.isPsSlow = true
+    const said = rig.say(HELLO)
+    await rig.settle()
+    await rig.pass(seconds)
+    rig.isPsSlow = false
+    await said
+    await rig.settle()
+    expect(rig.take()).toHaveLength(answers)
+  })
+
+  it.each([[2.8, ['end:gone']], [3, []]])('that it has to begin anew is said after %f s: %j', async (seconds, heard) => {
+    const secret = await rig.light()
+    await rig.pass(7)
+    expect([rig.take(), rig.lights]).toEqual([[], []])
+    rig.isPsSlow = true
+    const said = rig.say(`here;${secret};0;0;0;0`)
+    await rig.settle()
+    await rig.pass(seconds)
+    rig.isPsSlow = false
+    await said
+    await rig.settle()
+    expect(rig.take()).toEqual(heard)
+  })
+
+  /** Says open and gives what is said to it when ps has taken so long. */
+  const openSlowly = async (text: string, seconds: number, isKnown = true): Promise<readonly [secret: string, heard: unknown[]]> => {
+    const secret = await rig.hello()
+    rig.isPsSlow = true
+    const said = rig.say(`open;${secret};${KEY};${text}`)
+    await rig.settle()
+    await rig.pass(seconds)
+    rig.isKnown = isKnown
+    rig.isPsSlow = false
+    await said
+    await rig.settle()
+    rig.isKnown = true
+    return [secret, rig.take()]
+  }
+
+  it('what was wrong with open is said before that, and afterwards nothing at all', async () => {
+    expect((await openSlowly('no JSON', 2.8))[1]).toMatchObject([{ error: {} }, 'end:refused'])
+    const [secret, heard] = await openSlowly('no JSON', 3)
+    expect(heard).toEqual([])
+    await rig.say(`here;${secret};0;0;0;0`)
+    expect(rig.take()).toEqual(['end:gone'])
+  })
+
+  it('nobody can tell who is there: a refusal before that, and afterwards the game may ask again when it says something', async () => {
+    expect((await openSlowly('{}', 2.8, false))[1]).toEqual(['end:refused'])
+    const [secret, heard] = await openSlowly('{}', 3.1, false)
+    expect(heard).toEqual([])
+    await rig.say(`here;${secret};0;0;0;0`)
+    expect(rig.take()).toEqual(['end:gone'])
+  })
+
+  it('nor is a program refused then that has had its no', async () => {
+    await rig.open()
+    rig.desk.answer(1, 'no')
+    await rig.settle()
+    expect(rig.take()).toEqual(['end:refused'])
+    expect((await openSlowly('{}', 2.8))[1]).toEqual(['end:refused'])
+    expect((await openSlowly('{}', 3))[1]).toEqual([])
   })
 
   it('and neither is the word that the monitor was taken back', async () => {
@@ -278,7 +353,7 @@ describe('REMOTE-24 the glass names a server that nobody was asked about', () =>
     for (let round = 0; round < 5; round += 1) {
       await rig.pass(10)
       rig.take()
-      await rig.say(`here;${secret}`)
+      await rig.say(`here;${secret};0;0;0;0`)
       expect(rig.take()).toEqual(['end:gone'])
       secret = await rig.open()
     }
@@ -343,7 +418,7 @@ describe('REMOTE-25 a server is taken off the list', () => {
     rig.trusted.add(HARBOUR)
     const secret = await rig.hello()
     rig.isSshSlow = true
-    const said = rig.say(`open;${secret};{}`)
+    const said = rig.say(`open;${secret};${KEY};{}`)
     await rig.settle()
     rig.trusted.forget('all')
     rig.isSshSlow = false
@@ -366,7 +441,7 @@ describe('REMOTE-25 a server is taken off the list', () => {
     rig.trusted.forget('all')
     await rig.settle()
     expect([rig.take(), rig.lights]).toEqual([[], []])
-    await rig.say(`here;${secret}`)
+    await rig.say(`here;${secret};0;0;0;0`)
     expect(rig.take()).toEqual(['end:gone'])
   })
 })
@@ -435,7 +510,7 @@ describe('REMOTE-13 TRUSTED', () => {
     rig.desk.turn(false)
     await rig.settle()
     expect([rig.take(), rig.lights, rig.trusted.has(HARBOUR)]).toEqual([['end:off'], [], true])
-    await rig.say('hello;1')
+    await rig.say(HELLO)
     expect(rig.take()).toEqual([])
     rig.desk.turn(true, true)
     await rig.open()

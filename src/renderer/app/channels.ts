@@ -53,6 +53,8 @@ export interface ChannelsOptions {
   readonly onProgress: () => void
   /** A program of any channel wants this on the clipboard: see decodeClipboard(). */
   readonly onCopy: (channel: Channel, encoded: string) => void
+  /** The screen of a channel may be another one, on the tube or not (docs/PRD-remote.md, 4.5). */
+  readonly onTouched: (channel: Channel) => void
   /** What programs say to the monitor through their terminal (docs/PRD-remote.md). */
   readonly stream: (channel: Channel) => StreamListener
 }
@@ -181,6 +183,7 @@ export function createChannels(options: ChannelsOptions): ChannelBank {
       wake()
     },
     onCopy: options.onCopy,
+    onTouched: options.onTouched,
     stream: options.stream,
     onCommand: (channel, exitCode) => {
       if (channel !== bank.shown) return

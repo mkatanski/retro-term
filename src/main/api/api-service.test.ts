@@ -42,7 +42,7 @@ describe('the interface on a real socket', () => {
     const client = connect(socket)
     client.call(1, 'hello', { token, name: 'test' })
     client.call(2, 'osd.show', { label: 'ZAŻÓŁĆ' })
-    expect(await client.receive(2)).toMatchObject([{ id: 1, result: { protocol: 1, cols: 80 } }, { id: 2, result: null }])
+    expect(await client.receive(2)).toMatchObject([{ id: 1, result: { protocol: 2, cols: 80 } }, { id: 2, result: null }])
     expect(api.page.requests).toMatchObject([{ session: 'one', call: { name: 'test' } }, { session: 'one', call: { label: 'ZAŻÓŁĆ' } }])
     api.tellAll({ name: 'resize', cols: 90, rows: 30 })
     expect((await client.receive(3))[2]).toEqual({ jsonrpc: '2.0', method: 'resize', params: { cols: 90, rows: 30 } })
@@ -82,12 +82,12 @@ describe('the interface on a real socket', () => {
     // Another shell has nothing to do with it.
     const other = connect(socket)
     other.call(1, 'hello', { token: api.shell('two').token })
-    expect(await other.receive(1)).toMatchObject([{ id: 1, result: { protocol: 1 } }])
+    expect(await other.receive(1)).toMatchObject([{ id: 1, result: { protocol: 2 } }])
 
     api.service.rest('one', false)
     const back = connect(socket)
     back.call(1, 'hello', { token })
-    expect(await back.receive(1)).toMatchObject([{ id: 1, result: { protocol: 1 } }])
+    expect(await back.receive(1)).toMatchObject([{ id: 1, result: { protocol: 2 } }])
   })
 
   it('API-02 a shell that has ended takes its programs and its token along', async () => {

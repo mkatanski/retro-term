@@ -65,6 +65,7 @@ async function setup() {
     onOutput: note('output'),
     onProgress: note('progress'),
     onCopy: () => undefined,
+    onTouched: () => undefined,
     stream: () => ({ said: () => undefined, ended: () => undefined, reset: () => undefined }),
   })
   void bank.start()

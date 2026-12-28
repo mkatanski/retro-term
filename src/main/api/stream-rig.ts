@@ -1,15 +1,28 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { parseStreamMessage, type RemoteHolder, type RemoteQuestion, type RemoteVerdict } from '@shared/api'
+import { parseStreamMessage, tagOf, type PartWatch, type RemoteHolder, type RemoteQuestion, type RemoteVerdict, type ScreenPart } from '@shared/api'
 import { TrustedServers, type FrontProgram, type Server } from '../servers'
 import { createApiService, type ApiService } from './api-service'
 import { FakePage } from './fake-page'
 import type { FrontServer } from './stream-channel'
 import { StreamDesk } from './stream-desk'
+import { sealOf, secretOf } from './stream-secrets'
 
 export const SSH: FrontProgram = { pid: 200, startedAt: 'one', ssh: 'ssh harbour' }
 export const OTHER: FrontProgram = { pid: 201, startedAt: 'two', ssh: null }
+
+export const TMUX: FrontProgram = { pid: 202, startedAt: 'three', ssh: null, isTmux: true }
+
+/** Of the game in the tests, and of another one beside it in tmux. */
+export const KEY = 'a'.repeat(32)
+export const OTHER_KEY = 'b'.repeat(32)
+export const HELLO = `hello;1;${sealOf(KEY)}`
+export const PART: ScreenPart = { marks: '0123456789abcdef', cols: 40, rows: 23 }
+export const OTHER_PART: ScreenPart = { marks: 'fedcba9876543210', cols: 39, rows: 23 }
+
+const WAITING = JSON.stringify({ jsonrpc: '2.0', method: 'waiting' })
+const TRY = Buffer.from(WAITING).toString('base64url')
 
 export const HARBOUR: Server = { user: 'ada', address: 'harbour.example', port: 22 }
 
@@ -33,6 +46,8 @@ export class Rig {
   /** While true nobody has an answer of ssh yet. */
   isSshSlow = false
   lights: readonly string[] = []
+  /** Of which parts main wants to know. */
+  watch: PartWatch | null = null
   front: FrontProgram | null = SSH
   /** Where it is another one than `front`. */
   readonly frontOf = new Map<string, FrontProgram | null>()
@@ -46,6 +61,15 @@ export class Rig {
   answers = true
   time = 0
   #secrets = 0
+  #calls = 0
+  /** Whether what is typed gets to the program that speaks, or to a neighbour, a menu or a popup. */
+  isReached = true
+  /** Empty lines that were said to see whether they get there. `take` leaves them out. */
+  tries = 0
+  #isAsked = false
+  #lastReceipt = '0'
+  /** What the programs have counted, by their secret. */
+  readonly #counted = new Map<string, { readonly keys: number; readonly orders: number }>()
   #timers: { readonly at: number; readonly run: () => void }[] = []
   readonly #folder = mkdtempSync(join(tmpdir(), 'rt-stream-'))
 
@@ -60,9 +84,20 @@ export class Rig {
     })
     this.desk = new StreamDesk({
       admit: this.service.admit,
-      write: (_, text) => { this.written.push(text) },
+      write: (_, text) => {
+        this.written.push(text)
+        const isTry = text.includes(TRY)
+        if (isTry) this.tries += 1
+        if (!this.isReached) return
+        this.#lastReceipt = [...text.matchAll(/say:[0-9a-f]{8}:([0-9a-f]{8}):/g)].at(-1)?.[1] ?? this.#lastReceipt
+        this.#isAsked ||= isTry
+      },
+      isThere: () => true,
       waiting: () => this.waiting,
-      canRead: (session) => Promise.resolve(this.isRaw && this.#inFront(session) !== null),
+      canRead: async (session) => {
+        while (this.isPsSlow) await Promise.resolve()
+        return this.isRaw && this.#inFront(session) !== null
+      },
       inFront: async (session) => {
         while (this.isPsSlow) await Promise.resolve()
         if (!this.isKnown) throw new Error('ps does not answer')
@@ -77,6 +112,7 @@ export class Rig {
       onWithdrawn: (number) => { this.withdrawn.push(number) },
       onBegun: (holder) => { this.begun.push(holder) },
       onLights: (sessions) => { this.lights = sessions },
+      onWatch: (watch) => { this.watch = watch },
       now: () => this.time,
       after: (seconds, run) => {
         const timer = { at: this.time + seconds, run }
@@ -119,22 +155,30 @@ export class Rig {
     this.time = until
   }
 
-  /** What was typed into the terminal since the last time: the words, and lines of the protocol as they were. */
-  take(): unknown[] {
+  /** What was typed into the terminal since the last time, each with the tag in front: the words, and lines of the protocol as they were. */
+  takeTagged(): { readonly tag: string; readonly said: unknown }[] {
     return this.written.splice(0).join('').split('\x1b\\').slice(0, -1).map((text) => {
-      const inner = text.slice('\x1b]1979;'.length)
-      return inner.startsWith('say:') ? JSON.parse(Buffer.from(inner.slice(4), 'base64url').toString()) as unknown : inner
+      const [, word = '', tag = '', rest = ''] = /^(hi:1|say|end):([0-9a-f]{8}):(?:(?<=say:.*)[0-9a-f]{8}:)?(.*)$/s.exec(text.slice('\x1b]1979;'.length)) ?? []
+      return { tag, said: word === 'say' ? JSON.parse(Buffer.from(rest, 'base64url').toString()) as unknown : `${word}:${rest}` }
     })
   }
 
-  async hello(session = 'one'): Promise<string> {
-    await this.say('hello;1', session)
-    return String(this.take().at(-1)).replace('hi:1:', '')
+  /** The same without the tags. */
+  take(): unknown[] {
+    return this.takeTagged().map(({ said }) => said).filter((said) => JSON.stringify(said) !== WAITING)
   }
 
-  async open(session = 'one', params: object = { name: 'game' }): Promise<string> {
-    const secret = await this.hello(session)
-    await this.say(`open;${secret};${JSON.stringify(params)}`, session)
+  /** Gives the secret that the program makes of the answer. */
+  async hello(session = 'one', key = KEY, isTmux = false): Promise<string> {
+    await this.say(`hello;1;${sealOf(key)}${isTmux ? ';tmux' : ''}`, session)
+    const answer = this.takeTagged().at(-1)
+    if (answer !== undefined && answer.tag !== tagOf(sealOf(key))) throw new Error('This hi is for somebody else')
+    return secretOf(key, String(answer?.said).replace('hi:1:', ''))
+  }
+
+  async open(session = 'one', params: { readonly part?: ScreenPart | null; readonly [name: string]: unknown } = { name: 'game' }, key = KEY): Promise<string> {
+    const secret = await this.hello(session, key, params.part != null)
+    await this.say(`open;${secret};${key};${JSON.stringify(params)}`, session)
     return secret
   }
 
@@ -145,15 +189,27 @@ export class Rig {
   }
 
   /** As far as the light. */
-  async light(session = 'one', verdict: RemoteVerdict = 'once'): Promise<string> {
-    const secret = await this.open(session)
+  async light(session = 'one', verdict: RemoteVerdict = 'once', part: ScreenPart | null = null, key = KEY): Promise<string> {
+    const secret = await this.open(session, { name: 'game', part }, key)
     await this.answer(verdict)
     this.take()
     return secret
   }
 
+  /** What a program in tmux says each second, and when somebody types into it: so many more things have reached it, and all that was said to it. */
+  here(secret: string, keys = 0, orders = 0, session = 'one'): Promise<void> {
+    const before = this.#counted.get(secret) ?? { keys: 0, orders: 0 }
+    const now = { keys: before.keys + keys, orders: before.orders + orders }
+    this.#counted.set(secret, now)
+    const say = (): Promise<void> => this.say(`here;${secret};${this.#calls};${now.keys};${now.orders};${this.#lastReceipt}`, session)
+    this.#isAsked = false
+    // It gives an empty line back at once.
+    return say().then(() => (this.#isAsked ? say() : undefined))
+  }
+
   call(secret: string, method: string, params?: unknown, id: unknown = 1): Promise<void> {
-    return this.say(`call;${secret};${JSON.stringify({ jsonrpc: '2.0', id, method, params })}`)
+    this.#calls += 1
+    return this.say(`call;${secret};${this.#calls};${JSON.stringify({ jsonrpc: '2.0', id, method, params })}`)
   }
 
   stop(): void {

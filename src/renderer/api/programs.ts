@@ -1,17 +1,17 @@
-import { MONITOR_KEYS, type ApiAnswer, type ApiCall, type ApiNotice, type ApiRequest, type ApiResult, type MonitorKey, type MonitorState, type ScenePlace } from '@shared/api'
+import { MONITOR_KEYS, type ApiAnswer, type ApiCall, type ApiNotice, type ApiRequest, type ApiResult, type MonitorKey, type MonitorState, type ScenePlace, type ScreenPart } from '@shared/api'
 import type { Settings } from '@shared/settings'
 import type { KeyClaim } from '../contracts/buttons'
 import type { LedState } from '../contracts/signal'
 import type { ScreenKind } from '../contracts/test-api'
 import type { EffectsDirector } from '../effects'
-import type { CellArea, Stage } from '../scene'
+import type { CellArea, Region, Stage } from '../scene'
 import { createChannelDesk, type ChannelDesk } from './channel-desk'
 import { createClaimsPace } from './claims-pace'
 import { createClients } from './clients'
 import { createIdlePlace } from './idle-place'
 import { createHeldLamps } from './lamps'
 import { createOsdText } from './osd-text'
-import type { SceneEntry } from './scene-book'
+import type { PlacedScene } from './scene-book'
 import { createSounds, type Voices } from './sounds'
 import { layOver, valuesOf } from './values'
 
@@ -27,6 +27,8 @@ export interface ProgramsOptions {
   readonly wake: () => void
   /** The channel of a shell, by PtySession.id; null once it is gone. */
   readonly channel: (session: string) => ProgramChannel | null
+  /** Where a part of the terminal of a shell is, as it is drawn now (REMOTE-42); null while nobody can tell. */
+  readonly frameOf: (session: string, part: ScreenPart) => CellArea | null
   /** The shell of the channel on the tube; null while it has none. */
   readonly tuned: () => string | null
   /** The settings of the user, without what programs hold. */
@@ -67,6 +69,8 @@ export interface Programs {
   screenChanged(previous: ScreenKind, t: number): void
   /** The scenes of the channel on the tube; null for none. */
   stage(place: ScenePlace): Stage | null
+  /** Where the scenes of a client have to stay, as the terminal on the tube is drawn now. */
+  readonly regionOf: (client: number) => Region
   /** What opaque scenes hide of the terminal on the tube, as of the last frame of its stage. */
   readonly covered: readonly CellArea[]
   /** Call once a frame, after the settings that count have been applied: does what had to wait and tells the clients. */
@@ -74,7 +78,7 @@ export interface Programs {
   /** When to look again if nothing happens; Infinity for never. */
   nextChange(t: number): number
   /** For tests: of the channel on the tube. */
-  readonly scenes: readonly SceneEntry[]
+  readonly scenes: readonly PlacedScene[]
   readonly held: readonly MonitorKey[]
 }
 
@@ -85,7 +89,7 @@ const NO_CLAIMS: ReadonlyMap<number, KeyClaim> = new Map()
 const orRefuse = (problem: string | null): Outcome => (problem === null ? DONE : { refusal: problem })
 
 export function createPrograms(options: ProgramsOptions): Programs {
-  const { now, wake, channel, tuned, user, cell, reducedMotion, screen, idle, director, degauss, voices, offerOsd, setClaims, tell, createStage } = options
+  const { now, wake, channel, frameOf, tuned, user, cell, reducedMotion, screen, idle, director, degauss, voices, offerOsd, setClaims, tell, createStage } = options
   const desks = new Map<string, ChannelDesk>()
   const clients = createClients(tell)
   const lamps = createHeldLamps()
@@ -142,9 +146,9 @@ export function createPrograms(options: ProgramsOptions): Programs {
     switch (call.method) {
       case 'hello':
       case 'monitor.get': {
+        if (call.method === 'hello' && call.part !== null) clients.confine(client, call.part)
         const state = stateOf(session, t)
-        if (state !== null) clients.told(client, session, state)
-        return { result: state }
+        return { result: state === null ? null : clients.told(client, session, state) }
       }
       case 'monitor.set': {
         desk.values.set(client, call.values)
@@ -170,6 +174,9 @@ export function createPrograms(options: ProgramsOptions): Programs {
         return orRefuse(desk.scenes.update(client, call.update, t))
       case 'scene.remove':
         desk.scenes.remove(client, call.id)
+        return DONE
+      case 'part.set':
+        clients.confine(client, call.part)
         return DONE
       case 'idle.set':
         return session === tuned() ? orRefuse(idlePlace.set(call.on, t)) : { refusal: 'Another channel is on the tube' }
@@ -236,6 +243,10 @@ export function createPrograms(options: ProgramsOptions): Programs {
       letGo()
     },
     stage: (place) => front()?.scenes.stage(place) ?? null,
+    regionOf(client) {
+      const [session, part] = [clients.sessionOf(client), clients.partOf(client)]
+      return session === null || part === null ? 'everywhere' : frameOf(session, part) ?? 'nowhere'
+    },
     get covered() {
       return front()?.scenes.stage('terminal')?.covered ?? []
     },
@@ -250,7 +261,7 @@ export function createPrograms(options: ProgramsOptions): Programs {
     },
     nextChange: (t) => Math.min(front()?.values.nextChange(t) ?? Number.POSITIVE_INFINITY, lamps.nextChange(t), osd.nextChange(t), idlePlace.nextChange(t), claims.nextChange(t)),
     get scenes() {
-      return front()?.scenes.list ?? []
+      return front()?.scenes.placed ?? []
     },
     get held() {
       const held = front()?.values.at(now()) ?? {}

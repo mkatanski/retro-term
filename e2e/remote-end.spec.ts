@@ -8,7 +8,7 @@ import { allow, ALL_HELD, answerButton, deviceOf, expect, FAR, GAME, held, logIn
 const PROGRAM = `${process.execPath} ${resolve('e2e/support/stream-program.mjs')}`
 /** The keys of the chassis do nothing of their own, so that a test may go on pressing them. */
 const NO_KEYS = { buttons: [null, null, null, null, null] }
-const HELLOS = '\x1b]1979;hello;1\x1b\\\n'.repeat(1_000)
+const HELLOS = `\x1b]1979;hello;1;${'0'.repeat(32)}\x1b\\\n`.repeat(1_000)
 
 const report = (text: string): void => { console.warn(`MEASURED ${text}`) }
 const seconds = (from: number, to: number): string => `${((to - from) / 1000).toFixed(2)} s`
@@ -182,7 +182,7 @@ test('REMOTE-02 somebody else writes 1000 hello and a wrong secret into the term
   await startGame(term)
   await allow(term)
   const wrong = 'f'.repeat(32)
-  writeFileSync(deviceOf(sshOf(term)), `${HELLOS.replaceAll('\n', '')}\x1b]1979;open;${wrong};{}\x1b\\\x1b]1979;bye;${wrong}\x1b\\`)
+  writeFileSync(deviceOf(sshOf(term)), `${HELLOS.replaceAll('\n', '')}\x1b]1979;open;${wrong};${wrong};{}\x1b\\\x1b]1979;bye;${wrong}\x1b\\`)
   await wait(1_500)
   expect(await held(term)).toEqual(ALL_HELD)
   await term.key(1).click()

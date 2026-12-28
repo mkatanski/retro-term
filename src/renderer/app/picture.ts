@@ -29,7 +29,7 @@ function facts({ grid, cursor, settings, signal, leds, channels, controls, keys,
     channels.active, ...channels.lamps, vectors, vectors?.revision, place.x, place.y, drawer,
     controls.pressedKey, controls.plateIn, controls.highlighted, ...keys.flatMap(({ legend, light }) => [legend, light]),
     layout, dpr, headroom,
-    images.length, ...plates.flatMap(({ x, y, width, height }) => [x, y, width, height]),
+    images.length, ...plates.flatMap(({ x, y, width, height, light }) => [x, y, width, height, light]),
     ...images.flatMap(({ id, x, y, width, height, revealed, part }) => [id, x, y, width, height, revealed, part?.x, part?.y, part?.width, part?.height]),
   ]
 }

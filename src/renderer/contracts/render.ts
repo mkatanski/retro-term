@@ -2,7 +2,7 @@ import type { Settings } from '@shared/settings'
 import type { ChassisLayout, ChassisPlan } from '../chassis/layout'
 import type { ButtonFace } from './buttons'
 import type { CellGrid, CursorState } from './cell-grid'
-import type { ScreenArea, ScreenImage, VectorScene } from './pictures'
+import type { Plate, ScreenImage, VectorScene } from './pictures'
 import { ONE_CHANNEL, type ChannelState, type LedState, type SignalState } from './signal'
 
 /** How the physical controls look right now. */
@@ -52,8 +52,8 @@ export interface RenderInput {
   /** Drawn together with the text; null for none. */
   readonly vectors: VectorScene | null
   readonly images: readonly ScreenImage[]
-  /** Something opaque stands here in front of the images. The grid has nothing behind it either. */
-  readonly plates: readonly ScreenArea[]
+  /** Something opaque stands here in front of the images, or a veil. The grid has nothing behind it either, or only faint text. */
+  readonly plates: readonly Plate[]
   /** Where the window lies on its display, -1..1 each way: the reflection on the glass moves against it. */
   readonly place: { readonly x: number; readonly y: number }
   /** How far the drawer with the controls has come out, 0..1 (CTRL-11). Only a chassis without a housing has one. */

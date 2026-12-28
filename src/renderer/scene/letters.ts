@@ -1,7 +1,13 @@
 import { TEXT_TONES, type TextAlign, type TextTone } from '@shared/api'
+import type { PhosphorId } from '@shared/settings'
 import { CellFlag, type CellGrid } from '../contracts/cell-grid'
 import { LONGEST_CLUSTER } from '../terminal/cluster-limit'
 import { signsOf } from '../terminal/clusters'
+import { PHOSPHORS, srgbToLinear, type Phosphor } from '../gpu/phosphor'
+import { resolveCellColors } from '../gpu/text/cell-colors'
+import { cellStyle } from '../gpu/text/cell-style'
+import { luminance } from '../gpu/text/color-space'
+import { TEXT_GLOW } from './glow'
 
 /** One cell of a text; '' is blank. */
 interface Letter {
@@ -29,15 +35,15 @@ export interface CellArea {
 
 export const TONE_FLAGS: Readonly<Record<TextTone, number>> = { dim: CellFlag.Dim, normal: 0, bright: CellFlag.Bold, inverse: CellFlag.Inverse }
 
-/** Share of its cell that a letter lights up, times its light, where 1 is the brightest. */
+/** Share of its cell that a letter lights up, or leaves on a plate, times its light. */
 const LETTER_GLOW: Readonly<Record<TextTone, number>> = { dim: 0.07, normal: 0.15, bright: 0.2, inverse: 0.65 }
 /** Blocks and shades are surfaces rather than letters. */
 const BLOCK = /^[\u2580-\u259f]$/
-const BLOCK_GLOW = 0.8
-/** The brightest text: a letter that gives a fifth of its light takes a fifth of its cell. */
-const TEXT_GLOW = 0.8
-/** From this on the whole cell is lit. */
-const SURFACE_GLOW = 0.5
+/** Eighths of their cells that they cover, from U+2580 on. */
+const BLOCK_EIGHTHS = [4, 1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1, 4, 2, 4, 6, 1, 1, 2, 2, 2, 6, 4, 6, 6, 2, 4, 6] as const
+/** What is dim has so much of its light left. */
+const DIM_GAIN = LETTER_GLOW.dim / LETTER_GLOW.normal
+const coverOf = (block: string): number => (BLOCK_EIGHTHS[block.charCodeAt(0) - 0x2580] ?? 8) / 8
 
 const PLAIN = CellFlag.DefaultFg | CellFlag.DefaultBg
 const ASCII = /^[ -~]*$/
@@ -72,9 +78,13 @@ function shorten(sign: string): string {
 /** Cells that a text takes. */
 export const textCells = (text: string): number => (ASCII.test(text) ? text.length : splitText(text).length)
 
-/** How bright a cell is on average, 1 for the brightest, the share of it that is lit, and its light where it is held: see FlashGuard. */
+/**
+ * How bright a cell is on average, 1 for the brightest, and how bright that of it is that shines, the share of it that is
+ * lit, and its light where it is held: see FlashGuard. A plate is lit as a whole, though its letters are holes in it.
+ */
 export interface CellGlow {
   readonly glow: number
+  readonly level: number
   readonly lit: number
   readonly dimmed: number
 }
@@ -84,25 +94,106 @@ export function glowing(run: Run): GlowingRun {
   const tone = TEXT_TONES.find((name) => TONE_FLAGS[name] === run.flags) ?? 'normal'
   const glows = run.cells.map(({ char }): CellGlow => {
     const isBlock = BLOCK.test(char)
-    const glow = isBlock ? BLOCK_GLOW : char === '' && tone !== 'inverse' ? 0 : LETTER_GLOW[tone]
-    return { glow, lit: glow > SURFACE_GLOW ? 1 : glow / TEXT_GLOW, dimmed: isBlock || char === '' ? 0 : LETTER_GLOW.dim }
+    const isPlate = tone === 'inverse'
+    if (isBlock || char === '') {
+      const cover = isBlock ? coverOf(char) : 0
+      const lit = isPlate ? 1 - cover : cover
+      const level = TEXT_GLOW * (tone === 'dim' ? DIM_GAIN : 1)
+      return { glow: level * lit, level, lit, dimmed: 0 }
+    }
+    return { glow: LETTER_GLOW[tone], level: TEXT_GLOW * (tone === 'dim' ? DIM_GAIN : 1), lit: isPlate ? 1 : LETTER_GLOW[tone] / TEXT_GLOW, dimmed: LETTER_GLOW.dim }
   })
   return { ...run, glows }
 }
 
-/** The strongest of the three colours, 0..1. */
-const strengthOf = (rgb: number): number => Math.max(rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff) / 0xff
+/** Share of its cell that a letter covers. */
+const LETTER_COVER = LETTER_GLOW.normal / TEXT_GLOW
+/** Whatever changes the light of a cell besides its colours. */
+const STYLES = [CellFlag.Bold, CellFlag.Dim, CellFlag.Inverse, CellFlag.Selected, CellFlag.OwnAnsiFg, CellFlag.OwnDarkFg] as const
+const NO_FIELD = CellFlag.DefaultBg | CellFlag.Inverse | CellFlag.Selected
 
-/** How bright a cell of the terminal is on average, 1 for the brightest. */
-export function glowOfCell(grid: CellGrid, cell: number): number {
-  const [flags = 0, char = ''] = [grid.flags[cell], grid.chars[cell]]
-  const has = (flag: number): boolean => (flags & flag) !== 0
-  const ink = has(CellFlag.DefaultFg) ? 1 : strengthOf(grid.fg[cell] ?? 0)
-  const paper = has(CellFlag.DefaultBg) ? 0 : strengthOf(grid.bg[cell] ?? 0)
-  const tone = has(CellFlag.Dim) ? 'dim' : has(CellFlag.Bold) ? 'bright' : 'normal'
-  const share = char.trim() === '' || has(CellFlag.Invisible) ? 0 : BLOCK.test(char) ? 1 : LETTER_GLOW[tone] / TEXT_GLOW
-  const [front, back] = has(CellFlag.Inverse) !== has(CellFlag.Selected) ? [paper, ink] : [ink, paper]
-  return TEXT_GLOW * (share * front + (1 - share) * back)
+/** The light of a cell of the terminal: how bright its character and its field are, and the share of it that the character covers. */
+export interface CellLight {
+  ink: number
+  paper: number
+  cover: number
+}
+
+/** So many styles are worked out in one frame, the others are estimated until there is time for them (NFR-09). */
+const MOST_NEW = 1000
+const MOST_KNOWN = 1 << 15
+const NO_COLOR = 1 << 15
+/** Linear light for the numbers in a colour. */
+const LINEAR = Float32Array.from({ length: 256 }, (_, value) => srgbToLinear(value / 255))
+
+/** Colours that hardly differ are the same here: five bits of each channel. */
+const roughly = (rgb: number): number => ((rgb >> 9) & 0x7c00) | ((rgb >> 6) & 0x3e0) | ((rgb >> 3) & 0x1f)
+
+type Levels = readonly [ink: number, paper: number]
+
+/** Knows how bright the cells of a terminal are on a tube, whatever their colours. */
+export class TerminalLight {
+  readonly #resolve: typeof resolveCellColors
+  readonly #known = new Map<number, Levels>()
+  #phosphor: Phosphor = PHOSPHORS.amber
+  #left = MOST_NEW
+
+  constructor(resolve = resolveCellColors) {
+    this.#resolve = resolve
+  }
+
+  /** A new frame, on this tube. */
+  begin(id: PhosphorId): void {
+    if (PHOSPHORS[id] !== this.#phosphor || this.#known.size > MOST_KNOWN) this.#known.clear()
+    this.#phosphor = PHOSPHORS[id]
+    this.#left = MOST_NEW
+  }
+
+  /** Writes it to `light`, so that a screen full of cells leaves nothing behind. */
+  read(grid: CellGrid, cell: number, light: CellLight): void {
+    const flags = grid.flags[cell] ?? 0
+    const char = grid.chars[cell] ?? ''
+    const isBlank = char === '' || char === ' ' || (flags & CellFlag.Invisible) !== 0
+    const isBlock = !isBlank && BLOCK.test(char)
+    light.cover = isBlank ? 0 : isBlock ? coverOf(char) : LETTER_COVER
+    light.ink = 0
+    light.paper = 0
+    if (cell < 0 || (isBlank && (flags & NO_FIELD) === CellFlag.DefaultBg)) return
+    const [ink, paper] = this.#levelsOf(grid, cell, flags, isBlock)
+    light.ink = ink
+    light.paper = paper
+  }
+
+  #levelsOf(grid: CellGrid, cell: number, flags: number, isBlock: boolean): Levels {
+    const fg = (flags & CellFlag.DefaultFg) !== 0 ? NO_COLOR : roughly(grid.fg[cell] ?? 0)
+    const bg = (flags & CellFlag.DefaultBg) !== 0 ? NO_COLOR : roughly(grid.bg[cell] ?? 0)
+    let style = isBlock ? 1 : 0
+    for (const flag of STYLES) style = style * 2 + ((flags & flag) !== 0 ? 1 : 0)
+    const key = (fg * 2 * NO_COLOR + bg) * 2 ** (STYLES.length + 1) + style
+    const known = this.#known.get(key)
+    if (known !== undefined) return known
+    if (this.#left === 0) return this.#estimate(grid, cell, flags)
+    this.#left -= 1
+    const { glyph, field } = this.#resolve(cellStyle(grid, cell, isBlock), this.#phosphor)
+    const whole = luminance(this.#phosphor.text)
+    const levels = [(TEXT_GLOW * luminance(glyph)) / whole, field === null ? 0 : (TEXT_GLOW * luminance(field)) / whole] as const
+    this.#known.set(key, levels)
+    return levels
+  }
+
+  #estimate(grid: CellGrid, cell: number, flags: number): Levels {
+    const ink = ((flags & CellFlag.DefaultFg) !== 0 ? TEXT_GLOW : this.#glowOf(grid.fg[cell] ?? 0)) * ((flags & CellFlag.Dim) !== 0 ? DIM_GAIN : 1)
+    const paper = (flags & CellFlag.DefaultBg) !== 0 ? 0 : this.#glowOf(grid.bg[cell] ?? 0)
+    return ((flags & CellFlag.Inverse) !== 0) !== ((flags & CellFlag.Selected) !== 0) ? [paper, ink] : [ink, paper]
+  }
+
+  /** About what cell-colors.ts makes of a surface of this colour. */
+  #glowOf(rgb: number): number {
+    const light = 0.2126 * (LINEAR[rgb >> 16] ?? 0) + 0.7152 * (LINEAR[(rgb >> 8) & 0xff] ?? 0) + 0.0722 * (LINEAR[rgb & 0xff] ?? 0)
+    if (!this.#phosphor.monochrome) return (TEXT_GLOW * light) / luminance(this.#phosphor.text)
+    const drive = Math.max(0, (Math.cbrt(light) - 0.1) / 0.9)
+    return TEXT_GLOW * (drive * drive * (3 - 2 * drive)) ** 1.2
+  }
 }
 
 /** The first column of a text of `length` cells at `x`; `right` is the first column outside. */
@@ -136,6 +227,29 @@ export function blank(grid: CellGrid, bounds: CellArea): void {
     cutLoose(grid, first, end - 1)
     for (let cell = first; cell < end; cell += 1) clear(grid, cell)
   }
+}
+
+/** How bright a cell of the terminal is on average when it is faint, see makeFaint(). */
+export function faintGlowOf({ chars }: CellGrid, cell: number): number {
+  const char = chars[cell] ?? ''
+  return char.trim() === '' || BLOCK.test(char) ? 0 : LETTER_GLOW.dim
+}
+
+/** What stays of a faint cell besides its letter: its width, its slant, and that nobody is meant to see it. */
+const FAINT_KEEPS = CellFlag.Wide | CellFlag.WideTail | CellFlag.Italic | CellFlag.Invisible
+
+/**
+ * Leaves of a cell of the terminal a letter that can just be read, without its field: too little light for a flash (NFR-08).
+ * Text in the colour of its field stays hidden.
+ */
+export function makeFaint(grid: CellGrid, cell: number): void {
+  const [flags = 0, char = '', fg = 0, bg = 0] = [grid.flags[cell], grid.chars[cell], grid.fg[cell], grid.bg[cell]]
+  const isSwapped = ((flags & CellFlag.Inverse) !== 0) !== ((flags & CellFlag.Selected) !== 0)
+  const isHidden = (flags & PLAIN) === 0 && fg === bg
+  clear(grid, cell)
+  if (!isHidden && !BLOCK.test(char)) grid.chars[cell] = char
+  if (!isSwapped) grid.fg[cell] = fg
+  grid.flags[cell] = CellFlag.Dim | CellFlag.DefaultBg | (flags & FAINT_KEEPS) | (isSwapped ? CellFlag.DefaultFg : flags & CellFlag.DefaultFg)
 }
 
 /** Writes over what is there. `isHeld` names cells that must not light up now (NFR-08): letters are dim there, blocks dark. */

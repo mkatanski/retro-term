@@ -1,4 +1,5 @@
 import type { IBufferLine } from '@xterm/headless'
+import { isNoLetter } from '../terminal'
 import { comparable } from './whole-signs'
 
 /** The text of one row and where each of its units stands. */
@@ -38,7 +39,8 @@ export function readRow(line: IBufferLine, next: IBufferLine | null, ignoresCase
     const cell = line.getCell(col)
     const width = cell?.getWidth() ?? 1
     const chars = cell?.getChars() ?? ''
-    if (width === 0 || chars === '') continue
+    // What is no letter is a blank, like a cell that was never written.
+    if (width === 0 || chars === '' || (cell !== undefined && isNoLetter(cell))) continue
     while (end < col) add(' ', end, 1)
     add(withCase(comparable(chars.slice(0, MOST_UNITS)), ignoresCase), col, width)
   }

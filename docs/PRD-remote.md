@@ -1,6 +1,6 @@
 # The monitor for programs on other machines: requirements
 
-Status, 2026-12-28: **R1 and R2 are built.** A game on a server asks through ordinary ssh, and works the monitor after ONCE or ALWAYS; with ALWAYS its server is not asked about again, and the settings have the list. R2 is on the branch `remote-trusted`. tmux (R3) is not built yet; the manual, the README and `api.md` come with R4. What was tried before stands in section 5, what R1 has measured in 5.3. The interface itself is described in [`api.md`](api.md), its requirements in [`PRD.md`](PRD.md) (4.28 and 4.29).
+Status, 2026-12-28: **R1, R2 and R3 are built and in `main`** (R1 `2bd49af`, R2 `ab49319`). A game on a server asks through ordinary ssh, and works the monitor after ONCE or ALWAYS; with ALWAYS its server is not asked about again, and the settings have the list. **tmux (R3)** works on the server, on this Mac, and on both; of `api.md` it changes only what programs in tmux need. The manual, the README and the rest of `api.md` come with R4. What was tried before stands in section 5, what R1 has measured in 5.3, and R3 in 5.4. The interface itself is described in [`api.md`](api.md), its requirements in [`PRD.md`](PRD.md) (4.28 and 4.29).
 Priorities: **P0** = part of it from the start, **P1** = later. IDs are stable: never renumber or reuse one.
 
 ## 1. Why
@@ -78,32 +78,34 @@ sequenceDiagram
 
 | From the program | Meaning |
 |---|---|
-| `OSC 1979 ; hello ; 1 ST` | Is this Retro-Term? With the newest version of this conversation that the program knows |
-| `OSC 1979 ; open ; SECRET ; JSON ST` | I want to work the monitor. The JSON has the parameters of `hello` in `api.md` without `token` and `keep`, and `tmux`: whether there is one on the way |
-| `OSC 1979 ; call ; SECRET ; JSON ST` | One line of the protocol in `api.md` |
-| `OSC 1979 ; here ; SECRET ST` | I am still there |
+| `OSC 1979 ; hello ; 1 ; SEAL ST` | Is this Retro-Term? With the newest version of this conversation that the program knows, and its seal. In tmux `;tmux` follows |
+| `OSC 1979 ; open ; SECRET ; KEY ; JSON ST` | I want to work the monitor. The JSON has the parameters of `hello` in `api.md` without `token` and `keep`, and `part`: what the program has of the screen when there is a tmux on the way (4.5), else `null` |
+| `OSC 1979 ; call ; SECRET ; N ; JSON ST` | One line of the protocol in `api.md`. `N` counts them from 1 |
+| `OSC 1979 ; here ; SECRET ; N ; KEYS ; ORDERS ; RECEIPT ST` | I am still there, so many calls I have made, so much has been typed into me since `open`, and this is the last receipt that I have got (4.5). The two counts are 0 without tmux, the receipt is `0` before the first |
 | `OSC 1979 ; bye ; SECRET ST` | I am leaving |
 
 | From the terminal | Meaning |
 |---|---|
-| `OSC 1979 ; hi:1:SECRET ST` | Yes. The secret is new each time: 32 hexadecimal digits by chance |
-| `OSC 1979 ; say:BASE64 ST` | One line of the protocol, an answer or an event: its JSON in UTF-8, as base64url without `=` |
-| `OSC 1979 ; end:REASON ST` | `refused`, `gone` (nothing was heard for too long) or `off` (the user has taken the monitor back) |
+| `OSC 1979 ; hi:1:TAG:GIVEN ST` | Yes. `GIVEN` is new each time: 32 hexadecimal digits by chance |
+| `OSC 1979 ; say:TAG:RECEIPT:BASE64 ST` | One line of the protocol, an answer or an event: its JSON in UTF-8, as base64url without `=`. `RECEIPT`: 8 hexadecimal digits by chance, another one for each line, which the program gives back |
+| `OSC 1979 ; end:TAG:REASON ST` | `refused`, `gone` (nothing was heard for too long) or `off` (the user has taken the monitor back) |
 
+- **Key, seal and secret.** The program makes a key once, 32 hexadecimal digits by chance. Its seal is the first 32 digits of the SHA-256 of the key, and the tag the first 8 of the seal. The secret of a conversation is the first 32 digits of the SHA-256 of key and `GIVEN`, one behind the other. So `hi` alone is worth nothing to whoever else gets it, which in tmux may be another program. The key is only ever said to the terminal, and the secret is another one each time.
 - **The two directions are written differently, and not for beauty.** What the terminal says can end up at the prompt of a shell (4.2), so it has nothing in it that means anything to one.
 - **JSON of the program is written in ASCII**, everything else as `\u....`. Some characters beyond it, such as U+009C, would end the sequence.
 - **The answer to `open`** is that to `hello` in `api.md`: the state of the monitor, as a `say` with the id `"open"`. An `open` that cannot be read gets an error with that id, and then `end:refused`.
-- **A new `hello` ends nothing.** It only gives out another secret; what runs goes on until somebody says `open` with that one. The client drops every `hi` it has not asked for. So nobody who writes into the terminal of a player can put the light out.
+- **A new `hello` ends nothing.** What runs goes on until somebody says `open` with a secret of their own. The client drops every `hi` it has not asked for, and whatever has not its tag. So nobody who writes into the terminal of a player can put the light out.
 - **Who comes back is told.** When something arrives with a secret whose light was given back for silence, the terminal answers `end:gone`, once, and the client begins again with `hello`. All other wrong secrets stay without an answer.
-- **Whoever knows no answer waits for none.** Behind `hello` the program sends the question that every terminal answers (`CSI c`). If that answer comes first, there is no Retro-Term. In tmux, which answers that question itself, it waits for five seconds: on a bad line `hi` took more than one. The game does not wait with it.
+- **Whoever knows no answer waits for none.** Behind `hello` the program sends the question that every terminal answers (`CSI c`). If that answer comes first, there is no Retro-Term. In tmux, which answers that question itself, it is not asked: there the client waits for five seconds, since on a bad line `hi` took more than one. The game does not wait with it.
 - **Calls and text stay in order**, since they come the same way: a light can change together with the text beside it.
 
 ### 4.2 Why nobody else can do it
 
 | Who | What stops them |
 |---|---|
-| A file, a log, a web page that is printed | It cannot read the secret, so it never gets as far as `open`. The user sees nothing, not even a question |
+| A file, a log, a web page that is printed | It cannot read `hi`, so it never gets as far as `open`. The user sees nothing, not even a question |
 | Somebody else on the server who writes to the user's terminal | The same |
+| A program in another pane of tmux, which gets what was meant for the game | It has not the key of the game, so what it has got is no secret |
 | A program on the server that the user has started | It has to ask, and the line names the server, not what the program calls itself |
 | A program that has been allowed | It can do what `api.md` says and no more (API-06): not read the screen or the clipboard, not type into a shell, store nothing, not flash more than three times a second |
 
@@ -167,13 +169,32 @@ tmux swallows what it does not know. What is wrapped for it (`DCS tmux ; ... ST`
 | On this Mac, around ssh | The user, by a line in `~/.tmux.conf` | `TERM` begins with `tmux` or `screen`, and `TMUX` is not set |
 | On both | Both of these | `TMUX` is set, and the tmux on the server says of its own terminal (`#{client_termname}`) that it is a tmux. Then everything is wrapped twice |
 
-Three things are different in there:
+Four things are different in there:
 
-1. **Where is the game?** It has a part of the window and does not know which. So the client writes a mark into the first and the last cell of its pane, a character of the private area (U+10EEED) with signs that belong to its secret. tmux carries it along like any letter. Where the terminal finds the two is the frame of the program: areas count from there, and no light leaves it. If one of the marks is gone, because the pane is covered or its window is not shown, the light is hidden at once. The marks are drawn, copied and read out as blanks, like those of pictures (IMG-10).
-2. **Who gets the answer?** tmux gives it to the pane that is active, which may be a shell. So the terminal answers only while the cursor stands in the frame. Otherwise it is as after 3 seconds of silence.
-3. **Another window of tmux** lets nothing of the game through, so the light is given back after 6 seconds. When the game is seen again the client opens anew, without a question.
+1. **Where is the game?** It has a part of the window and does not know which. So after a yes the client writes a mark into the first and the last cell of its pane, a character of the private area (U+10EEED) with eight signs on top, digits by chance that it has told the terminal. tmux carries them along like any letter. Where the terminal finds the two, as far apart as the pane is large, is the frame of the program: areas count from there, and no light leaves it. If one of the marks is gone, because the pane is covered or its window is not shown, the light is hidden with the next picture (section 11: a picture waits for a mark). The marks are drawn, copied and read out as blanks, like those of pictures (IMG-10). `part.set` in `api.md` is the same for programs that use the socket.
+2. **Who gets the answer?** tmux gives it to the pane that is active, which may be a shell, or to its own copy mode. So the terminal says something only while it knows that this is the pane of the game. Otherwise it is as after 3 seconds of silence.
+3. **Another window of tmux** lets nothing of the game through, so the light is given back after 6 seconds. With `allow-passthrough all` the game is still heard from there; then the 6 seconds count from when its marks were last seen. When the game is seen again the client opens anew, without a question.
+4. **What the game says can get lost** while tmux draws anew, one call at a time. So calls are counted, and where one is missing the client begins anew and shows everything again.
 
-The marks need a tmux that runs in UTF-8. ssh usually takes the language of this Mac along (`SendEnv LANG LC_*` is in the configuration of macOS, and Debian accepts it). Where it does not, tmux has no letters for the marks: then colours, lamps, keys and messages work, and scenes do not show.
+How the terminal knows that what it types gets to the game:
+
+- **Everything it says has a receipt**, and the program gives back the last one that it has got: within a second, and at once for an empty line, the event `waiting`. Nobody else can know it. What is typed into a terminal keeps its order, so a line that was said behind an order to tmux and has got to the game proves that the pane was active after that order.
+- **It is certain** when the program has answered `hi`, until the user types something that may be an order to tmux: anything but letters, Enter, Tab, Backspace, plain arrows, and what a terminal reports by itself. From then on nothing is said. The marks may be there and the cursor between them, and yet a prefix waits for its key, or a menu or a popup lies over the game and gets what is typed.
+- **Then it waits for a sign, and tries one empty line.** Only when its receipt has come back all else follows. A sign is good for one line, and after one that has gone astray the next try takes 3 s, then 6, up to five minutes.
+
+| Sign | |
+|---|---|
+| The program has got every order itself, such as Esc or a click (`ORDERS`) | Then none of them was one to tmux |
+| It has got a plain key (`KEYS`) that was typed behind the last order | The keys before the order are counted, so one that is told late is no sign |
+| Its marks were gone, or without the cursor, when the order began, and have the cursor between them afterwards | Its window or its pane has come back |
+
+- **Nothing is said, whatever else**, while the cursor stands elsewhere or the marks are gone. What was said and is not confirmed after 5 s and two answer times is lost; the program begins anew then. Pauses of the line do not count.
+
+`KEYS` and `ORDERS` are totals since `open`, so that a word that gets lost costs nothing. They count single keys and clicks: plain keys, and all else, with whatever comes right behind it. What tmux itself answers to the program is neither.
+
+And how the client knows it before it says `hello`, whose answer would else be typed into a neighbour: on a server it asks its tmux (`#{pane_active}`). Where a tmux on the Mac of the player is on the way, nobody can be asked, so it says `hello` right after the player has typed something into the game, for instance the Enter with which a game begins.
+
+The marks need a tmux that runs in UTF-8. ssh usually takes the language of this Mac along (`SendEnv LANG LC_*` is in the configuration of macOS, and Debian accepts it). Where it does not, tmux has no letters for the marks: then none are written, colours, lamps, keys and messages work, and scenes do not show.
 
 ### 4.6 The client
 
@@ -183,6 +204,7 @@ The marks need a tmux that runs in UTF-8. ssh usually takes the language of this
 - It calls the listener with a monitor each time there is one, and with `undefined` when it has gone. A new one holds nothing, so the program shows its scenes again. The example game does so already: it says what should be there, and `changes` sends what is new.
 - `input` gives what the player types, without the answers of the monitor, also when these arrive in pieces. A program that reads the keyboard elsewhere as well would find them there, so there is one reader.
 - It needs the keyboard in raw mode, as every game of this kind has it, and asks nothing before that is so.
+- In tmux the first and the last cell of the pane belong to it while there is a monitor. Whatever the program writes, the marks are put there again behind it, and at the end they are taken away. `connect` does none of that; a program that uses it calls `markPart(monitor)`.
 
 Programs in other languages follow 4.1. A game server that speaks ssh by itself does the same, on the channel of its player.
 
@@ -241,6 +263,24 @@ On the same day, in the app as it is now, over a real ssh to `/usr/sbin/sshd` on
 | A program sends as much as it can | Keys in another channel go out after 0.1 ms (p50) and 0.2 to 0.5 ms (p95). A key for that program itself ends it after 0.1 to 0.4 s |
 | `input` cut at every place | 400 mixtures, 58,412 places |
 | Who is in front, asked twice a second while a program has the monitor | Up to 10 ms for each `ps` |
+
+### 5.4 R3
+
+On 2026-12-28, with tmux 3.8 in the app as it is now, over a real ssh to `/usr/sbin/sshd` on this Mac (`e2e/remote-tmux.spec.ts`, `e2e/remote-tmux-attacks.spec.ts`). Older versions of tmux were not there: that they do not know the option, or not `all`, was tried with a tmux played by the test.
+
+| Question | Result |
+|---|---|
+| Where does tmux run? | On the server with an empty `tmux.conf`, on this Mac with the line, on both sides: the light is on the pane, to the cell. Without the line the game is text, and nobody sees a letter of the question |
+| How fast is the light behind its pane? | 19 to 122 ms in eleven cases: a split to the right 35, to the left 23, above 45, a pane that grows 122, shrinks 91, is moved 122, is zoomed 100, no longer zoomed 19, the status line above 21, below again 19, none 28. The longest ones are those in which tmux itself waits 250 ms between two sizes of a pane. With twice as much load as cores 9 of 60 took longer than 300 ms (594 at most), since the game got no processor in time |
+| A game that draws all of its page 25 times a second | Not one frame without its light in 4 s. Before a picture waited for the marks, and the marks went along with the page, it was one frame every few seconds, and up to 0.1 s on an overloaded Mac |
+| Another window | The scenes are gone after 40 ms (tmux on this Mac) and 48 ms (on the server), the rest after 5.9 s, and all of it is back 1.1 and 1.6 s after the window, without a question |
+| The shell beside the game is active, and answers are on their way 25 times a second | Nothing is typed there: 12 presses of a key of the monitor, and 12 times to and fro with Ctrl+B and the arrows |
+| Copy mode, a prefix that waits for its key, a menu, a popup | None of them gets a letter, with answers 25 times a second. Before the rules of 4.5 one answer ended copy mode, and its rest was typed into the game |
+| `hi` in the hands of a program in another pane | 16 secrets and keys made of it open nothing, not even a question |
+| Forged marks | 800 others in the neighbour: nothing happens. Those of the game, read out of tmux: the light goes out until they are gone, and lies nowhere else |
+| 1000 `hello` in a file, in tmux on this Mac | No answer and no question, whether they are wrapped for tmux or not |
+
+What tmux does by itself stands in the [plan](superpowers/plans/2026-12-28-remote-r3.md).
 
 ## 6. Requirements
 
@@ -322,7 +362,8 @@ The hub of the interface does not know what carries its lines (`ApiWire` in `src
 | Reading and writing OSC 1979 | `src/renderer/terminal/`, `src/shared/api/` | Takes the sequences out of the text, bounded; the forms of both directions stand in one shared file |
 | `src/main/api/stream-wire.ts` | main | An `ApiWire` over the terminal of a channel: secrets, silence, quiet, budgets |
 | `src/main/servers/` | main | Which server is in front (`ps`, `ssh -G`), and the file of those that are trusted |
-| `src/renderer/remote/` | page | The question, its line and its keys; the frame in tmux from the marks and the cursor |
+| `src/renderer/remote/`, `src/renderer/parts/` | page | The question, its line and its keys; the frame in tmux from the marks, and whether the cursor stands in it |
+| `src/main/api/stream-pane.ts`, `hand-watch.ts` | main | Whether what we type gets to the pane of the game; what the user types that may be an order to tmux |
 | Settings, commands | `src/shared/`, `src/renderer/panel/` | `remotePrograms`, the list of servers (kept by main, `trusted-servers.json`), `take-back`, `allow-program` |
 | `sdk/` | client | `followMonitor`, the reader of the input, tmux |
 
@@ -333,7 +374,7 @@ The hub of the interface does not know what carries its lines (`ApiWire` in `src
 | R0, **done** | **A trial, thrown away afterwards.** The smallest version of 4.1 in the app, over a real ssh to another machine, with and without tmux on both sides; and `hello` in the terminals of REMOTE-52 | We know whether the question is invisible elsewhere, how long an answer takes, and that nothing of section 5 was an accident of one Mac. It is not seen, so its form stays. The form of the answers has changed (5.2) |
 | R1, **done** | 6.1, 6.2 without REMOTE-17, 6.4, REMOTE-20, and REMOTE-50 and 51: ssh without tmux, with ONCE and NO. `remotePrograms` has ASK and OFF. `pnpm try:remote` shows it | A game on a server lights the monitor, and nothing is left when the line is cut |
 | R2, **done** | 6.3: ALWAYS, and the list in the settings; TRUSTED in REMOTE-13 | A server that was answered with ALWAYS does not ask again, not after a restart either, and does when it is taken off the list |
-| R3 | 6.5: tmux | |
+| R3, **done** | 6.5: tmux, and Slack Water in it over the socket. `pnpm try:remote` shows it on each side | A game in tmux has its light on its pane, wherever tmux runs, and its neighbours get nothing |
 | R4 | REMOTE-52 to 54, manual, README, the lines in section 11; then app 0.2.0 and client 0.2.0 | Somebody who does not know the code brings a small game of their own to the monitor over ssh, with `api.md` alone |
 
 ## 9. Approaches considered
@@ -356,11 +397,16 @@ That way was turned down on 2026-12-25, for good reasons: `cat` could send it, a
 | Somebody else uses OSC 1979 | Nobody was found. The number stands in one place |
 | Players say yes without reading | The line is short and names the server. What a yes allows is what every local program may do, and it can be taken back |
 | In the first three seconds after a crash an event can still reach the shell behind the game | It has no line feed, and nothing in it that a shell would carry out if the player pressed Enter (REMOTE-04). It takes the player's hand, too: a key of the monitor, a knob, the size of the text. `hello`, `values` and all the rest are answers, and a dead game asks nothing |
-| The Mac is so busy that `ps` takes more than a second | Nobody can tell who is in front, so `hello` stays without an answer and the game is text. Seen once with twice as much load as cores; starting the game again asks anew |
+| The Mac is so busy that `ps` takes more than a second | It is asked again, three times at most, each with a limit of its own, so that an answer is never old. After that nobody can tell who is in front, so `hello` stays without an answer and the game is text; starting it again asks anew. With one try only this was seen in 2 of 4 runs of all e2e tests, with more load than cores |
 | A slow line: `here` comes late | 3 and 6 seconds were enough on lines worse than most (5.2), and coming back costs no question |
 | A program draws something over the text that looks like the shell | It can print the same as text today, without us. Its light goes when it does |
 | xterm changes how it reads long sequences | `CLAUDE.md` lists what to look at on an upgrade |
 | The marks in tmux are in the way of a game | Two cells, only in tmux and only after a yes. The guide for authors says so |
+| Another terminal on the same session, or a script, changes the pane at the very moment in which we answer | What we say then stands at the prompt of the neighbour. It is one line that no shell carries out (REMOTE-04), and what the user of this terminal does is not concerned |
+| Marks that stay | A game that prints line by line and gets another size may leave marks in the history of tmux, and with tmux on the side of the player on the main screen, too: blanks in both places. One that is killed with SIGKILL leaves its two marks and the option of its pane |
+| Text right behind a page that is full to its last cell | Its first letter replaces that cell: a terminal that puts the cursor back forgets that the next letter belongs into the next row |
+| `ESC 8` and colours | The program finds its place again (section 11), but with the colours of the moment in which the marks were written |
+| A synchronized update begins while a picture waits for its marks | Pictures (iTerm2, sixel, kitty) may be one page behind the text until it ends, for a second at most |
 
 ## 11. Decisions made in this document
 
@@ -423,7 +469,39 @@ The owner decided on 2026-12-27: by itself and not by a command, servers may be 
 - **A secret belongs to the program that was in front when it was given out**, for a minute at most and only until a command ends. In R1 one that was left over could at worst lead to a question. Now it would open the monitor: a program on one server could have kept it, and a file on the next, trusted one could say it.
 - **A file that cannot be removed is emptied**: in a folder that takes no changes a server that was taken off would be back after a restart. Where not even that works, nothing of this app can be stored, and the log says so.
 
-What changes elsewhere when it is built: the decision "a socket, not escape sequences" in section 10 of `PRD.md` and NFR-09 get a sentence that leads here; `api.md` loses "There is no way for remote programs yet" and "That is why there are none"; the README loses its line about ssh under "Good to know"; section 9 of `PRD-slack-water.md` has the wish fulfilled, and that no light comes in tmux changes with REMOTE-46.
+**Decided while R3 was built:**
+
+- **In tmux on this Mac a yes belongs to the program that has asked, by its key**, and to the tmux that is in front. It is not the pane, for panes are moved and joined, and not the ssh in it, for nobody can say which of them is talking. Another pane, another ssh and the next game have other keys, so they are asked about. The game itself keeps its key as long as it runs, so its window comes back without a question. When tmux is left and attached again, the question comes again.
+- **In tmux on a server a yes belongs to the ssh, as without tmux** (4.4), and so does ALWAYS: what is in front here is that ssh, and all that comes through it is on that server or reached from there. So a second pane there needs no second yes.
+- **Three times NO in a row, or no answer, in one tmux on this Mac, and nobody there is asked about any more** until that tmux is left. A program could else make a new key after each NO and ask without end. A yes begins the count anew.
+- **ALWAYS, TRUSTED and the list do not work in tmux on this Mac**, and the question names nobody: "A PROGRAM IN THIS CHANNEL". The tmux could be asked which ssh runs in the active pane. That was looked at again and left out: we would run a program against the user's own sessions, and still guess.
+- **The secret is made of two halves**, one of the program and one of ours, instead of typing it. What goes astray in tmux is then worth nothing. A key exchange would do the same with more to write for authors in other languages; SHA-256 is everywhere.
+- **Marks come after the yes and not with `hello`**, so before it the terminal does not know the pane. The answer to `hi` tells that it is active, and what the user types tells until when.
+- **After something that may be an order to tmux nothing is typed until a key has reached the game.** At first the marks and the cursor between them were enough. A review has shown with a real tmux what is wrong with that: behind Ctrl+B our text took the place of its key, a menu took letters of it as its choice, once so that two panes changed places, and a popup got all of it. It costs nothing for text and for calls, and events wait until the player goes on playing.
+- **Receipts, and an empty line before all else.** What the program tells of its keys, and what its marks tell, was enough at first. A second review has found cases in which both are wrong, as with a menu that is opened in the neighbour and lies over the game; and a program that lies tells what it likes. An empty line of 75 letters may still go astray in such a case, one for each sign. Everything else waits for its receipt.
+- **Receipts also without tmux.** A program on a server need not say that it is in one. If nothing of what we say is confirmed for 10 s, it is let go, and what it has kept of older answers to `hello` is worth nothing any more. A program that has been allowed and lies about this gets so much into its neighbour, and no more.
+- **Single keys are counted, and nothing is guessed by time.** Counting what arrived together was one try; a click and its release arrived in one piece now and then, and a game that is played by mouse got nothing any more.
+- **The question goes with its pane.** It names nobody in tmux on this Mac, so it is only there while the program that has asked is the one with the keyboard. It comes back with its pane, but not because the program says so: that has to begin anew, and only who gets `hi` can. A yes that is given just after the player has left is known, and told when the game is typed into. The same game is asked about three times at most.
+- **`hi` in tmux is given out three times without an `open`, and then ever more rarely**, up to every five minutes, until one is made use of; without tmux after 24 times. A program in a pane that is not active would else fill its neighbour with them.
+- **In tmux on this Mac a game asks with the first key that is typed into it**, not when it begins. At the beginning nobody can tell whether the player has gone on to another pane, as during a slow ssh. The alternative was a line of letters at the prompt of a neighbour.
+- **An option that cannot be set means nothing.** `allow-passthrough` is there since tmux 3.3 and `all` since 3.4; older ones let everything through. The client looks at what counts for its pane, turns it on only where it says `off`, and in any case asks. What `show -p` said before is put back, by `set -pu` where there was nothing.
+- **With `all` the marks count and not the voice.** A game that is heard from a hidden window for 6 seconds has its light given back, else its colours would stay on another program.
+- **One program at a time has the monitor of a channel**, as without tmux: the last one that was let in. In tmux two may run side by side; then the light goes to the one whose pane becomes active, each without a second question.
+- **Two terminals on one session of tmux** both hear the game. The first `hi` counts, and the other terminal has no secret, so only one of them asks and shines. One whose user has typed nothing for 20 s waits 0.4 s before it answers, so that it is not the Mac in the other room. In the other terminal the marks are blanks if it is a Retro-Term too, and hidden letters otherwise. If the terminal with the light goes, the game notices when somebody types into it and nobody answers any more, and asks the other one.
+- **A program that lies about its place is not kept in it.** Through the way that tmux leaves open it can write anywhere on the screen, marks as well as letters, without us. On a server where the ssh has been allowed it can also say that there is no tmux, but not beside a game that says there is one. Its light is no more than its text then: what it shows, the user has allowed. What is kept in its place is the light of every program that does as 4.5 says, whatever its neighbours do.
+- **Text that comes out from under a light is faint until it may light up** (NFR-08). When a pane is moved or its window goes, its light has to go at once, and all the text that it hid lights up in the same moment. A program could do that as often as it likes. So such text is drawn like faint text, and a picture behind a veil, until there is a place among the three flashes of a second, mostly in the next frame. Nothing of the scene stays there.
+- **The size of the part is told, too.** While tmux moves panes, the mark of the new place and the one of the old place can be on the screen together for a moment. Only two marks that are as far apart as they should be are a frame, so no light crosses a neighbour then.
+- **A picture waits for a mark, for one frame at most.** A game that draws its whole page anew writes over its marks and puts them back behind the text. Measured with 25 pages a second: every few seconds a frame fell in between, and the light was gone for that frame. So while there are fewer marks than in the last picture, that one stays for 1/60 s at most, text, pictures and light together: the light never lies over the text of somebody else. Whoever scrolls, changes the screen or comes from another channel does not wait, nor does anybody without marks. On a busy Mac a frame was not enough: the system stopped the game between its page and the marks, for up to 0.1 s. So the client puts the marks into the same write as a page that has gone over both of them. What is typed to the pane does not wait either: that it is not active any more counts at once.
+- **A place that the program has saved is there again when it goes back.** Terminals keep one place for the cursor (`ESC 7`), and the marks need it, too. A program that saves it once and goes back again and again would write elsewhere from the second time on. So the client puts the place there once more right in front of the `ESC 8` of the program (`CSI H`, `ESC 7`). The cursor is given up at that moment anyway. To put it back right behind the marks was tried and turned down: for that the client would have to know where the cursor is, and an error message on another stream is enough to be wrong, and then a line is lost. Not known is a place that was saved while only some rows scroll, and one behind an emoji may be off by one with an older tmux.
+- **The marks are digits by chance, 32 bits in each**, told to the terminal, and not made from the secret: they stand on the screen, where others can read them. With every size of the pane there are new ones: tmux breaks lines anew when a pane gets narrower, and may leave an old mark in the middle of the text.
+- **The question of a neighbour takes nothing away.** While it waits, the game that has the monitor keeps it, at its own place. Only a yes for the other one ends that.
+- **What a game prints line by line may carry a mark into the history of tmux**, when its pane is made smaller: tmux takes the first line there before the game hears of it, and nobody can take it out without clearing the history of the user. What tmux has moved on the screen itself is found with `capture-pane` and taken away; in a tmux on the side of the player, which the game has no way to ask, some of it may stay. In Retro-Term all of it is a blank. On the alternate screen, where games live, there is neither.
+- **A cursor that the game has saved is left alone**, for three seconds at most. Marks need the one place that tmux has for it, so while a game means to come back to it there are none, and its light is off. A game that saves the cursor before it asks for the monitor, or comes back later than that, finds another one there.
+- **`bye` is said until tmux has passed it on**, and only then is the option put back. tmux drops what comes while it draws anew, as it does after a game has left the alternate screen, and the light would stay for 6 s. It costs 20 to 30 ms at the end.
+- **Killed with SIGKILL, a game leaves its two marks behind**, blanks in Retro-Term, until something is written over them, and its option stays set. Nobody is there who could take them away. After every other end, Ctrl+C and signals included, there are none.
+- **`part.set` is a call of the interface, not a field of `hello`**: version 0.1.0 refuses fields that it does not know. The client looks at `protocol` in the answer. In tmux an older Retro-Term gives a program no scenes at the right place, so there `followMonitor` and Slack Water do without it, as before.
+
+What changes elsewhere when it is built: the decision "a socket, not escape sequences" in section 10 of `PRD.md` and NFR-09 get a sentence that leads here; `api.md` loses "There is no way for remote programs yet" and "That is why there are none"; the README loses its line about ssh under "Good to know"; section 9 of `PRD-slack-water.md` has the wish fulfilled. (That no light comes in tmux has changed with REMOTE-46 there already.)
 
 ## 12. Checks by hand
 

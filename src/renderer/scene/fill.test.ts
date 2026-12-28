@@ -10,14 +10,14 @@ const started = (): Brush => {
   return brush
 }
 
-/** As strokes.wgsl does it at 2x: how much of the light reaches a point. */
+/** As strokes.wgsl does it at 2x, where the thinnest pen is half a pixel wide: how much of the light reaches a point. */
 function lightAt(brush: Brush, x: number, y: number): number {
   let light = 0
   for (let index = 0; index < brush.count; index += 1) {
     const [x0 = 0, y0 = 0, x1 = 0, y1 = 0, width = 0, full = 0] = brush.strokes.subarray(index * STROKE_FLOATS, index * STROKE_FLOATS + 6)
     const [dx, dy] = [x1 - x0, y1 - y0]
     const t = Math.min(1, Math.max(0, ((x - x0) * dx + (y - y0) * dy) / Math.max(dx * dx + dy * dy, 1e-6)))
-    const coverage = Math.min(1, Math.max(0, width + 0.5 - 2 * Math.hypot(x - x0 - dx * t, y - y0 - dy * t)))
+    const coverage = Math.min(1, Math.max(0, Math.max(width, 0.5) + 0.5 - 2 * Math.hypot(x - x0 - dx * t, y - y0 - dy * t)))
     light = Math.max(light, full * coverage)
   }
   return light
@@ -36,6 +36,32 @@ describe('SCENE-01 filled shapes', () => {
     fillRect(brush, 100, 50, 80, 61, 1, 0.5)
     for (let x = 101; x < 180; x += 3.7) for (let y = 51; y < 110; y += 0.31) expect(lightAt(brush, x, y)).toBeCloseTo(0.5, 5)
     for (const [x, y] of [[97.5, 80], [182.5, 80], [140, 47.5], [140, 113.5]] as const) expect(lightAt(brush, x, y)).toBe(0)
+  })
+
+  it('NFR-08 tells how much of the screen its lines light up: neither less than they do, nor much more', () => {
+    const comb = Float64Array.from([100, 40, ...Array.from({ length: 12 }, (_, tooth) => [180, 40 + tooth * 6, 180, 43 + tooth * 6, 101, 43 + tooth * 6, 101, 46 + tooth * 6]).flat(), 100, 112])
+    const shapes: Readonly<Record<string, (brush: Brush) => void>> = {
+      'a rectangle': (brush) => { fillRect(brush, 100, 50, 80, 61, 1, 1) },
+      'one as high as a line': (brush) => { fillRect(brush, 100, 50, 80, 3, 1, 1) },
+      'one that is hardly high': (brush) => { fillRect(brush, 100, 50, 80, 0.01, 1, 1) },
+      'one that is hardly wide': (brush) => { fillRect(brush, 100, 50, 0.01, 60, 1, 1) },
+      'a circle': (brush) => { fillCircle(brush, 150, 80, 20, 1, 1) },
+      'a comb': (brush) => { fillPolygon(brush, comb, 1, 1) },
+    }
+    for (const [name, draw] of Object.entries(shapes)) {
+      const brush = started()
+      draw(brush)
+      let counted = 0
+      for (let at = 0; at < brush.count * STROKE_FLOATS; at += STROKE_FLOATS) {
+        const [x0 = 0, , x1 = 0, , width = 0, , own = 0] = brush.strokes.subarray(at, at + STROKE_FLOATS)
+        counted += (x1 - x0 + Math.max(1, width)) * Math.min(Math.max(1, width), Math.max(1, own))
+      }
+      let drawn = 0
+      for (let x = 90.125; x < 190; x += 0.5) for (let y = 35.125; y < 120; y += 0.25) drawn += lightAt(brush, x, y) / 8
+      expect(counted / drawn, name).toBeGreaterThan(0.95)
+      // The thinnest pen is half as wide on this display.
+      expect(counted / drawn, name).toBeLessThan(name.endsWith('hardly high') ? 2.2 : 1.35)
+    }
   })
 
   it('fills a circle', () => {

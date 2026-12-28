@@ -44,6 +44,7 @@ working with a newer app, as [the interface promises](https://github.com/mkatans
 |---|---|
 | `isRetroTerm()` | Whether this program runs in Retro-Term |
 | `connect({ name, keep })` | The monitor of the channel this program runs in. With `keep` what is set stays until the shell ends |
+| `markPart(monitor)` | Behind `connect`, for a program that may run in tmux: scenes lie on its pane, whose first and last cell belong to the monitor from then on. Null when the monitor is too old for that |
 | `monitor.state` | What is known of the monitor; events keep it up to date, also those that come before you listen |
 | `get()` `set(values)` `effect(name)` `sound(name)` `lamps(lamps)` `keys(keys)` `osd(label, value)` | One for each call |
 | `show(scene)` `update(update)` `remove(id)` `idle(on)` `release()` | |
@@ -55,6 +56,9 @@ working with a newer app, as [the interface promises](https://github.com/mkatans
 `tell` does not say either that a call was wrong. While you build use the methods with an answer: they reject, and the
 error says where the mistake is.
 
+A server that has one stream for each player gives `markPart` the stream and the `TERM` of that player: of the environment that
+comes with a stream other than `process.stdout` nothing else is read, for the player may have sent it.
+
 A connection keeps the program running until `close()`. What it set is given back in any case, even if it crashes.
 
 ## Errors
@@ -65,7 +69,7 @@ Calls reject with a `RetroTermError`. Its `code` is one of the numbers in docs/a
 |---|---|
 | `'OUTSIDE'` | The program does not run in Retro-Term |
 | `'UNREACHABLE'` | Nobody listens: programs are turned off in the settings, or the app has gone |
-| `'CLOSED'` | The connection has ended. Also from `connect`, when what answers does not speak the protocol: then the client hangs up |
+| `'CLOSED'` | The connection has ended, or more than 10,000 calls wait for an answer and this was the oldest. Also from `connect`, when what answers does not speak the protocol: then the client hangs up |
 | `'TOO_LONG'` | A message of more than 256 KB, which was not sent |
 
 ## Examples

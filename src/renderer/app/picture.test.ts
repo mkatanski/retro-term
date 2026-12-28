@@ -78,6 +78,15 @@ describe('createPictureMemory', () => {
     }
   })
 
+  it('REMOTE-42 notices when what stands in front of the images lets more light through', () => {
+    const memory = createPictureMemory()
+    const plate = { x: 0, y: 0, width: 10, height: 10 }
+    const veiled = { ...INPUT, images: [IMAGE], plates: [{ ...plate, light: 0.05 }] }
+    memory.remember(veiled, AROUND)
+    expect(memory.compare({ ...veiled, plates: [{ ...plate, light: 0.05 }] }, AROUND)).toBe('none')
+    expect(memory.compare({ ...veiled, plates: [plate] }, AROUND)).toBe('new')
+  })
+
   it('notices text that changed in place', () => {
     const memory = createPictureMemory()
     const grid = createCellGrid(4, 2)

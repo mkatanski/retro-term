@@ -2,7 +2,7 @@ import type { Settings } from '@shared/settings'
 import type { CellArea, Programs } from '../api'
 import type { Channel } from '../channels'
 import { createCellGrid, type CellGrid, type CursorState } from '../contracts/cell-grid'
-import type { ScreenArea } from '../contracts/pictures'
+import type { Plate, ScreenArea, ScreenImage } from '../contracts/pictures'
 import type { ControlId, GridMetrics, RenderInput } from '../contracts/render'
 import type { ScreenKind } from '../contracts/test-api'
 import { createStrokeMix } from '../gpu/pictures'
@@ -36,7 +36,7 @@ export interface ScreenPicturesOptions {
   readonly panel: Pick<SettingsPanel, 'frame' | 'fontSize' | 'metrics' | 'isAnimating' | 'nextChange'>
   readonly radar: Pick<RadarScreen, 'frame' | 'nextChange'>
   /** Scenes that programs show (4.28). */
-  readonly programs: Pick<Programs, 'stage' | 'covered'>
+  readonly programs: Pick<Programs, 'stage' | 'covered' | 'regionOf'>
   readonly links: Pick<Links, 'draw'>
   /** The line of the search is open. What it looks for is the text, so nothing stands in front of that. */
   readonly isSearching: () => boolean
@@ -51,6 +51,9 @@ const HIDDEN_CURSOR: RenderInput['cursor'] = { col: 0, row: 0, visible: false, s
 const NEVER = Number.POSITIVE_INFINITY
 /** What the settings or a scene do on their own this long after something else has happened needs no smooth motion. */
 const ATTENTION_SECONDS = 1
+
+/** What is left of the light of a picture that must not light up yet (NFR-08): about as much as of faint text, and less than a tenth. */
+const VEIL_LIGHT = 0.06
 
 const isIn = ({ left, top, right, bottom }: CellArea, { col, row }: CursorState): boolean => col >= left && col < right && row >= top && row < bottom
 
@@ -67,7 +70,7 @@ export function createScreenPictures(options: ScreenPicturesOptions): (shown: Sc
     const { metrics, fontSize } = view()
     return {
       grid: session.grid, cursor: session.cursor, vectors: null, images: [], plates: [], fontSize, metrics, highlighted: null,
-      animating: false, next: NEVER, pending: session.pending, calm: false,
+      animating: false, next: session.waitsUntil, pending: session.pending, calm: false,
     }
   }
 
@@ -95,13 +98,13 @@ export function createScreenPictures(options: ScreenPicturesOptions): (shown: Sc
     const stage = programs.stage('terminal')
     if (stage === null || isSearching()) return picture
     const { cursor, metrics } = picture
-    const frame = stage.frame(t, picture.grid, stageView())
+    const frame = stage.frame(t, picture.grid, { ...stageView(), regionOf: programs.regionOf })
     const { covered } = programs
     return {
       ...picture,
       ...frame,
       cursor: covered.some((area) => isIn(area, cursor)) ? hide(cursor) : cursor,
-      plates: covered.map((area) => onScreen(area, metrics)),
+      plates: [...covered.map((area) => onScreen(area, metrics)), ...stage.veiled.map((area): Plate => ({ ...onScreen(area, metrics), light: VEIL_LIGHT }))],
       next: Math.min(picture.next, stage.nextChange(t)),
       calm,
     }
@@ -121,22 +124,33 @@ export function createScreenPictures(options: ScreenPicturesOptions): (shown: Sc
     }
   }
 
+  /** The pictures in the text, as last seen. */
+  let seen: { readonly session: TerminalSession; readonly images: readonly ScreenImage[] } | null = null
+  const imagesIn = ({ session, images }: Pick<Channel, 'session' | 'images'>, metrics: GridMetrics, t: number): readonly ScreenImage[] => {
+    // They belong to the text, and that waits (REMOTE-42).
+    if (seen?.session === session && Number.isFinite(session.waitsUntil)) return seen.images
+    const { slowScan, phosphor } = settings()
+    // Films are what a program shows and no effect of the tube: only who wants less motion sees them stand still.
+    const shown = images.visible(t, metrics, { instantly: isStill() || !slowScan, still: reducedMotion(), isMonochrome: phosphor !== 'color' })
+    seen = { session, images: shown }
+    return shown
+  }
+
   const terminal = (t: number): ScreenPicture => {
     const { session, images } = channel()
     const picture = ofSession(session)
-    const { slowScan, phosphor } = settings()
-    // Films are what a program shows and no effect of the tube: only who wants less motion sees them stand still.
-    const shown = images.visible(t, picture.metrics, { instantly: isStill() || !slowScan, still: reducedMotion(), isMonochrome: phosphor !== 'color' })
+    const shown = imagesIn({ session, images }, picture.metrics, t)
+    const nextImage = images.nextChange()
     const plain = {
       ...picture,
       // What stands in front of the text stands in front of the line under a link, too.
       grid: links.draw(picture.grid, session, { images: shown, metrics: picture.metrics }),
       images: shown,
       animating: images.isAnimating(t),
-      next: images.nextChange(),
+      next: Math.min(picture.next, nextImage),
     }
     const isAtRest = isResting(plain, t)
-    return withProgress(withScenes({ ...plain, calm: isAtRest && plain.next !== NEVER }, t, isAtRest), plain, t)
+    return withProgress(withScenes({ ...plain, calm: isAtRest && nextImage !== NEVER }, t, isAtRest), plain, t)
   }
 
   let blank = createCellGrid(0, 0)

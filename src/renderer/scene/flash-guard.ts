@@ -1,6 +1,8 @@
 import { STROKE_FLOATS } from '../contracts/pictures'
 import type { GridMetrics } from '../contracts/render'
-import type { Brush } from './brush'
+import { LEAST_WIDTH, type Brush } from './brush'
+import { LightPile, TEXT_GLOW, glowOfStroke, lightOfGlow } from './glow'
+import type { CellLight } from './letters'
 import { Swing } from './swing'
 import { QUARTER_FIELD, crowdOf, tilesOf, type Tiles } from './tiles'
 
@@ -22,8 +24,6 @@ const MOTION = 0.3
 const AT_ONCE = 0.1
 /** How often to ask again for a place. */
 const RETRY = 1 / 30
-/** Light of the text colour in parts of the brightest; hot strokes reach that. */
-const TEXT_GLOW = 0.8
 /** Strokes that give less light than this are only a part as large. */
 const LEAST_GLOW = 0.1
 /** A tile that lights up further by this share of itself has risen again. */
@@ -32,6 +32,7 @@ const GROWTH = 0.1
 /** Their places in a stroke, see STROKE_FLOATS. */
 const WIDTH = 4
 const LIGHT = 5
+const OWN = 6
 const NEVER = Number.NEGATIVE_INFINITY
 
 /** How a tile has got its light: again after a moment, for the first time in a while, or with a place in the budget. */
@@ -45,39 +46,61 @@ const FALLEN = 4
 export type MayFlash = (t: number, since?: number) => boolean
 
 const zeros = (count: number) => ({
-  /** Light of the letters and plates of the scenes, CSS px² times 0..1, how much is left of it where it is held, and the area that is lit. */
-  own: new Float32Array(count),
-  dimmed: new Float32Array(count),
+  /** The area that the text and the strokes of the scenes light up, CSS px², and the light of the strokes, that times 0..1. */
   lit: new Float32Array(count),
-  /** The same of the strokes. */
-  strokes: new Float32Array(count),
   strokesLit: new Float32Array(count),
+  strokes: new Float32Array(count),
   /** CSS px² of the terminal that the scenes hide, by anything or by an opaque area, and when nothing may be uncovered now. */
   hidden: new Float32Array(count),
   opaque: new Float32Array(count),
   hiddenHeld: new Float32Array(count),
   opaqueHeld: new Float32Array(count),
-  /** Light of the terminal that they uncover now, and that they hide now. */
-  gain: new Float32Array(count),
-  loss: new Float32Array(count),
+  /** The scenes do something there, or have in the last frame: the terminal alone is not looked at. */
+  touched: new Uint8Array(count),
+})
+
+const pilesOf = (count: number) => ({
+  /** What the text of the scenes shines with, what is left of all text where it is held, and the strokes. */
+  letters: new LightPile(count),
+  faint: new LightPile(count),
+  lines: new LightPile(count),
+  /** What is seen of the terminal now, what was in the last frame, and what is while nothing may be uncovered: always with the text of now. */
+  open: new LightPile(count),
+  openBefore: new LightPile(count),
+  openHeld: new LightPile(count),
 })
 
 const statesOf = (tiles: Tiles) => {
   const count = tiles.cols * tiles.rows
+  const piles = pilesOf(count)
+  const { letters, faint, lines, open, openBefore, openHeld } = piles
+  /** What the scenes have shone with in the last frame. */
+  const shown = new LightPile(count)
   return {
     tiles,
     now: zeros(count),
+    piles,
+    own: shown,
+    /** There is something in it. */
+    hasOwn: new Uint8Array(count),
+    /** Everything that shines: as it is meant to be, and as it was. */
+    wanted: [letters, lines, open],
+    before: [shown, openBefore],
+    /** By whether text is held, and whether the terminal is. */
+    seen: [[[letters, lines, open], [letters, lines, openHeld]], [[faint, lines, open], [faint, lines, openHeld]]],
     /** Everything that shines. */
     light: new Swing(count),
     /** Areas that nothing hides: there may be pictures of which nothing is known here. */
     window: new Swing(count),
-    /** Light of the terminal, counted from where it was first. Only what the scenes do to it is counted. */
-    terminal: new Float64Array(count),
+    /** The light of the last frame. */
+    settled: new Float64Array(count),
     /** The largest area that was hidden since the tile was darkest. */
     hiddenMost: new Float32Array(count),
     /** Lit area less what is hidden: the most since the tile rose, or what was left when it was last seen to fall further. */
     shown: new Float32Array(count),
     roseAt: new Float64Array(count).fill(NEVER),
+    /** When it last got a place in the budget, by a rise or because it grew after a small one. */
+    placedAt: new Float64Array(count).fill(NEVER),
     /** The low before that, and the area that was lit when the tile was darkest. */
     lows: new Float32Array(count),
     litLow: new Float32Array(count),
@@ -107,6 +130,14 @@ interface Rise {
   readonly isFresh: boolean
 }
 
+/** The pen as it is drawn: nothing is thinner than a pixel. */
+const penOf = (strokes: Float32Array, at: number): number => Math.max(LEAST_WIDTH, strokes[at + WIDTH] ?? 0)
+/** So much of it no other line covers. */
+const widthOf = (strokes: Float32Array, at: number): number => {
+  const own = strokes[at + OWN] ?? 0
+  return own > 0 ? Math.min(penOf(strokes, at), Math.max(LEAST_WIDTH, own)) : penOf(strokes, at)
+}
+
 const isAlike = (a: GridMetrics, b: GridMetrics): boolean =>
   a.cols === b.cols && a.rows === b.rows && a.cellWidth === b.cellWidth && a.cellHeight === b.cellHeight && a.originX === b.originX && a.originY === b.originY
 
@@ -124,11 +155,13 @@ export class FlashGuard {
   /** What the next frame shows is not a change. */
   #isNew = false
   #isHolding = false
+  #isMeasured = false
   /** Area that has gone dark lately, and tiles that have lit up freely, neither of them matched by the other yet. */
   #darkened: { readonly t: number; area: number }[] = []
   #risen: { readonly t: number; readonly tile: number; area: number }[] = []
   /** The stroke that is looked at, see `#cut`. */
   #pieces = 0
+  #litArea = 0
   #tiles = new Uint32Array(0)
   #ends = new Float64Array(0)
   /** The flash that is under way: when it began, and when it was last seen to go on. */
@@ -158,8 +191,12 @@ export class FlashGuard {
 
   /** A new frame, of which nothing is known yet. `isDark`: nothing was on the screen before it. */
   begin(metrics: GridMetrics, isDark: boolean): void {
+    this.#isMeasured = false
     if (this.#metrics !== null && isAlike(this.#metrics, metrics)) {
-      for (const sums of Object.values(this.#state.now)) sums.fill(0)
+      const { now, piles, hasOwn } = this.#state
+      for (const sums of Object.values(now)) sums.fill(0)
+      for (const pile of Object.values(piles)) pile.clear()
+      now.touched.set(hasOwn)
       return
     }
     // Text of another size, or another window.
@@ -168,26 +205,50 @@ export class FlashGuard {
     this.#state = statesOf(tilesOf(metrics))
   }
 
-  /** A cell of text of a scene: its light, 1 is the brightest, the share of it that is lit, and its light where it is held. */
-  addCell(cell: number, area: number, glow: number, lit: number, dimmed: number): void {
-    const { now, tiles: { ofCell } } = this.#state
+  /** A cell of text of a scene: its light, 1 is the brightest, the share of it that is lit, its light where it is held, and that of what shines in it. */
+  addCell(cell: number, area: number, glow: number, lit: number, dimmed: number, level = TEXT_GLOW): void {
+    const { now, piles: { letters, faint }, tiles: { ofCell } } = this.#state
     const tile = ofCell[cell] ?? 0
-    now.own[tile] = (now.own[tile] ?? 0) + area * glow
+    now.touched[tile] = 1
+    if (glow > 0) letters.add(tile, area * (glow / level), level)
     now.lit[tile] = (now.lit[tile] ?? 0) + area * lit
-    now.dimmed[tile] = (now.dimmed[tile] ?? 0) + area * dimmed
+    if (dimmed > 0) faint.add(tile, area * (dimmed / TEXT_GLOW), TEXT_GLOW)
   }
 
-  /** A cell of the terminal that the scenes hide now, or did in the last frame. `glow`: its own light, where that makes a difference. */
-  addHidden(cell: number, area: number, is: { readonly hidden: boolean; readonly opaque: boolean }, was: { readonly hidden: boolean; readonly opaque: boolean }, glow: number): void {
+  /** Counts the light of the strokes. After that and the cells that are hidden it knows where the light of the terminal matters. */
+  measure(brush: Brush): void {
+    this.#measure(brush)
+    this.#isMeasured = true
+  }
+
+  isTouched(cell: number): boolean {
+    return this.#state.now.touched[this.#state.tiles.ofCell[cell] ?? 0] === 1
+  }
+
+  /** The light of a cell of the terminal, and whether the scenes hide it now, and did in the last frame. */
+  addTerminal(cell: number, area: number, { ink, paper, cover }: CellLight, isHidden: boolean, wasHidden: boolean): void {
+    if (isHidden && wasHidden) return
+    const { piles: { open, openBefore, openHeld }, tiles: { ofCell } } = this.#state
+    const tile = ofCell[cell] ?? 0
+    const add = (glow: number, part: number): void => {
+      if (glow <= 0 || part <= 0) return
+      if (!isHidden) open.add(tile, part, glow)
+      if (!wasHidden) openBefore.add(tile, part, glow)
+      if (!isHidden && !wasHidden) openHeld.add(tile, part, glow)
+    }
+    add(ink, area * cover)
+    add(paper, area * (1 - cover))
+  }
+
+  /** A cell of the terminal that the scenes hide now, or did in the last frame. */
+  addHidden(cell: number, area: number, is: { readonly hidden: boolean; readonly opaque: boolean }, was: { readonly hidden: boolean; readonly opaque: boolean }): void {
     const { now, tiles: { ofCell } } = this.#state
     const tile = ofCell[cell] ?? 0
+    now.touched[tile] = 1
     now.hiddenHeld[tile] = (now.hiddenHeld[tile] ?? 0) + area
     if (is.opaque || was.opaque) now.opaqueHeld[tile] = (now.opaqueHeld[tile] ?? 0) + area
     if (is.hidden) now.hidden[tile] = (now.hidden[tile] ?? 0) + area
     if (is.opaque) now.opaque[tile] = (now.opaque[tile] ?? 0) + area
-    if (is.hidden === was.hidden) return
-    const change = is.hidden ? now.loss : now.gain
-    change[tile] = (change[tile] ?? 0) + area * glow
   }
 
   /**
@@ -199,7 +260,7 @@ export class FlashGuard {
     state.isHeld.fill(0)
     state.shares.fill(1)
     this.#isHolding = false
-    this.#measure(brush)
+    if (!this.#isMeasured) this.measure(brush)
     for (let tile = 0; tile < state.shares.length; tile += 1) this.#weigh(tile)
     const retry = this.#isNew ? Number.POSITIVE_INFINITY : this.#judge(t)
     if (this.#isHolding) {
@@ -222,34 +283,38 @@ export class FlashGuard {
   }
 
   #measure(brush: Brush): void {
-    const { now: { strokes, strokesLit } } = this.#state
-    strokes.fill(0)
+    const { now: { strokes, strokesLit, touched }, piles: { lines }, tiles: { areas } } = this.#state
+    lines.clear()
     strokesLit.fill(0)
     for (let index = 0; index < brush.count; index += 1) {
       const at = index * STROKE_FLOATS
-      const glow = Math.min(1, (brush.strokes[at + LIGHT] ?? 0) * TEXT_GLOW)
+      const glow = glowOfStroke(brush.strokes[at + LIGHT] ?? 0)
       const lit = Math.min(1, glow / LEAST_GLOW)
       // The pen of a surface is wide, and lies in the next tile, too, before its middle does.
-      const side = this.#isAcross(brush.strokes, at) ? (brush.strokes[at + WIDTH] ?? 0) / 4 : 0
+      const side = this.#isAcross(brush.strokes, at) ? widthOf(brush.strokes, at) / 4 : 0
       const passes = side === 0 ? 1 : 2
       for (let pass = 0; pass < passes; pass += 1) {
         const area = this.#cut(brush.strokes, at, pass === 0 ? -side : side) / passes
+        const litArea = (this.#litArea * lit) / passes
         let from = 0
         for (let piece = 0; piece < this.#pieces; piece += 1) {
           const [tile, to] = [this.#tiles[piece] ?? 0, this.#ends[piece] ?? 1]
           const part = area * (to - from)
-          strokes[tile] = (strokes[tile] ?? 0) + part * glow
-          strokesLit[tile] = (strokesLit[tile] ?? 0) + part * lit
+          lines.add(tile, part, glow)
+          touched[tile] = 1
+          strokesLit[tile] = (strokesLit[tile] ?? 0) + litArea * (to - from)
           from = to
         }
       }
     }
+    const alone = [lines]
+    areas.forEach((area, tile) => { strokes[tile] = touched[tile] === 1 ? LightPile.lightOf(alone, tile, area) : 0 })
   }
 
   /** Whether the pen lies in more than one line of tiles along the stroke. */
   #isAcross(strokes: Float32Array, at: number): boolean {
     const { left, top, width: wide, height: tall } = this.#state.tiles
-    const side = (strokes[at + WIDTH] ?? 0) / 4
+    const side = widthOf(strokes, at) / 4
     if (side < 0.5) return false
     const [x0, y0, x1, y1] = [strokes[at] ?? 0, strokes[at + 1] ?? 0, strokes[at + 2] ?? 0, strokes[at + 3] ?? 0]
     if (y0 === y1) return Math.floor((y0 - top - side) / tall) !== Math.floor((y0 - top + side) / tall)
@@ -259,9 +324,20 @@ export class FlashGuard {
 
   /** The light that this frame is meant to have there. */
   #weigh(tile: number): void {
-    const { tiles: { areas }, now, light, window, terminal } = this.#state
+    const { tiles: { areas }, now, light, window, wanted, before, settled, lows } = this.#state
     const area = areas[tile] ?? 1
-    light.levels[tile] = ((now.own[tile] ?? 0) + (now.strokes[tile] ?? 0) + (terminal[tile] ?? 0) + (now.gain[tile] ?? 0) - (now.loss[tile] ?? 0)) / area
+    if (now.touched[tile] === 0) {
+      light.levels[tile] = settled[tile] ?? 0
+      window.levels[tile] = 0
+      return
+    }
+    // Only what the scenes do is counted. What the terminal has printed meanwhile moves everything along, and is over.
+    const level = LightPile.lightOf(before, tile, area) / area
+    const printed = level - (settled[tile] ?? 0)
+    light.shift(tile, printed)
+    lows[tile] = (lows[tile] ?? 0) + printed
+    settled[tile] = level
+    light.levels[tile] = LightPile.lightOf(wanted, tile, area) / area
     window.levels[tile] = -(now.opaque[tile] ?? 0) / area
   }
 
@@ -272,7 +348,7 @@ export class FlashGuard {
   }
 
   #judge(t: number): number {
-    const { tiles, light, window, roseAt, way, granted, freeAt, freeArea, heldAt } = this.#state
+    const { tiles, light, window, roseAt, placedAt, way, granted, freeAt, freeArea, heldAt } = this.#state
     const isRising = (tile: number): boolean => light.isRising(tile) || window.isRising(tile)
     const moving: Rise[] = []
     const counted: Rise[] = []
@@ -308,7 +384,8 @@ export class FlashGuard {
         if (isFresh) this.#risen.push({ t, tile, area: more })
         continue
       }
-      const due = isRising(tile) ? (roseAt[tile] ?? NEVER) + GAP : t
+      // What has risen a little, freely, and gets bright now flashes all the same.
+      const due = Math.max(isRising(tile) ? roseAt[tile] ?? NEVER : NEVER, placedAt[tile] ?? NEVER) + GAP
       if (t >= due && (may ??= this.#hasPlace(t))) this.#raise(tile, t, PLACED, area)
       else {
         this.#keepDark(tile)
@@ -373,7 +450,7 @@ export class FlashGuard {
   }
 
   #raise(tile: number, t: number, how: number, area: number): void {
-    const { light, window, roseAt, lows, way, granted, shown } = this.#state
+    const { light, window, roseAt, placedAt, lows, way, granted, shown } = this.#state
     for (const swing of [light, window]) {
       if (!swing.isRising(tile)) continue
       if (swing === light) lows[tile] = light.lowOf(tile)
@@ -381,25 +458,29 @@ export class FlashGuard {
       roseAt[tile] = t
       shown[tile] = NEVER
     }
+    if (how === PLACED) placedAt[tile] = t
     way[tile] = how
     granted[tile] = area
   }
 
   #keepDark(tile: number): void {
-    const { tiles: { areas }, now, light, window, terminal, lows, litLow, isHeld, shares } = this.#state
+    const { tiles: { areas }, now, light, window, piles: { faint, openHeld }, way, granted, lows, litLow, isHeld, shares } = this.#state
     this.#isHolding = true
     isHeld[tile] = 1
     const rises = light.isRising(tile)
-    // Only the window opens: what the scenes draw there stays as it is.
-    if (!rises && window.isRising(tile)) return
-    if (rises) light.keepDown(tile)
     const area = areas[tile] ?? 0
     const lit = Math.min(area, (now.lit[tile] ?? 0) + (now.strokesLit[tile] ?? 0))
-    const others = (now.dimmed[tile] ?? 0) + (terminal[tile] ?? 0) - (now.loss[tile] ?? 0)
+    const grows = (way[tile] === AGAIN || way[tile] === FIRST) && lit > (granted[tile] ?? 0) + GROWTH * area
+    // Only the window opens: what the scenes draw there stays as it is.
+    if (!rises && !grows && window.isRising(tile)) return
+    if (rises) light.keepDown(tile)
+    else if (grows) light.keepDown(tile, lows[tile] ?? 0)
+    const dimmed = LightPile.lightOf([faint], tile, area)
+    const low = rises ? light.lowOf(tile) : lows[tile] ?? 0
     // Where some of it is new nobody can tell which, and all of it goes dark.
     const room = (litLow[tile] ?? 0) >= SAME_SURFACE * lit
-      ? ((rises ? light.lowOf(tile) : lows[tile] ?? 0) + HELD_RISE) * area - others
-      : HELD_RISE * lit - (now.dimmed[tile] ?? 0)
+      ? (low + HELD_RISE) * area - dimmed - LightPile.lightOf([openHeld], tile, area)
+      : HELD_RISE * lit - dimmed
     // Always less than all of it, for the text that shines there.
     shares[tile] = Math.min(0.999, Math.max(0, room) / Math.max(1, now.strokes[tile] ?? 0))
   }
@@ -426,21 +507,27 @@ export class FlashGuard {
           ends.push(to)
         }
       }
-      brush.dim(index, 1 / TEXT_GLOW, ends, kept)
+      const light = brush.strokes[index * STROKE_FLOATS + LIGHT] ?? 0
+      brush.dim(index, ends, kept.map((share) => (share === 1 ? light : lightOfGlow(share * glowOfStroke(light)))))
     }
   }
 
   /** What is shown is what counts from here on, not what was meant to be. */
   #settle(t: number): void {
-    const { tiles: { areas }, now, light, window, terminal, hiddenMost, shown, way, granted, litLow, isHeld, shares } = this.#state
+    const { tiles: { areas }, now, light, window, piles, own, hasOwn, seen, settled, hiddenMost, shown, way, granted, litLow, isHeld, shares } = this.#state
     let darkened = 0
     for (let tile = 0; tile < way.length; tile += 1) {
       const area = areas[tile] ?? 1
       const held = isHeld[tile] === 1
       const hidden = (held ? now.hiddenHeld : now.hidden)[tile] ?? 0
       const opaque = (held ? now.opaqueHeld : now.opaque)[tile] ?? 0
-      terminal[tile] = (terminal[tile] ?? 0) + (held ? 0 : now.gain[tile] ?? 0) - (now.loss[tile] ?? 0)
-      light.levels[tile] = ((shares[tile] === 1 ? now.own[tile] ?? 0 : now.dimmed[tile] ?? 0) + (now.strokes[tile] ?? 0) + (terminal[tile] ?? 0)) / area
+      if (now.touched[tile] === 1) {
+        const isDim = shares[tile] !== 1
+        const level = LightPile.lightOf(seen[isDim ? 1 : 0]?.[held ? 1 : 0] ?? [], tile, area) / area
+        light.levels[tile] = level
+        settled[tile] = level
+        hasOwn[tile] = own.copy(tile, isDim ? piles.faint : piles.letters, piles.lines) ? 1 : 0
+      }
       window.levels[tile] = -opaque / area
       const allLit = Math.min(area, (now.lit[tile] ?? 0) + (now.strokesLit[tile] ?? 0))
       const lit = allLit - hidden
@@ -451,21 +538,24 @@ export class FlashGuard {
       const isDarker = light.follow(tile)
       const fell = window.follow(tile) || isDarker
       if (light.levels[tile] === light.lowOf(tile)) litLow[tile] = allLit
-      if (fell || this.#isNew) {
+      // What has risen a little and is hidden now, as bright as before, may still grow: that has to be seen.
+      const mayGrow = !isDarker && (way[tile] === AGAIN || way[tile] === FIRST)
+      const isFallen = fell || way[tile] === FALLEN
+      if ((fell && !mayGrow) || this.#isNew) {
         way[tile] = fell ? FALLEN : 0
         granted[tile] = 0
       }
       hiddenMost[tile] = fell || this.#isNew ? hidden : Math.max(hiddenMost[tile] ?? 0, hidden)
       const before = this.#isNew ? lit : shown[tile] ?? 0
-      if (way[tile] === FALLEN) darkened += Math.max(0, before - lit)
-      shown[tile] = way[tile] === FALLEN ? Math.min(before, lit) : Math.max(before, lit)
+      if (isFallen) darkened += Math.max(0, before - lit)
+      shown[tile] = isFallen ? Math.min(before, lit) : Math.max(before, lit)
     }
     this.#goDark(darkened, t)
   }
 
   /**
    * Takes a stroke apart where one tile ends and the next begins: `#tiles` and `#ends`, 0..1, of so many `#pieces`.
-   * `away`: goes along the stroke so far beside its middle. Returns its area, CSS px².
+   * `away`: goes along the stroke so far beside its middle. Returns its area, CSS px², and leaves in `#litArea` how much is lit.
    */
   #cut(strokes: Float32Array, at: number, away: number): number {
     const { cols, rows, left, top, width: wide, height: tall } = this.#state.tiles
@@ -476,8 +566,12 @@ export class FlashGuard {
     const dx = (strokes[at + 2] ?? 0) - (strokes[at] ?? 0)
     const dy = (strokes[at + 3] ?? 0) - (strokes[at + 1] ?? 0)
     const length = Math.sqrt(dx * dx + dy * dy)
-    const width = strokes[at + WIDTH] ?? 0
-    const area = Math.max(length, width) * width
+    const width = widthOf(strokes, at)
+    // The lines of a surface end short of its edge, and their round ends reach over it, see fill.ts.
+    const isSurface = (strokes[at + OWN] ?? 0) > 0
+    const area = (isSurface ? length + penOf(strokes, at) : Math.max(length, width)) * width
+    // All of the pen counts, since a tile between the lines of a surface is lit, but not what reaches over its edge.
+    this.#litArea = isSurface ? (length + width) * penOf(strokes, at) : area
     const aside = length === 0 ? 0 : away / length
     const x = (strokes[at] ?? 0) - left - dy * aside
     const y = (strokes[at + 1] ?? 0) - top + dx * aside

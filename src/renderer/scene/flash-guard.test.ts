@@ -159,7 +159,10 @@ describe('NFR-08 large lit surfaces', () => {
       const frame = (index: number, is: typeof on | typeof off, was: typeof on | typeof off): number => {
         brush.begin(SCREEN.width, SCREEN.height)
         guard.begin(METRICS, true)
-        for (let cell = 0; cell < METRICS.cols * METRICS.rows; cell += 1) guard.addHidden(cell, 200, is, was, glow)
+        for (let cell = 0; cell < METRICS.cols * METRICS.rows; cell += 1) {
+          guard.addHidden(cell, 200, is, was)
+          guard.addTerminal(cell, 200, { ink: 0, paper: glow, cover: 0 }, is.hidden, was.hidden)
+        }
         return guard.hold(index * FRAME, brush)
       }
       expect(frame(0, on, off)).toBe(Number.POSITIVE_INFINITY)

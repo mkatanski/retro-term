@@ -4,7 +4,8 @@ import { API_ERRORS, API_LIMITS } from '@shared/api'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FAKE_STATE } from './fake-page'
 import { FakeWire } from './fake-wire'
-import { OTHER, Rig, SSH } from './stream-rig'
+import { HELLO, KEY, OTHER, Rig, SSH } from './stream-rig'
+import { sealOf } from './stream-secrets'
 
 let rig: Rig
 beforeEach(() => { rig = new Rig() })
@@ -12,15 +13,15 @@ afterEach(() => { rig.stop() })
 
 describe('REMOTE-01 the conversation', () => {
   it('goes from hello to the state of the monitor, and a call is a line of the protocol', async () => {
-    await rig.say('hello;1')
+    await rig.say(HELLO)
     expect(rig.take()).toEqual([`hi:1:${'1'.padStart(32, '0')}`])
     const secret = await rig.open()
     expect(rig.questions).toEqual([{ number: 1, session: 'one', server: 'ada@harbour.example', mayTrust: true }])
     expect(rig.take()).toEqual([])
     rig.desk.answer(1, 'once')
     await rig.settle()
-    expect(rig.take()).toEqual([{ jsonrpc: '2.0', id: 'open', result: { protocol: 1, ...FAKE_STATE } }])
-    expect(rig.page.calls).toEqual([{ method: 'hello', name: 'game' }])
+    expect(rig.take()).toEqual([{ jsonrpc: '2.0', id: 'open', result: { protocol: 2, ...FAKE_STATE } }])
+    expect(rig.page.calls).toEqual([{ method: 'hello', name: 'game', part: null }])
     expect(rig.lights).toEqual(['one'])
     await rig.call(secret, 'monitor.set', { phosphor: 'green' })
     expect(rig.take()).toEqual([{ jsonrpc: '2.0', id: 1, result: null }])
@@ -43,13 +44,13 @@ describe('REMOTE-01 the conversation', () => {
     rig.page.refusals.set('idle.set', 'Another channel is on the tube')
     const secret = await rig.light()
     const wire = new FakeWire()
-    const connection = rig.service.admit('two', wire, { name: 'game', protocol: 1 })
+    const connection = rig.service.admit('two', wire, { name: 'game', protocol: 1, part: null })
     wire.take()
     const names = new Set<unknown>()
     for (const line of [...examples, ...mistakes]) {
       connection.received(Buffer.from(`${line}\n`))
       const here = wire.take()
-      await rig.say(`call;${secret};${line}`)
+      await rig.say(`call;${secret};1;${line}`)
       expect(rig.take(), line.slice(0, 100)).toEqual(here)
       for (const { error } of here as { readonly error?: { readonly code: number } }[]) names.add(error?.code)
     }
@@ -59,15 +60,15 @@ describe('REMOTE-01 the conversation', () => {
 
   it('says what is wrong with open', async () => {
     const secret = await rig.hello()
-    await rig.say(`open;${secret};{"nmae":"x"}`)
+    await rig.say(`open;${secret};${KEY};{"nmae":"x"}`)
     expect(rig.take()).toEqual([{ jsonrpc: '2.0', id: 'open', error: { code: API_ERRORS.params, message: 'nmae is not known here' } }, 'end:refused'])
-    await rig.say(`open;${await rig.hello()};{"name"`)
+    await rig.say(`open;${await rig.hello()};${KEY};{"name"`)
     expect(rig.take()).toMatchObject([{ error: { code: API_ERRORS.params } }, 'end:refused'])
     expect(rig.questions).toEqual([])
   })
 
   it('has the same limit of programs in a channel as the socket', async () => {
-    for (let count = 0; count < API_LIMITS.clientsPerChannel; count += 1) rig.service.admit('one', new FakeWire(), { name: '', protocol: 1 })
+    for (let count = 0; count < API_LIMITS.clientsPerChannel; count += 1) rig.service.admit('one', new FakeWire(), { name: '', protocol: 1, part: null })
     await rig.open()
     rig.desk.answer(1, 'once')
     await rig.settle()
@@ -82,9 +83,9 @@ describe('REMOTE-02 nothing without the secret', () => {
     const before = rig.page.requests.length
     for (const secret of ['', 'f'.repeat(32), theirs]) {
       await rig.call(secret, 'release')
-      await rig.say(`open;${secret};{}`)
+      await rig.say(`open;${secret};${KEY};{}`)
       await rig.say(`bye;${secret}`)
-      await rig.say(`here;${secret}`)
+      await rig.say(`here;${secret};0;0;0;0`)
     }
     expect([rig.page.requests.length, rig.take(), rig.questions.length, rig.lights]).toEqual([before, [], 1, ['one']])
     await rig.call(mine, 'release')
@@ -93,7 +94,7 @@ describe('REMOTE-02 nothing without the secret', () => {
 
   it('a new hello ends nothing: only open with its secret does', async () => {
     const secret = await rig.light()
-    for (let count = 0; count < 20; count += 1) await rig.say('hello;1')
+    for (let count = 0; count < 20; count += 1) await rig.say(HELLO)
     expect(rig.take()).toHaveLength(20)
     await rig.call(secret, 'release')
     expect(rig.take()).toEqual([{ jsonrpc: '2.0', id: 1, result: null }])
@@ -108,32 +109,42 @@ describe('REMOTE-02 nothing without the secret', () => {
   it('a secret opens once, and an old one does nothing', async () => {
     const first = await rig.hello()
     for (let count = 0; count < 8; count += 1) await rig.hello()
-    await rig.say(`open;${first};{}`)
+    await rig.say(`open;${first};${KEY};{}`)
     expect(rig.questions).toEqual([])
     const secret = await rig.light()
     await rig.say(`bye;${secret}`)
-    await rig.say(`open;${secret};{}`)
+    await rig.say(`open;${secret};${KEY};{}`)
     expect([rig.questions.length, rig.lights, rig.take()]).toEqual([1, [], []])
   })
 })
 
 describe('REMOTE-03 hello is not answered', () => {
+  it('for ever, when nobody makes use of the answer', async () => {
+    let answers = 0
+    for (let second = 0; second < 600; second += 1) {
+      await rig.say(HELLO)
+      answers += rig.take().length
+      await rig.pass(1)
+    }
+    expect(answers).toBeLessThan(40)
+  })
+
   it('while the terminal reads whole lines, or only a shell is there', async () => {
     rig.isRaw = false
-    await rig.say('hello;1')
+    await rig.say(HELLO)
     rig.isRaw = true
     rig.front = null
-    await rig.say('hello;1')
+    await rig.say(HELLO)
     expect(rig.take()).toEqual([])
   })
 
   it('while programs are switched off', async () => {
     rig.desk.turn(false)
     await rig.settle()
-    await rig.say('hello;1')
+    await rig.say(HELLO)
     expect(rig.take()).toEqual([])
     rig.desk.turn(true)
-    await rig.say('hello;1')
+    await rig.say(HELLO)
     expect(rig.take()).toHaveLength(1)
   })
 })
@@ -167,7 +178,7 @@ describe('REMOTE-06 calls and text stay in order', () => {
     const secret = await rig.light()
     rig.answers = false
     let isThrough = false
-    const said = rig.desk.hear('one', { kind: 'call', secret, text: '{"jsonrpc":"2.0","method":"release"}' }).then(() => { isThrough = true })
+    const said = rig.desk.hear('one', { kind: 'call', secret, number: 1, text: '{"jsonrpc":"2.0","method":"release"}' }).then(() => { isThrough = true })
     await rig.settle()
     expect(isThrough).toBe(false)
     const request = rig.page.requests.at(-1)
@@ -194,9 +205,11 @@ describe('REMOTE-10 nobody works the monitor before the user has said so', () =>
     expect([rig.take(), rig.page.requests]).toEqual([[], []])
   })
 
-  it('a game in tmux stays text', async () => {
-    await rig.open('one', { tmux: true })
-    expect([rig.take(), rig.questions]).toEqual([['end:refused'], []])
+  it('a game in tmux that does not say which part of the screen it has stays text', async () => {
+    rig.desk.typed('one', '\r')
+    const secret = await rig.hello('one', KEY, true)
+    await rig.say(`open;${secret};${KEY};{"name":"game"}`)
+    expect([rig.take(), rig.questions]).toEqual([[{ jsonrpc: '2.0', id: 'open', error: { code: API_ERRORS.params, message: 'part must be there in tmux' } }, 'end:refused'], []])
   })
 })
 
@@ -277,15 +290,56 @@ describe('REMOTE-30 silence', () => {
     const secret = await rig.light()
     for (let second = 0; second < 30; second += 1) {
       await rig.pass(1)
-      await rig.say(`here;${secret}`)
+      await rig.here(secret)
     }
     expect([rig.lights, rig.take()]).toEqual([['one'], []])
+  })
+
+  it('but not of a program that confirms nothing of what is said to it, whatever it says of tmux', async () => {
+    const secret = await rig.light()
+    let answers = 0
+    for (let count = 0; count < 600; count += 1) {
+      await rig.call(secret, 'monitor.get')
+      await rig.say(`here;${secret};0;0;0;0`)
+      answers += rig.take().length
+      await rig.pass(0.1)
+    }
+    expect([rig.lights, answers < 120]).toEqual([[], true])
+  })
+
+  it('nor by speaking seldom, nor with answers to hello that it has kept', async () => {
+    const kept: string[] = []
+    for (let count = 0; count < 6; count += 1) kept.push(await rig.hello())
+    const secret = await rig.light()
+    let answers = 0
+    for (let count = 0; count < 20; count += 1) {
+      await rig.call(secret, 'monitor.get')
+      answers += rig.take().filter((said) => said !== 'end:gone').length
+      await rig.pass(2.9)
+    }
+    expect([rig.lights, answers < 10]).toEqual([[], true])
+    for (const one of kept) await rig.say(`open;${one};${KEY};{}`)
+    expect([rig.lights, rig.take()]).toEqual([[], []])
+    // Who gets a new one may go on.
+    await rig.open()
+    expect([rig.lights, rig.questions.length]).toEqual([['one'], 1])
+  })
+
+  it('a program that confirms, late as it may be, on a line with pauses, keeps its light', async () => {
+    const secret = await rig.light()
+    for (let count = 0; count < 40; count += 1) {
+      await rig.call(secret, 'monitor.get')
+      await rig.pass(count % 5 === 0 ? 4.5 : 1)
+      await rig.here(secret)
+    }
+    expect(rig.lights).toEqual(['one'])
+    expect(rig.take()).not.toContain('end:gone')
   })
 
   it('takes a question back whose program is silent', async () => {
     const secret = await rig.open()
     await rig.pass(5)
-    await rig.say(`here;${secret}`)
+    await rig.say(`here;${secret};0;0;0;0`)
     await rig.pass(5.9)
     expect(rig.withdrawn).toEqual([])
     await rig.pass(0.1)
@@ -332,13 +386,13 @@ describe('REMOTE-31 given back at once', () => {
     const secret = await rig.light()
     rig.desk.rest('one', true)
     expect(gone()).toEqual(NOTHING)
-    await rig.say(`here;${secret}`)
+    await rig.say(`here;${secret};0;0;0;0`)
     expect(rig.take()).toEqual([])
     rig.desk.rest('one', false)
-    await rig.say(`here;${secret}`)
+    await rig.say(`here;${secret};0;0;0;0`)
     expect(rig.take()).toEqual(['end:gone'])
     rig.desk.endSession('one')
-    await rig.say(`here;${secret}`)
+    await rig.say(`here;${secret};0;0;0;0`)
     expect(rig.take()).toEqual([])
   })
 
@@ -362,9 +416,9 @@ describe('REMOTE-32 nothing of ours is typed into a shell', () => {
     const next = await rig.hello()
     rig.front = null
     await rig.pass(0.5)
-    await rig.say(`here;${secret}`)
-    await rig.say(`open;${next};{}`)
-    await rig.say('hello;1')
+    await rig.say(`here;${secret};0;0;0;0`)
+    await rig.say(`open;${next};${KEY};{}`)
+    await rig.say(HELLO)
     expect(rig.take()).toEqual([])
   })
 })
@@ -400,7 +454,7 @@ describe('REMOTE-32 the game on the server has died, and its ssh is still in fro
     rig.desk.answer(1, verdict)
     await rig.settle()
     expect([rig.take(), rig.lights, rig.page.requests]).toEqual([[], [], []])
-    await rig.say(`here;${secret}`)
+    await rig.say(`here;${secret};0;0;0;0`)
     expect(rig.take()).toEqual(['end:gone'])
     await rig.open()
     expect([rig.take(), rig.questions.length]).toMatchObject([[then], 1])
@@ -425,7 +479,7 @@ describe('REMOTE-32 the game on the server has died, and its ssh is still in fro
     rig.desk.takeBack('one')
     await rig.settle()
     expect([rig.take(), rig.lights]).toEqual([[], []])
-    await rig.say(`here;${secret}`)
+    await rig.say(`here;${secret};0;0;0;0`)
     await rig.open()
     expect(rig.take()).toEqual(['end:refused'])
     expect(rig.questions).toHaveLength(1)
@@ -442,7 +496,7 @@ describe('REMOTE-32 the game on the server has died, and its ssh is still in fro
 
 describe('what comes in between', () => {
   it('REMOTE-03 a hello that was on its way when programs were switched off is not answered', async () => {
-    const said = rig.desk.hear('one', { kind: 'hello', version: 1 })
+    const said = rig.desk.hear('one', { kind: 'hello', version: 1, seal: sealOf(KEY), isTmux: false })
     rig.desk.turn(false)
     await said
     expect(rig.take()).toEqual([])
@@ -455,7 +509,7 @@ describe('what comes in between', () => {
     await rig.settle()
     expect(rig.take()).toEqual([])
     rig.isKnown = true
-    await rig.say(`here;${secret}`)
+    await rig.say(`here;${secret};0;0;0;0`)
     expect(rig.take()).toEqual(['end:gone'])
   })
 
@@ -474,8 +528,8 @@ describe('REMOTE-33 back without a question while the same program is in front',
     const secret = await rig.light()
     await rig.pass(10)
     expect(rig.take()).toEqual([])
-    await rig.say(`here;${secret}`)
-    await rig.say(`here;${secret}`)
+    await rig.say(`here;${secret};0;0;0;0`)
+    await rig.say(`here;${secret};0;0;0;0`)
     await rig.call(secret, 'release')
     expect(rig.take()).toEqual(['end:gone'])
     await rig.open()
@@ -488,7 +542,7 @@ describe('REMOTE-33 back without a question while the same program is in front',
     rig.front = null
     await rig.pass(1)
     rig.front = SSH
-    await rig.say(`here;${secret}`)
+    await rig.say(`here;${secret};0;0;0;0`)
     expect(rig.take()).toEqual(['end:gone'])
     await rig.open()
     expect([rig.questions.length, rig.lights]).toEqual([1, ['one']])

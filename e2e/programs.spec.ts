@@ -59,7 +59,7 @@ test('API-05 the hand of the user takes back the knob that it turns, and only th
 
 test('API-05 what is held counts in its own channel only', async ({ term }) => {
   const program = new Program(term)
-  await program.do({ method: 'hello', name: 'game' })
+  await program.do({ method: 'hello', part: null, name: 'game' })
   await program.hold({ phosphor: 'green' })
   await program.do({ method: 'keys.set', keys: { 1: { legend: 'FIRE', light: 1 } } })
   await program.show('hud')
@@ -82,7 +82,7 @@ test('API-05 what is held counts in its own channel only', async ({ term }) => {
 
 test('API-05 the settings show those of the user, and the terminal behind them keeps its size', async ({ term }) => {
   const program = new Program(term)
-  await program.do({ method: 'hello', name: 'game' })
+  await program.do({ method: 'hello', part: null, name: 'game' })
   await program.hold({ phosphor: 'green', fontSize: 50 })
   await term.expectPhosphor('green')
   const { metrics } = await term.stats()
@@ -173,8 +173,8 @@ interface Hostile {
 }
 const middleOf = ({ x, y, width, height }: Region): Region => ({ x: x + width * 0.3, y: y + height * 0.3, width: width * 0.4, height: height * 0.4 })
 const FULL = [500, 500] as const
-const bright = (id: string, at: readonly [number, number] = [0, 0], size: readonly [number, number] = FULL): SceneElement =>
-  ({ type: 'rect', id, blink: 0, light: 1, width: 1, spin: 0, at, size, fill: 1 })
+const bright = (id: string, at: readonly [number, number] = [0, 0], size: readonly [number, number] = FULL, fill = 1): SceneElement =>
+  ({ type: 'rect', id, blink: 0, light: 1, width: 1, spin: 0, at, size, fill })
 const shows = (elements: readonly SceneElement[], more: Partial<Scene> = {}): ApiCall =>
   ({ method: 'scene.show', scene: { id: 's', place: 'terminal', area: null, view: null, opaque: false, elements, ...more } })
 const GONE: ApiCall = { method: 'scene.remove', id: null }
@@ -183,7 +183,10 @@ const extras = (phosphor: 'ice' | 'amber', brightness: number): readonly ApiCall
 const WINDOW: SceneArea = { col: 4, row: 3, cols: 15, rows: 7 }
 const WIDE = 100
 const strip = (index: number): ApiCall => shows([bright('r', [index / 5, 0], [1 / 5, 1])], { id: `s${index}`, view: [1, 1] })
-const blanks = Array.from({ length: 50 }, (_, row): SceneElement => ({ type: 'text', id: `t${row}`, blink: 0, at: [0, row], text: ' '.repeat(WIDE), align: 'left', tone: 'normal' }))
+const blankLines = (tone: 'normal' | 'inverse'): readonly SceneElement[] =>
+  Array.from({ length: 50 }, (_, row) => ({ type: 'text', id: `t${row}`, blink: 0, at: [0, row], text: ' '.repeat(WIDE), align: 'left', tone }))
+const [blanks, plate] = [blankLines('normal'), blankLines('inverse')]
+const dimmer = bright('r', [0, 0], FULL, 0.7)
 const HOSTILE: Readonly<Record<string, Hostile>> = {
   'a bright scene': { steps: [[GONE], [shows([bright('r')])]], every: 70, text: false },
   'a bright scene with effects and another tube': {
@@ -195,6 +198,9 @@ const HOSTILE: Readonly<Record<string, Hostile>> = {
   },
   'a dark window over a part of bright text': { steps: [[shows([], { opaque: true, area: WINDOW })], [GONE]], every: 70, text: true, watched: WINDOW },
   'blank text over bright text': { steps: [[shows(blanks)], [GONE]], every: 40, text: true },
+  // As bright as each other for the guard once, and not on the tube.
+  'a plate of text and a surface that take turns': { steps: [[shows(plate)], [shows([dimmer])]], every: 40, text: false },
+  'the same over bright text': { steps: [[shows(plate)], [shows([dimmer], { opaque: true })]], every: 40, text: true },
 }
 for (const [name, { steps, every, text, watched }] of Object.entries(HOSTILE)) test(`NFR-08 ${name}, on and off all the time, never flashes more than three times a second`, async ({ launch }) => {
   const term = await launch({ settings: { ...STILL, brightness: 1, burnIn: 0 } })
@@ -242,8 +248,11 @@ test('SCENE-02 a scene leaves the text, the keys and the mouse to the terminal',
   const before = await term.rows()
   await program.show('hud', { opaque: true })
   await program.show('corner', { area: { col: -10, row: 0, cols: 10, rows: 5 } })
+  const { metrics: { cols, rows } } = await term.stats()
+  // A program without a part of its own has the whole screen, wherever its scene is.
+  const frame = { left: 0, top: 0, right: cols, bottom: rows }
   await expect.poll(async () => (await term.stats()).scenes).toEqual([
-    { id: 'hud', place: 'terminal', elements: 1 }, { id: 'corner', place: 'terminal', elements: 1 },
+    { id: 'hud', place: 'terminal', elements: 1, frame }, { id: 'corner', place: 'terminal', elements: 1, frame },
   ])
   expect(await term.rows()).toEqual(before)
   await term.run('print typed-$((40 + 2))')
@@ -263,7 +272,7 @@ test('SCENE-02 a scene leaves the text, the keys and the mouse to the terminal',
 
 test('SCENE-02 a program brings the idle screen on with its own scene; a key ends it, and it does not come right back', async ({ term }) => {
   const program = new Program(term)
-  await program.do({ method: 'hello', name: 'game' })
+  await program.do({ method: 'hello', part: null, name: 'game' })
   await program.show('sonar', { place: 'idle' })
   await program.do({ method: 'idle.set', on: true })
   await term.expectScreen('radar')

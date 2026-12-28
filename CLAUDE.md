@@ -2,8 +2,8 @@
 
 A platform for terminal and retro games: a real macOS terminal (Electron) whose whole window is a worn 1979-style CRT monitor that a game can work through an interface. It holds the user's own login zsh/bash in a real PTY, drawn with raw WebGPU. vim, htop, tmux, ssh, less and Claude Code must work.
 
-- Requirements: `docs/PRD.md` (IDs are stable; P0 = prototype, V2 to V5 = later versions, all done; P1 = later). What V5 has postponed, and which checks need a person: `docs/PRD-V5.md`. Programs on other machines work the monitor through their terminal (`docs/PRD-remote.md`): over ssh (R1) and with servers that are trusted (R2) it is built; tmux (R3) and the documents for users (R4) are to come.
-- Plans and DOM contracts: `docs/superpowers/plans/2026-12-24-prototype.md`, then `2026-12-24-monitor-v2.md`, `2026-12-25-monitor-v3.md`, `2026-12-26-monitor-v5.md` (with measurements), `2026-12-27-remote-r1.md` and `2026-12-28-remote-r2.md`. Forms of the chassis: `docs/superpowers/specs/2026-12-25-chassis-forms-design.md`. Settings screen: `docs/design/settings-screen.md`.
+- Requirements: `docs/PRD.md` (IDs are stable; P0 = prototype, V2 to V5 = later versions, all done; P1 = later). What V5 has postponed, and which checks need a person: `docs/PRD-V5.md`. Programs on other machines work the monitor through their terminal (`docs/PRD-remote.md`): over ssh (R1), with servers that are trusted (R2) and in tmux on either side (R3) it is built; the documents for users (R4) are to come.
+- Plans and DOM contracts: `docs/superpowers/plans/2026-12-24-prototype.md`, then `2026-12-24-monitor-v2.md`, `2026-12-25-monitor-v3.md`, `2026-12-26-monitor-v5.md` (with measurements), `2026-12-27-remote-r1.md`, `2026-12-28-remote-r2.md` and `2026-12-28-remote-r3.md` (tmux). Forms of the chassis: `docs/superpowers/specs/2026-12-25-chassis-forms-design.md`. Settings screen: `docs/design/settings-screen.md`.
 - For users: `README.md` (front door) and `docs/manual.md` (every control, shortcut and setting). Their style, the licence and the reasons: `docs/superpowers/specs/2026-12-26-public-docs-design.md`.
 - Licence: PolyForm Shield 1.0.0, source-available, never called open source; `sdk/` is MIT, because people copy it into their programs. Nothing from `src/` may move into `sdk/` without the owner's word.
 - Interface for programs: `docs/api.md` (a test keeps it in step with the schema), client library and examples in `sdk/`.
@@ -29,7 +29,7 @@ pnpm dist                     # .app in release/, signed ad hoc, with the native
 pnpm dist:zip                 # the same as a zip, as a release has it
 pnpm check:app release/*.zip  # unpacks it, checks signature and parts, starts it hidden (APP-19)
 pnpm check:sdk                # packs the client as npm gets it, installs it into an empty project, reads its types
-pnpm try:remote               # the app with an sshd of its own on 127.0.0.1, and a game there (shows a window: for the owner)
+pnpm try:remote               # the app with an sshd of its own on 127.0.0.1, and a game there, also in tmux on either side (shows a window: for the owner)
 node scripts/build-native.mjs # after pnpm build: the addon alone, or e2e skips shared memory (IMG-12) and fails where a server is trusted (REMOTE-21)
 ```
 
@@ -40,7 +40,7 @@ macOS arm64/x64 only. pnpm 12, Electron 45 (Chrome 156, Node 24).
 | Path | Owns |
 |---|---|
 | `src/shared/` | IPC contract (`ipc.ts`), settings schema and sanitising (`settings.ts`), every command and its default shortcut (`commands.ts`), `accelerator.ts`; `api/`: schema of the interface for programs |
-| `src/main/` | window, PTY sessions (batching, backpressure), shell integration, settings store, menu; `drop-down/`, `dock/`, `shortcuts/` (global key), `system/` (CPU load, processes); `api/` (socket, tokens, budgets; `stream-*.ts`: programs that come through their terminal, their secrets, permission and silence), `servers/` (which program is in front, which server an ssh goes to and whether that is beyond doubt, the list of those that are trusted), `window/` (bounds, minimum, full screen), `shell/` (which shells there are, launch, whether a folder is there), `close/` (asks before a job is ended), `links/` (what may be opened), `channels/` (which channels come back after a restart), `secure-input/` (whether a password is read, the switch of macOS), `look-up/` (dictionary, Quick Look), `files/` (`follow-path.ts`), `pictures/` and `shared-memory/` (pictures that programs name), `scripting/` (AppleScript: event to order, who may give one), `native/` (loads the addon, null without it); `connect-window.ts` wires them to the page |
+| `src/main/` | window, PTY sessions (batching, backpressure), shell integration, settings store, menu; `drop-down/`, `dock/`, `shortcuts/` (global key), `system/` (CPU load, processes); `api/` (socket, tokens, budgets; `stream-*.ts`: programs that come through their terminal, their secrets, permission and silence, and in tmux whether their pane is active and what has reached them; `hand-watch.ts`: which keys may have been orders to tmux), `servers/` (which program is in front, which server an ssh goes to and whether that is beyond doubt, the list of those that are trusted), `window/` (bounds, minimum, full screen), `shell/` (which shells there are, launch, whether a folder is there), `close/` (asks before a job is ended), `links/` (what may be opened), `channels/` (which channels come back after a restart), `secure-input/` (whether a password is read, the switch of macOS), `look-up/` (dictionary, Quick Look), `files/` (`follow-path.ts`), `pictures/` and `shared-memory/` (pictures that programs name), `scripting/` (AppleScript: event to order, who may give one), `native/` (loads the addon, null without it); `connect-window.ts` wires them to the page |
 | `native/` | addon in Objective-C and C: Apple events and who sends them, shared memory, how a process was started (`started-as.m`); `testing/`: helpers of the tests. The dictionary is `build/Retro-Term.sdef` |
 | `src/preload/` | typed `window.retroTerm` bridge, the renderer's only way out |
 | `src/renderer/contracts/` | `CellGrid`, signal/LED state, pass interfaces |
@@ -50,7 +50,8 @@ macOS arm64/x64 only. pnpm 12, Electron 45 (Chrome 156, Node 24).
 | `src/renderer/images/` | iTerm2, sixel and kitty pictures: scanning, limits, decoding, line by line drawing, films, placements and placeholders |
 | `src/renderer/api/` | what programs hold: values, lamps, keys, scenes, OSD; who wins, and how fast it may change |
 | `src/renderer/remote/` | what programs say through their terminal on its way to main (`stream-gate.ts`), and the question whether they may work the monitor: when it is seen, its line, its keys, its buttons |
-| `src/renderer/scene/` | elements and widgets that programs draw; the sonar of the radar is one of them |
+| `src/renderer/parts/` | the part of the screen that a program in tmux has: finds its two marks, and says when they are active, seen or gone |
+| `src/renderer/scene/` | elements and widgets that programs draw, the sonar of the radar among them; `flash-guard.ts` holds back what would flash, `glow.ts` knows how bright a thing is on the tube |
 | `src/renderer/links/`, `find/`, `look-up/` | addresses under the pointer; the search line and its matches; the word or file under the pointer |
 | `src/renderer/copy/`, `palette/`, `progress/` | copy mode; the list of commands, channels and settings; the line of light that shows how far a program is |
 | `src/renderer/panel/` | settings screen: `catalog/` (rows, words), `model/`, `draw/`, `figures/` |
@@ -63,7 +64,7 @@ macOS arm64/x64 only. pnpm 12, Electron 45 (Chrome 156, Node 24).
 | `src/renderer/app/` | composition root (`app.ts`), who has the tube (`screens.ts`), channel switching (`tuner.ts`), the user's settings with what programs hold on top (`live-settings.ts`), the five keys (`buttons.ts`), when the drawer comes out (`drawer.ts`), what scripts have done (`scripted.ts`) |
 | `src/renderer/lab/` | visual lab, one file per scene in `lab/scenes/` |
 | `sdk/` | client library for Node without dependencies, types, examples; `examples/slack-water/`: a game in text (`docs/PRD-slack-water.md`, guide to the code in its `README.md`), every order goes through `give` in `game.mjs`, all numbers in `harbour/rules.mjs`; `monitor/` alone knows of Retro-Term and lays light over the text, which never changes for it; a folder knows only those beneath it (`main.test.mjs`); `testing/fairness.mjs` measures them, `testing/play.mjs` plays a watch in a PTY |
-| `scripts/remote/` | an sshd for tests and for `pnpm try:remote`, and the small game on it |
+| `scripts/remote/` | an sshd for tests and for `pnpm try:remote`, and the small game on it, also in tmux |
 | `scripts/pictures/` | the pictures of the documents: `programs/` draw on the tube through `sdk/`, `pictures.mjs` photographs and films it into `.github/assets/` and `docs/screenshots/` |
 | `e2e/` | Playwright `_electron` tests |
 
@@ -88,12 +89,14 @@ macOS arm64/x64 only. pnpm 12, Electron 45 (Chrome 156, Node 24).
 - A closed channel lives on for 10 s (CHAN-09): what must reach every terminal goes through `bank.living`, not `bank.open`.
 - Main stores number, shell and folder of a channel, never text, titles or commands (APP-18).
 - Secure keyboard entry counts for the whole Mac: only `electron-secure-switch.ts` touches it, never a test (SEC-04).
-- At most 3 flashes a second (NFR-08), whatever the user holds down: this covers channel steps, degauss, glitches, films, changed colours and scripts too. Light and red count each for itself.
+- At most 3 flashes a second (NFR-08), whatever the user holds down: this covers channel steps, degauss, glitches, films, changed colours and scripts too. Light and red count each for itself. In scenes text, strokes and terminal are weighed on one scale, `scene/glow.ts`: it has to be that of the picture, and `pnpm shot scene-light` compares the two on all tubes.
 - The text of a program's notification is shown nowhere, it only calls (CALL-06). What programs send is bounded in time and memory (NFR-09).
 - Every setting and every command has a row on the settings screen; a new key of `Settings` without a row does not compile.
 - What a program sets through the interface is held, never stored, and gone when the program is, however it ends. The user's hand wins. The settings screen shows and changes only what the user has set (`store.current`); everything else reads `settings.current`.
 - No call of the interface may read the screen, the clipboard or other channels, or type into a shell (API-06).
 - A program without a token gets the monitor only through a yes of the user, given to the program in front, and main alone decides that (`stream-channel.ts`). Before the yes nothing is answered but `hi`.
+- tmux hands what is typed to its active pane. So main types for a program in tmux only while it knows that the pane of the program is the active one (`stream-pane.ts`), and the secret has two halves, one from the program and one typed, so that a neighbour who reads the second has nothing. With tmux on this Mac a yes belongs to the key of the program that has asked, never to the ssh or the channel, and there is no ALWAYS.
+- The scenes of a program in tmux stay within its two marks (U+10EEED in its first and last cell, REMOTE-42). Where these cannot be found nothing of them is shown, however loud the program is.
 - Trust is given to a server, never to a name: user, address and port as `ssh -G` says them, and only where ssh has compared the key of the host (`host-check.ts`, 4.3 of `PRD-remote.md`). What `ps` shows of its arguments is good for a name at best: beyond doubt are only those that the addon reads. It stands in `trusted-servers.json` alone and is looked up each time; the page can take a server off, never put one there.
 - Nothing of ours may be typed into a shell that a shell could run (REMOTE-04), and nothing at all from the third second of silence on (REMOTE-32): whatever main writes to a PTY for programs goes through `encodeHi`, `encodeSay` or `encodeEnd`.
 - A script can do no more: it never types, reads text or uses the clipboard (SCRIPT-02, SCRIPT-04). Orders from programs in our own channels, or of unclear origin, are refused, and a channel that may be busy is never closed without asking (SCRIPT-03).
@@ -109,6 +112,7 @@ macOS arm64/x64 only. pnpm 12, Electron 45 (Chrome 156, Node 24).
 - Pass time and randomness in; never read the clock or sleep in logic tests.
 - Vitest runs in `node`; DOM tests need `// @vitest-environment jsdom`.
 - e2e over ssh (`e2e/support/remote.ts`) runs `/usr/sbin/sshd` as this user on 127.0.0.1 with keys, HOME and ZDOTDIR of its own. It never touches `~/.ssh`.
+- tmux in tests (`e2e/support/tmux.ts`) has a socket (`-S`) and a file (`-f`) of its own in the folder of the test: never the user's sessions, never `~/.tmux.conf`.
 - e2e uses a temporary HOME and user-data dir, never the developer's files or real clipboard.
 - Automated runs never show a window or steal focus. A hidden window (`show: false`, `backgroundThrottling: false`) still renders WebGPU and screenshots with alpha.
 
@@ -122,7 +126,7 @@ pnpm shot '<scene>?phosphor=green' .lab/x.png     # options reach the scene as U
 pnpm shot 'monitor?chassis=full-screen&drawer=1&size=1.3' .lab/x.png 1470 956   # housing (default), compact, full-screen; secure=1: the padlock
 ```
 
-A scene is `src/renderer/lab/scenes/<name>.ts` default-exporting a `LabScene`. Open the PNG and compare it with the reference (1283x861). After any shader or chassis change, look; passing tests do not show what it looks like. When the app looks different, take the pictures of the documents again (`pnpm pictures`); no picture there is made in any other way.
+A scene is `src/renderer/lab/scenes/<name>.ts` default-exporting a `LabScene`. Open the PNG and compare it with the reference (1283x861). `pnpm shot scene-light .lab/x.png` fails when text, strokes or terminal colours are brighter or darker than the guard against flashes takes them for. After any shader or chassis change, look; passing tests do not show what it looks like. When the app looks different, take the pictures of the documents again (`pnpm pictures`); no picture there is made in any other way.
 
 ## Code rules (enforced by tooling)
 

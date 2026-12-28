@@ -1,10 +1,15 @@
 import { API_LIMITS, type Scene, type ScenePlace, type SceneUpdate } from '@shared/api'
-import { tooMuchFor, type Stage } from '../scene'
+import { tooMuchFor, type CellArea, type Stage } from '../scene'
 
 export interface SceneEntry {
   readonly id: string
   readonly place: ScenePlace
   readonly elements: number
+}
+
+export interface PlacedScene extends SceneEntry {
+  /** Where it was in the last frame: the whole screen, or the part that its program has. Null while it is not shown. */
+  readonly frame: CellArea | null
 }
 
 /** The scenes that the programs of one channel show, and whose they are (SCENE-03). */
@@ -20,6 +25,7 @@ export interface SceneBook {
   /** Once for each frame, before it is drawn: whether somebody sees the terminal of this channel. */
   look(isSeen: boolean, t: number): void
   readonly list: readonly SceneEntry[]
+  readonly placed: readonly PlacedScene[]
 }
 
 interface Shown {
@@ -41,6 +47,8 @@ export function createSceneBook(createStage: () => Stage): SceneBook {
     stages[known.scene.place].remove(key)
     shown.delete(key)
   }
+
+  const entryOf = ({ scene: { id, place }, elements }: Shown): SceneEntry => ({ id, place, elements: elements.size })
 
   const removeAll = (client: number): void => {
     for (const [key, one] of [...shown]) if (one.client === client) forget(key)
@@ -82,7 +90,10 @@ export function createSceneBook(createStage: () => Stage): SceneBook {
       wasSeen = isSeen
     },
     get list() {
-      return [...shown.values()].map(({ scene: { id, place }, elements }) => ({ id, place, elements: elements.size }))
+      return [...shown.values()].map(entryOf)
+    },
+    get placed() {
+      return [...shown.values()].map((one) => ({ ...entryOf(one), frame: stages[one.scene.place].shownIn(one.client) }))
     },
   }
 }

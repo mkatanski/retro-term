@@ -11,7 +11,7 @@ import type { SecureInput } from '../secure-input/secure-input'
 import type { SettingsStore } from '../settings/settings-store'
 import {
   isCallCount, isCharCount, isDockProgress, isId, isLink, isText, parseApiAnswer, parseApiNotice, parseOpenChannels, parsePictureRequest, parsePopUp, parseSize, parseSpawnOptions,
-  parseForgotten, parseStreamHeard, parseVerdict, parseWindowCommand,
+  parseForgotten, parsePartFound, parseStreamHeard, parseVerdict, parseWindowCommand,
 } from './validate'
 
 /** The part of `ipcMain` this app uses. */
@@ -44,7 +44,7 @@ export interface IpcServices {
   readonly onWindowDrawn: () => void
   readonly secureInput: Pick<SecureInput, 'show' | 'touched' | 'toggle'>
   readonly api: { readonly answer: (answer: ApiAnswer) => void; readonly notify: (notice: ApiNotice) => void }
-  readonly stream: Pick<StreamDesk, 'hear' | 'answer' | 'takeBack'>
+  readonly stream: Pick<StreamDesk, 'hear' | 'answer' | 'takeBack' | 'typed' | 'found'>
   /** The page may see who is trusted and take one off. Putting one there is not for it to say. */
   readonly trusted: Pick<TrustedServers, 'list' | 'forget'>
   readonly onScriptAnswer: (answer: ScriptAnswer) => void
@@ -103,6 +103,8 @@ export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: E
 
   receive(IPC.ptyWrite, (id, data) => {
     if (!isId(id) || !isText(data)) return false
+    // First: what we say to a program from now on comes behind it.
+    stream.typed(id, data)
     ptys.write(id, data)
     secureInput.touched(id)
     return true
@@ -174,6 +176,12 @@ export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: E
   receive(IPC.remoteTakeBack, (session) => {
     if (!isId(session)) return false
     stream.takeBack(session)
+    return true
+  })
+  receive(IPC.remotePart, (session, marks, state) => {
+    const part = parsePartFound(marks, state)
+    if (!isId(session) || part === null) return false
+    stream.found(session, part.marks, part.state)
     return true
   })
   receive(IPC.windowDrawn, () => {

@@ -70,11 +70,15 @@ function lines(count: number): string[] {
   return Array.from({ length: count }, (_, index) => kinds[index % kinds.length]?.() ?? '')
 }
 
+const TAG = '01234567'
+const say = (line: string): string => encodeSay(TAG, '0a1b2c3d', line)
+const HI = encodeHi(TAG, '0'.repeat(32))
+const ENDS = END_REASONS.map((reason) => encodeEnd(TAG, reason))
 const SAFE = /^\]1979;[A-Za-z0-9_:-]+$/
 
 describe('REMOTE-04 what we send can do no harm where it is not expected', () => {
   it('has only letters, digits, -, _ and : in it, whatever the program has said', () => {
-    for (const line of [...lines(2_000).map(encodeSay), encodeHi('0'.repeat(32)), ...END_REASONS.map(encodeEnd)]) {
+    for (const line of [...lines(2_000).map(say), HI, ...ENDS]) {
       expect([line.startsWith('\x1b'), line.endsWith('\x1b\\')]).toEqual([true, true])
       expect(line.slice(1, -2)).toMatch(SAFE)
     }
@@ -82,7 +86,7 @@ describe('REMOTE-04 what we send can do no harm where it is not expected', () =>
 
   it.each(SHELLS)('runs nothing at the prompt of %s, not even with Enter', async (name, args) => {
     const { enter, has } = await shell(name, args)
-    for (const said of [...lines(11).map(encodeSay), encodeHi('0'.repeat(32)), ...END_REASONS.map(encodeEnd)]) {
+    for (const said of [...lines(11).map(say), HI, ...ENDS]) {
       await enter(said)
       expect(has('x'), said).toBe(false)
     }

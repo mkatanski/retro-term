@@ -1,6 +1,7 @@
-import type { Opening, RemoteHolder, RemoteQuestion, RemoteVerdict, StreamHeard } from '@shared/api'
+import type { Opening, PartState, PartWatch, RemoteHolder, RemoteQuestion, RemoteVerdict, StreamHeard } from '@shared/api'
 import { isSameProgram, type FrontProgram, type Server } from '../servers'
 import type { ApiConnection, ApiWire } from './api-connection'
+import { HandWatch } from './hand-watch'
 import { StreamChannel, type FrontServer, type StreamChannelOptions } from './stream-channel'
 
 export interface StreamDeskOptions extends Pick<StreamChannelOptions, 'now' | 'after' | 'secret' | 'trust'> {
@@ -10,6 +11,8 @@ export interface StreamDeskOptions extends Pick<StreamChannelOptions, 'now' | 'a
   readonly waiting: (session: string) => number
   readonly canRead: (session: string) => Promise<boolean>
   readonly inFront: (session: string) => Promise<FrontProgram | null>
+  /** Whether there is such a shell. */
+  readonly isThere: (session: string) => boolean
   readonly serverOf: (program: FrontProgram) => Promise<FrontServer | null>
   readonly onQuestion: (question: RemoteQuestion) => void
   readonly onWithdrawn: (question: number) => void
@@ -17,12 +20,16 @@ export interface StreamDeskOptions extends Pick<StreamChannelOptions, 'now' | 'a
   readonly onBegun: (holder: RemoteHolder) => void
   /** The shells with a program that works the monitor through its terminal. */
   readonly onLights: (sessions: readonly string[]) => void
+  /** The parts of a channel whose place matters (REMOTE-43). */
+  readonly onWatch: (watch: PartWatch) => void
 }
 
 /** Programs that reach the monitor through their terminal, in all channels (docs/PRD-remote.md). */
 export class StreamDesk {
   readonly #options: StreamDeskOptions
   readonly #channels = new Map<string, StreamChannel>()
+  /** By their channel, from the first key on: the one that has started a game was typed before that could say anything. */
+  readonly #hands = new Map<string, HandWatch>()
   /** Whose question it is, by its number. */
   readonly #questions = new Map<number, StreamChannel>()
   readonly #lights = new Set<string>()
@@ -64,6 +71,18 @@ export class StreamDesk {
     return (known ?? this.#add(session)).hear(heard)
   }
 
+  /** The user has typed this into the terminal of a channel, or the terminal has answered it to somebody. Only the time is kept. */
+  typed(session: string, data: string): void {
+    if (!this.#options.isThere(session)) return
+    const units = this.#handOf(session).typed(data)
+    this.#channels.get(session)?.typed(units)
+  }
+
+  /** The page has looked for a part of a channel. */
+  found(session: string, marks: string, state: PartState): void {
+    this.#channels.get(session)?.found(marks, state)
+  }
+
   answer(question: number, verdict: RemoteVerdict): void {
     const channel = this.#questions.get(question)
     this.#questions.delete(question)
@@ -83,6 +102,13 @@ export class StreamDesk {
     this.#channels.get(session)?.dispose()
     this.#channels.delete(session)
     this.#begun.delete(session)
+    this.#hands.delete(session)
+  }
+
+  #handOf(session: string): HandWatch {
+    const hand = this.#hands.get(session) ?? new HandWatch(this.#options.now)
+    this.#hands.set(session, hand)
+    return hand
   }
 
   #numberOf(session: string, program: FrontProgram): number {
@@ -94,9 +120,10 @@ export class StreamDesk {
   }
 
   #add(session: string): StreamChannel {
-    const { admit, write, waiting, canRead, inFront, serverOf, trust, onQuestion, onWithdrawn, onBegun, onLights, now, after, secret } = this.#options
+    const { admit, write, waiting, canRead, inFront, serverOf, trust, onQuestion, onWithdrawn, onBegun, onLights, onWatch, now, after, secret } = this.#options
     const channel: StreamChannel = new StreamChannel({
       now, after, secret, serverOf, trust,
+      hand: this.#handOf(session),
       isOnlyTrusted: () => this.#isOnlyTrusted,
       write: (text) => { write(session, text) },
       waiting: () => waiting(session),
@@ -114,6 +141,7 @@ export class StreamDesk {
         onWithdrawn(question)
       },
       onBegun: (server, program) => { onBegun({ session, server, program: this.#numberOf(session, program) }) },
+      onWatch: (parts) => { onWatch({ session, parts }) },
       onLight: (on) => {
         if (on) this.#lights.add(session)
         else this.#lights.delete(session)

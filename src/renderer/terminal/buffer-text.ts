@@ -118,7 +118,7 @@ export function spanColumns(span: TextSpan, line: number, cols: number): readonl
   return [line === span.startLine ? span.startCol : 0, line === span.endLine ? span.endCol : cols]
 }
 
-/** The part of one line inside the span as it stands in the buffer, with a blank for each part of a picture. */
+/** The part of one line inside the span as it stands in the buffer, with a blank for each part of a picture and each mark. */
 export function lineText(buffer: IBuffer, span: TextSpan, line: number): string {
   const content = buffer.getLine(line)
   if (content === undefined) return ''

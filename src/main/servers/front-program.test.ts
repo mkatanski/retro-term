@@ -25,8 +25,17 @@ describe('REMOTE-20 the program in front of a channel', () => {
     expect(programOnTerminal('', SHELL, USER)).toBeNull()
   })
 
-  it('is nobody in tmux, where nobody can say which part of the window it is', () => {
-    expect(programOnTerminal(ps(200, shell, { pid: 200, name: 'tmux', args: 'tmux attach' }), SHELL, USER)).toBeNull()
+  it('REMOTE-41 is the tmux itself, without a server, for nobody can say which part of the window is asking', () => {
+    const tmux: Fake = { pid: 200, name: 'tmux', args: 'tmux attach' }
+    expect(programOnTerminal(ps(200, shell, tmux), SHELL, USER)).toEqual({ pid: 200, startedAt: START, ssh: null, isTmux: true })
+    expect(programOnTerminal(ps(200, shell, { pid: 200, name: 'sh', args: 'sh work.sh' }, { ...tmux, pid: 201, parent: 200 }), SHELL, USER)?.pid).toBe(201)
+    // Beside another one that talks through the same terminal, either of them may be asking.
+    for (const other of [{ ...tmux, pid: 202 }, { pid: 202, name: 'ssh', args: 'ssh harbour' }]) expect(programOnTerminal(ps(200, shell, tmux, other), SHELL, USER)).toBeNull()
+    expect(programOnTerminal(ps(200, shell, { pid: 199, group: 200, name: 'ssh', args: 'ssh harbour' }, tmux), SHELL, USER)).toBeNull()
+  })
+
+  it('is nobody in screen and zellij', () => {
+    for (const name of ['screen', 'zellij']) expect(programOnTerminal(ps(200, shell, { pid: 200, name }), SHELL, USER)).toBeNull()
   })
 
   it('is a script as a whole, and not each of its steps', () => {

@@ -76,6 +76,8 @@ describe('registerIpc', () => {
         hear: (session, heard) => { calls.push(['hear', session, heard]); return Promise.resolve() },
         answer: (question, verdict) => calls.push(['verdict', question, verdict]),
         takeBack: (session) => calls.push(['take back', session]),
+        typed: (session, data) => calls.push(['typed', session, data]),
+        found: (session, marks, state) => calls.push(['found', session, marks, state]),
       },
       api: { answer: (answer) => calls.push(['answer', answer]), notify: (notice) => calls.push(['notify', notice]) },
     })
@@ -96,6 +98,7 @@ describe('registerIpc', () => {
     send(IPC.ptyKill, 'one')
     expect(calls).toEqual([
       ['spawn', { cols: 80, rows: 24 }],
+      ['typed', 'one', 'ls\r'],
       ['write', 'one', 'ls\r'],
       ['touched', 'one'],
       ['resize', 'one', 100, 30],
@@ -153,12 +156,14 @@ describe('registerIpc', () => {
   it('REMOTE-01 passes on what programs say through their terminal, and drops the malformed', async () => {
     const secret = '0123456789abcdef0123456789abcdef'
     const heard = [
-      { kind: 'hello', version: 1 }, { kind: 'open', secret, text: '{}' }, { kind: 'call', secret, text: '{}' }, { kind: 'here', secret }, { kind: 'bye', secret }, { kind: 'long', secret },
+      { kind: 'hello', version: 1, seal: secret, isTmux: true }, { kind: 'open', secret, key: secret, text: '{}' }, { kind: 'call', secret, number: 1, text: '{}' },
+      { kind: 'here', secret, number: 0, typed: { keys: 0, orders: 0, receipt: null } }, { kind: 'here', secret, number: 2, typed: { keys: 1, orders: 0, receipt: '0a1b2c3d' } }, { kind: 'bye', secret }, { kind: 'long', secret }, { kind: 'gap', secret },
       { kind: 'dropped', secret, ids: [1, 'a', null] }, { kind: 'ended' }, { kind: 'reset' },
     ]
     for (const message of heard) await invoke(IPC.remoteHear, 'one', message)
     expect(calls.splice(0)).toEqual(heard.map((message) => ['hear', 'one', message]))
-    const malformed = [null, { kind: 'fly', secret }, { kind: 'hello' }, { kind: 'here', secret: 'x' }, { kind: 'call', secret }, { kind: 'call', secret, text: 'x'.repeat(300_000) }, { kind: 'dropped', secret, ids: [{}] }]
+    const malformed = [null, { kind: 'fly', secret }, { kind: 'hello' }, { kind: 'hello', version: 1, seal: 'x', isTmux: true }, { kind: 'here', secret: 'x' }, { kind: 'here', secret }, { kind: 'here', secret, number: 1, typed: { keys: -1, orders: 0, receipt: null } }, { kind: 'here', secret, number: 1, typed: { keys: 1, orders: 0, receipt: 'x' } }, { kind: 'here', secret, number: 1, typed: null }, { kind: 'call', secret },
+      { kind: 'call', secret, number: 1, text: 'x'.repeat(300_000) }, { kind: 'call', secret, number: -1, text: '{}' }, { kind: 'open', secret, text: '{}' }, { kind: 'dropped', secret, ids: [{}] }]
     for (const message of malformed) await invoke(IPC.remoteHear, 'one', message)
     await invoke(IPC.remoteHear, 7, { kind: 'reset' })
     send(IPC.remoteAnswer, 3, 'once')
@@ -168,6 +173,15 @@ describe('registerIpc', () => {
     send(IPC.remoteTakeBack, 'one')
     send(IPC.remoteTakeBack, null)
     expect(calls).toEqual([['verdict', 3, 'once'], ['verdict', 4, 'always'], ['take back', 'one']])
+  })
+
+  it('REMOTE-43 tells where a part of a channel is, and what is typed before it is typed, and drops the malformed', () => {
+    const marks = '0123456789abcdef'
+    send(IPC.remotePart, 'one', marks, 'active')
+    for (const [session, code, state] of [['one', marks, 'here'], ['one', 'x', 'gone'], [7, marks, 'gone'], ['one', marks]]) send(IPC.remotePart, session, code, state)
+    send(IPC.ptyWrite, 'one', 'a')
+    expect(calls.map(([name]) => name)).toEqual(['found', 'typed', 'write', 'touched'])
+    expect(calls[0]).toEqual(['found', 'one', marks, 'active'])
   })
 
   it('REMOTE-25 tells who is trusted, takes one or all off, and nothing that the page says puts one there', async () => {
@@ -290,7 +304,7 @@ describe('registerIpc', () => {
       IPC.ptyData, IPC.ptyExit, IPC.settingsChanged, IPC.menuCommand, IPC.menuClosed,
       IPC.windowPlace, IPC.windowLowered, IPC.windowFullScreen, IPC.systemLoad, IPC.processes, IPC.dropDownChanged, IPC.secureInputChanged,
       IPC.apiRequest, IPC.apiGone, IPC.scriptRequest, IPC.remoteQuestion, IPC.remoteWithdrawn, IPC.remoteLights,
-      IPC.remoteBegun, IPC.remoteTrustedChanged,
+      IPC.remoteBegun, IPC.remoteTrustedChanged, IPC.remoteWatch,
     ]
     expect([...handlers.keys(), ...listeners.keys()].sort()).toEqual(Object.values(IPC).filter((channel) => !fromMain.includes(channel)).sort())
   })

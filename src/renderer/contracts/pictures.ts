@@ -1,4 +1,7 @@
-/** Numbers per stroke in VectorScene.strokes: x0, y0, x1, y1, width, light, unused, unused. */
+/**
+ * Numbers per stroke in VectorScene.strokes: x0, y0, x1, y1, width, light, own, unused. `own`: so much of the width no other
+ * line of the same surface covers, 0 for all of it. It is not drawn, but tells how much of the screen the lines light up.
+ */
 export const STROKE_FLOATS = 8
 
 /**
@@ -20,6 +23,12 @@ export interface ScreenArea {
   readonly y: number
   readonly width: number
   readonly height: number
+}
+
+/** Something that stands in front of the images. */
+export interface Plate extends ScreenArea {
+  /** Share of their light that comes through, 0..1; without it none does. */
+  readonly light?: number
 }
 
 /** A part of a picture, in shares of its size: 0..1 both ways. */

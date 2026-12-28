@@ -1,10 +1,11 @@
 import type { RectElement, Scene, SceneArea, SceneElement, TextElement } from '@shared/api'
-import { DEFAULT_SETTINGS } from '@shared/settings'
+import { DEFAULT_SETTINGS, type PhosphorId } from '@shared/settings'
 import { describe, expect, it } from 'vitest'
 import { CellFlag, createCellGrid, type CellGrid } from '../contracts/cell-grid'
 import { STROKE_FLOATS } from '../contracts/pictures'
 import type { GridMetrics } from '../contracts/render'
 import { createEffectsDirector, type EffectsDirector } from '../effects/director'
+import type { Region } from './space'
 import { createStage, type Stage, type StageFrame, type StageView } from './stage'
 import { QUARTER_FIELD, brightTerminal, createFlashMeter, lightOf, type FlashMeter } from './testing'
 
@@ -42,8 +43,16 @@ interface Run {
   readonly frames: readonly StageFrame[]
 }
 
-/** Some seconds of the whole picture: what a program plays, over this terminal, while the monitor has its own troubles. */
-function run(play: Play, under: CellGrid, trouble: Trouble = () => undefined, seconds = 4): Run {
+/**
+ * Some seconds of the whole picture: what a program plays, over this terminal, while the monitor has its own troubles.
+ * `regionOf`: where the scenes of an owner have to stay in each frame.
+ */
+function run(
+  play: Play, under: CellGrid, trouble: Trouble = () => undefined, seconds = 4, regionOf: (owner: number, frame: number) => Region = () => 'everywhere',
+  phosphor: PhosphorId = 'p7',
+): Run {
+  const metrics = { ...METRICS, cols: under.cols, rows: under.rows }
+  const view: StageView = { ...VIEW, metrics, tube: { phosphor, effects: 'full' } }
   let asked = 0
   let draws = 0
   const director = createEffectsDirector({ reducedMotion: () => false, random: () => (draws++ * 0.618) % 1 })
@@ -55,17 +64,17 @@ function run(play: Play, under: CellGrid, trouble: Trouble = () => undefined, se
       return director.mayChange(...when)
     },
   })
-  const meter = createFlashMeter(METRICS)
+  const meter = createFlashMeter(metrics)
   const frames = Array.from({ length: Math.round(seconds / FRAME) }, (_, frame) => {
     const t = 10 + frame * FRAME
     trouble(director, t, frame)
     play(stage, t, frame)
-    const shown = stage.isEmpty ? { grid: under, vectors: null } : stage.frame(t, under, VIEW)
+    const shown = stage.isEmpty ? { grid: under, vectors: null } : stage.frame(t, under, { ...view, regionOf: (owner) => regionOf(owner, frame) })
     stage.painted()
     const { flash, glitch, noise, roll } = director.signal(t, DEFAULT_SETTINGS)
     // As much as they can add to the light of any place.
     const effects = 0.45 * flash + 0.4 * glitch + 0.6 * noise + 0.5 * roll
-    meter.see(t, lightOf(shown, METRICS).map((light) => light + effects))
+    meter.see(t, lightOf(shown, metrics, phosphor).map((light) => light + effects))
     return { grid: shown.grid, vectors: null }
   })
   return { meter, asked, frames }
@@ -130,6 +139,294 @@ describe('NFR-08 scenes and effects together: never more than three flashes a se
       expect(asked).toBeGreaterThan(0)
       expect(meter.most).toBeGreaterThan(0)
     })
+  })
+})
+
+describe('NFR-08 light of different kinds that takes turns in the same place: never more than three flashes a second', () => {
+  const SMALL: GridMetrics = { ...METRICS, cols: 60, rows: 20 }
+  const surface = (fill: number, more: Partial<Scene> = {}, times = 1): Scene =>
+    scene(Array.from({ length: times }, (_, index) => rect(`r${index}`, { fill, size: [SMALL.cols, SMALL.rows] })), more)
+  const page = (words: string, tone: TextElement['tone'], more: Partial<Scene> = {}): Scene =>
+    scene(Array.from({ length: SMALL.rows }, (_, row) => text(`t${row}`, words.repeat(SMALL.cols), 0, row, { tone })), more)
+  const field = (color: number): CellGrid => {
+    const grid = createCellGrid(SMALL.cols, SMALL.rows)
+    grid.flags.fill(CellFlag.DefaultFg)
+    grid.bg.fill(color)
+    return grid
+  }
+
+  const LIGHTS: Readonly<Record<string, Scene | null>> = {
+    'nothing': null,
+    'a plate': page(' ', 'inverse'),
+    'a plate with letters': page('x', 'inverse'),
+    'blocks': page('█', 'normal'),
+    'blank text': page(' ', 'normal'),
+    'a surface': surface(1),
+    'a dimmer surface': surface(0.6),
+    'dim surfaces upon each other': surface(0.35, {}, 3),
+    'a hot surface that hides the text': surface(2, { opaque: true }),
+    'an opaque scene': surface(0.01, { opaque: true }),
+  }
+  const TERMINALS: Readonly<Record<string, readonly [CellGrid, PhosphorId]>> = {
+    'a blank terminal': [createCellGrid(SMALL.cols, SMALL.rows), 'p7'],
+    'bright text': [brightTerminal(SMALL), 'p7'],
+    'a blue field on the colour tube': [field(0x2030ff), 'color'],
+    'a grey field': [field(0x707070), 'amber'],
+  }
+  const byTurns = (frames: number, ...shown: readonly (Scene | null)[]): Play => (stage, t, frame) => {
+    if (frame % frames !== 0) return
+    const next = shown[(frame / frames) % shown.length] ?? null
+    if (next === null) stage.remove('k')
+    else stage.show('k', next, t)
+  }
+
+  describe.each(Object.entries(TERMINALS))('over %s', (_, [under, phosphor]) => {
+    const names = Object.keys(LIGHTS)
+    it.each(names.flatMap((one, index) => names.slice(index + 1).map((other) => [one, other] as const)))('%s and %s', (one, other) => {
+      const beyond = [1, 2].filter((frames) => run(byTurns(frames, LIGHTS[one] ?? null, LIGHTS[other] ?? null), under, undefined, 1.5, undefined, phosphor).meter.areaBeyond(3) > 0)
+      expect(beyond).toEqual([])
+    })
+  })
+
+  // Cells are 10 x 20 px here. The pen is never thinner than a pixel, and reaches a little over the edge of a surface.
+  const many = (count: number, one: (index: number) => Partial<RectElement>): Scene => scene(Array.from({ length: count }, (_, index) => rect(`r${index}`, one(index))))
+  it.each([
+    ['slivers that are hardly wide', [0.6, 0.35], many(130, (index) => ({ fill: 2, at: [index * 0.15, 2], size: [0.00001, 10] }))],
+    ['slivers that are hardly high', [0.6, 0.35], many(200, (index) => ({ fill: 2, at: [0, 2 + index * 0.05], size: [SMALL.cols, 0.001] }))],
+    ['stripes as high as one line', [0.8, 0.6, 0.35], many(50, (index) => ({ fill: 1, at: [0, 2 + index * 0.225], size: [SMALL.cols, 0.15] }))],
+    ['bars as wide as one line', [0.8, 0.6, 0.35], many(40, (index) => ({ fill: 1, at: [2 + index * 0.45, 2], size: [0.3, 10] }))],
+    ['a comb with teeth as high as one line, in one piece', [0.8, 0.7, 0.6], scene([{
+      type: 'polygon', id: 'p', blink: 0, light: 0, width: 1.5, spin: 0, fill: 1,
+      // The back stands on the left, and every tooth is there and back again.
+      points: [[0, 2], ...Array.from({ length: 34 }, (_tooth, index): [number, number][] => [[SMALL.cols, 2 + index * 0.3], [SMALL.cols, 2.15 + index * 0.3], [0.1, 2.15 + index * 0.3], [0.1, 2.3 + index * 0.3]]).flat(), [0, 12.2]],
+    }])],
+  ] as const)('%s', (_, others, shown) => {
+    const blank = createCellGrid(SMALL.cols, SMALL.rows)
+    // On and off, and by turns with a surface that is as bright as the guard may take them for. Against one of 0.8 the
+    // slivers still change by 0.11, since their soft edges lie upon each other: see the known limit in PRD.md.
+    for (const other of [null, ...others.map((fill) => surface(fill))]) {
+      expect(run(byTurns(2, shown, other), blank, undefined, 2).meter.areaBeyond(3)).toBe(0)
+    }
+  })
+
+  it('a surface that shines through the letters of a plate, and does not', () => {
+    const shining = scene([rect('r', { fill: 0.8, size: [SMALL.cols, SMALL.rows] }), ...page('x', 'inverse').elements])
+    for (const frames of [2, 3, 4]) {
+      expect(run(byTurns(frames, surface(1.4), shining, page('x', 'inverse')), createCellGrid(SMALL.cols, SMALL.rows), undefined, 2).meter.areaBeyond(3)).toBe(0)
+    }
+  })
+
+  it('what is held does not pulse: it is counted from the dark before its first step', () => {
+    const letters = page('x', 'dim', { opaque: true })
+    const plate = page('x', 'inverse')
+    const part = { ...letters, area: { col: 5, row: 2, cols: 40, rows: 14 } }
+    for (const [frames, shown] of [[3, [surface(1.4), null, letters, plate]], [4, [surface(1.4), null, letters, plate]], [3, [surface(1), null, null, part, plate]]] as const) {
+      expect(run(byTurns(frames, ...shown), createCellGrid(SMALL.cols, SMALL.rows), undefined, 3, undefined, 'green').meter.areaBeyond(3)).toBe(0)
+    }
+  })
+
+  const dim = page('x', 'dim')
+  it.each([
+    ['dim letters, a surface, dim blocks', 1, [dim, surface(1), page('█', 'dim')]],
+    ['dim letters, bright blocks, nothing', 2, [dim, page('█', 'normal'), null]],
+    ['letters, blocks, letters, nothing', 3, [page('x', 'normal'), page('█', 'normal'), page('x', 'normal'), null]],
+    ['dim letters, a hot surface, nothing', 5, [dim, surface(1.4), null]],
+    // The plate also uncovers what the other two hide, and only that would have to wait then.
+    // Something hides the terminal, or lets it go, between the two steps.
+    ['dim letters, the same that hide the text, a surface', 1, [dim, page('x', 'dim', { opaque: true }), surface(1), null]],
+    ['dim letters in a part, everywhere, and two surfaces', 2, [{ ...dim, area: { col: 10, row: 3, cols: 30, rows: 10 } }, dim, surface(1, { opaque: true }), surface(2)]],
+    ['a plate, dim letters and a hot surface that hide the text', 1, [page(' ', 'inverse'), page('x', 'dim', { opaque: true }), surface(1.4, { opaque: true })]],
+  ] as const)('what gets bright in two steps: %s, in steps of %i frames', (_, frames, shown) => {
+    for (const under of [createCellGrid(SMALL.cols, SMALL.rows), brightTerminal(SMALL), field(0x2030ff)]) {
+      expect(run(byTurns(frames, ...shown), under, undefined, 2).meter.areaBeyond(3)).toBe(0)
+    }
+  })
+})
+
+describe('NFR-08 a terminal that prints under the scenes', () => {
+  const SMALL: GridMetrics = { ...METRICS, cols: 60, rows: 20 }
+  const whole = scene([rect('r', { size: [SMALL.cols, SMALL.rows] })])
+
+  it.each([
+    ['a surface', whole, CellFlag.Inverse],
+    ['a surface, and letters', whole, 0],
+    ['an opaque scene', cover(null), CellFlag.Inverse],
+  ] as const)('after a hundred changes behind %s a flash is still one', (_, curtain, flags) => {
+    const director = createEffectsDirector({ reducedMotion: () => false, random: () => 0.5 })
+    director.powerOn(0)
+    const stage = createStage({ mayFlash: director.mayChange })
+    const under = createCellGrid(SMALL.cols, SMALL.rows)
+    const print = (char: string, more: number): void => {
+      under.chars.fill(char)
+      under.flags.fill(CellFlag.DefaultFg | CellFlag.DefaultBg | more)
+      under.revision += 1
+    }
+    let t = 10
+    const seen = (seconds = FRAME): StageFrame => {
+      t += seconds
+      return stage.isEmpty ? { grid: under, vectors: null } : stage.frame(t, under, { ...VIEW, metrics: SMALL })
+    }
+    const rest = (): void => { for (let step = 0; step < 3; step += 1) seen(0.5) }
+    // The scene comes, the terminal prints behind it, the scene goes, and the terminal is cleared.
+    for (let time = 0; time < 100; time += 1) {
+      stage.show('k', curtain, t)
+      rest()
+      print('#', flags)
+      seen()
+      stage.remove('k')
+      rest()
+      print('', 0)
+      seen()
+    }
+    const meter = createFlashMeter(SMALL)
+    for (let frame = 0; frame < 120; frame += 1) {
+      if (frame % 4 === 0) stage.show('k', whole, t)
+      if (frame % 4 === 2) stage.remove('k')
+      const shown = seen()
+      meter.see(t, lightOf(shown, SMALL))
+    }
+    expect(meter.areaBeyond(3)).toBe(0)
+    expect(meter.most).toBeGreaterThan(0)
+  })
+})
+
+describe('NFR-08, REMOTE-42 a part of the screen that comes, goes and jumps: never more than three flashes a second', () => {
+  const [left, right] = [{ left: 0, top: 4, right: 50, bottom: 30 }, { left: 60, top: 4, right: 110, bottom: 30 }] as const
+  const always = (...shown: readonly Scene[]): Play => (stage, t, frame) => { if (frame === 0) shown.forEach((one, index) => { stage.show(`1:${index}`, one, t, 1) }) }
+  const byTurns = (frames: number, ...regions: readonly Region[]) => (frame: number): Region => regions[Math.floor(frame / frames) % regions.length] ?? 'nowhere'
+  const plates = (tone: TextElement['tone']): Scene => scene(Array.from({ length: 30 }, (_, line) => text(`t${line}`, ' '.repeat(60), 0, line, { tone })))
+  /** Dark plates hide the text; the marks go, and the plates get bright meanwhile; the marks are back; the plates are dark again. */
+  const changing = (frames: number): Play => (stage, t, frame) => {
+    if (frame % (4 * frames) === frames) stage.show('1:0', plates('inverse'), t, 1)
+    if (frame === 0 || frame % (4 * frames) === 3 * frames) stage.show('1:0', plates('normal'), t, 1)
+  }
+
+  const JUMPS: Readonly<Record<string, readonly [Play, (frame: number) => Region]>> = {
+    'marks that are there on every other frame, with an opaque scene': [always(cover(null)), byTurns(1, left, 'nowhere')],
+    'the same five times a second': [always(cover(null)), byTurns(6, left, 'nowhere')],
+    'gone for a single frame now and then': [always(cover(null)), byTurns(4, left, left, left, 'nowhere')],
+    'blank text instead': [always(plates('normal')), byTurns(3, left, 'nowhere')],
+    'a surface that shines instead': [always(scene([rect('r')], { opaque: true })), byTurns(3, left, 'nowhere')],
+    'two places by turns': [always(cover(null)), byTurns(3, left, right)],
+    'two sizes by turns': [always(cover(null)), byTurns(5, left, { ...left, bottom: 16 })],
+    'one that gets smaller step by step, over and over': [always(cover(null)), (frame) => ({ ...left, bottom: 30 - 2 * (frame % 12) })],
+    'a second program that covers what the first one lets go': [
+      (stage, t, frame) => {
+        always(cover(null))(stage, t, frame)
+        toggled(cover(area(50, 26, 0, 4)), 3)(stage, t, frame)
+      }, byTurns(3, left, 'nowhere'),
+    ],
+    ...Object.fromEntries([1, 2, 3, 4, 6].map((frames) => [`plates that get bright while the marks are gone, in steps of ${frames}`, [changing(frames), byTurns(frames, left, 'nowhere', left, left)] as const])),
+  }
+
+  describe.each(Object.entries(JUMPS))('%s', (_, [play, regionAt]) => {
+    const mostOver = (under: CellGrid, trouble?: Trouble): number =>
+      run(play, under, trouble, 3, (owner, frame) => (owner === 1 ? regionAt(frame) : 'everywhere')).meter.areaBeyond(3)
+    it.each(TROUBLES)('with %s', (__, trouble) => { expect(mostOver(brightTerminal(METRICS), trouble)).toBe(0) })
+    it('over a blank screen', () => { expect(mostOver(blankTerminal())).toBe(0) })
+  })
+
+  /** Some programs by chance, each with a beat for its scenes and one for its part. The same ones for the same seed. */
+  const anyone = (seed: number, choices: readonly (Scene | null)[]): { readonly play: Play; readonly regionOf: (owner: number, frame: number) => Region } => {
+    let state = seed * 7919 + 1
+    const upTo = (most: number): number => {
+      state = (state * 48_271) % 2_147_483_647
+      return Math.floor((state / 2_147_483_647) * most)
+    }
+    const spots: readonly Region[] = [left, { ...left, bottom: 17 }, { ...left, left: 25, right: 75 }, { left: 10, top: 10, right: 60, bottom: 30 }, 'nowhere', 'nowhere']
+    const some = <One>(all: readonly One[]): readonly One[] => Array.from({ length: 1 + upTo(4) }, () => all[upTo(all.length)] ?? all[0]).filter((one) => one !== undefined)
+    const programs = Array.from({ length: 1 + upTo(4) }, () => ({ beat: 1 + upTo(9), turns: 1 + upTo(9), regions: some(spots), scenes: some(choices) }))
+    return {
+      play: (stage, t, frame) => {
+        for (const [index, { beat, scenes }] of programs.entries()) {
+          if (frame % beat !== 0) continue
+          const next = scenes[(frame / beat) % scenes.length] ?? null
+          if (next === null) stage.remove(`${index}`)
+          else stage.show(`${index}`, next, t, index)
+        }
+      },
+      regionOf: (owner, frame) => {
+        const { turns, regions } = programs[owner] ?? { turns: 1, regions: [] }
+        return regions[Math.floor(frame / turns) % regions.length] ?? 'nowhere'
+      },
+    }
+  }
+  const surface = (fill: number, opaque: boolean): Scene => scene([rect('r', { fill })], { opaque })
+
+  describe.each([
+    ['text and opaque scenes', [plates('inverse'), plates('normal'), cover(null), null]],
+    ['surfaces and opaque scenes', [surface(1, false), surface(0.8, true), plates('normal'), cover(null), null]],
+  ] as const)('any programs with %s', (_, choices) => {
+    it.each(Array.from({ length: 12 }, (__, index) => index + 1))('number %i', (seed) => {
+      const { play, regionOf } = anyone(seed, choices)
+      const bell = TROUBLES[seed % 2]?.[1]
+      expect(run(play, brightTerminal(METRICS), bell, 2, regionOf).meter.areaBeyond(3)).toBe(0)
+    })
+  })
+
+  /** Goes through the frames of a stage over bright text: with places in the budget that the others share, or without any. */
+  const watch = (seconds: number, regionAt: (frame: number) => Region, see: (grid: CellGrid, under: CellGrid, frame: number) => void, mayFlash?: () => boolean): void => {
+    const under = brightTerminal(METRICS)
+    const director = createEffectsDirector({ reducedMotion: () => false, random: () => 0.5 })
+    director.powerOn(0)
+    const stage = createStage({ mayFlash: mayFlash ?? director.mayChange })
+    stage.show('1', cover(null), 10, 1)
+    for (let frame = 0; frame < seconds / FRAME; frame += 1) see(stage.frame(10 + frame * FRAME, under, { ...VIEW, regionOf: () => regionAt(frame) }).grid, under, frame)
+  }
+  const isInside = (region: Region, cell: number): boolean => typeof region !== 'string'
+    && cell % COLS >= region.left && cell % COLS < region.right && cell >= region.top * COLS && cell < region.bottom * COLS
+
+  it('what is let go shows its text at once, faint until there is a place for its light, and nothing of the scene', () => {
+    const regionAt = byTurns(3, left, 'nowhere', right, { ...right, bottom: 12 })
+    let faint = 0
+    watch(3, regionAt, (grid, under, frame) => {
+      grid.flags.forEach((flags, cell) => {
+        if (isInside(regionAt(frame), cell)) return
+        expect(grid.chars[cell]).toBe('#')
+        if (flags === under.flags[cell]) return
+        faint += 1
+        expect(flags).toBe(CellFlag.DefaultFg | CellFlag.DefaultBg | CellFlag.Dim)
+      })
+    })
+    expect(faint).toBeGreaterThan(0)
+  })
+
+  it('with a place in the budget it is as bright as ever in the very next frame, and hidden again in the one after', () => {
+    const seen: (number | undefined)[] = []
+    watch(1, (frame) => (frame === 40 ? 'nowhere' : left), (grid, _, frame) => { if (frame > 38 && frame < 43) seen.push((grid.flags[10 * COLS + 10] ?? 0) & CellFlag.Inverse) }, () => true)
+    expect(seen).toEqual([0, CellFlag.Inverse, 0, 0])
+  })
+
+  it('it gets its light as soon as there is a place, without a call', () => {
+    let may = false
+    const stage = createStage({ mayFlash: () => may })
+    const under = brightTerminal(METRICS)
+    let region: Region = left
+    const seen = (t: number): CellGrid => stage.frame(t, under, { ...VIEW, regionOf: () => region }).grid
+    stage.show('1', cover(null), 0, 1)
+    seen(0)
+    region = 'nowhere'
+    expect(seen(1).flags).not.toEqual(under.flags)
+    expect(stage.nextChange(1)).toBeLessThan(1.1)
+    // Also when the program has left meanwhile.
+    stage.remove('1')
+    region = 'everywhere'
+    expect([seen(1.1).chars.includes(''), stage.isEmpty]).toEqual([false, false])
+    may = true
+    expect(seen(1.2)).toBe(under)
+    expect([stage.isEmpty, stage.nextChange(1.2)]).toEqual([true, Number.POSITIVE_INFINITY])
+  })
+
+  it('small parts, and those that move step by step, are followed at once', () => {
+    const stage = createStage({ mayFlash: never })
+    const under = brightTerminal(METRICS)
+    stage.show('1', cover(null), 0, 1)
+    for (let frame = 0; frame < 40; frame += 1) {
+      const region = { left: 20 + frame, top: 5, right: 32 + frame, bottom: 12 }
+      const { grid } = stage.frame(frame / 30, under, { ...VIEW, regionOf: () => region })
+      expect(stage.covered).toEqual([region])
+      expect(grid.flags.every((flags, cell) => isInside(region, cell) || flags === under.flags[cell])).toBe(true)
+    }
   })
 })
 
@@ -236,7 +533,7 @@ describe('NFR-08 what is no flash is left alone, even when there is no room for 
   })
 
   it('a steady surface through which something flashes that is held back', () => {
-    const steady = rect('steady', { fill: 0.4 })
+    const steady = rect('steady', { fill: 0.6 })
     const stage = createStage({ mayFlash: never })
     const under = blankTerminal()
     // It may come on.

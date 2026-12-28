@@ -1,7 +1,9 @@
 import type { EffectLevel, PhosphorId } from '../settings'
+import type { ScreenPart } from './marks'
 import type { Scene, SceneUpdate } from './scene'
 
-export const API_PROTOCOL = 1
+/** 2: `part.set`. */
+export const API_PROTOCOL = 2
 
 /** Every shell gets both. The token says which channel a program belongs to. */
 export const API_SOCKET_VARIABLE = 'RETRO_TERM_SOCKET'
@@ -66,7 +68,8 @@ export interface ClaimedKey {
 
 /** What a client asks for once main has checked it: every field is there and in range. */
 export type ApiCall =
-  | { readonly method: 'hello'; readonly name: string }
+  /** `part`: only for programs that come through their terminal. Null when it has the whole screen. */
+  | { readonly method: 'hello'; readonly name: string; readonly part: ScreenPart | null }
   | { readonly method: 'monitor.get' }
   | { readonly method: 'monitor.set'; readonly values: MonitorPatch }
   | { readonly method: 'effect.play'; readonly effect: ApiEffect }
@@ -81,6 +84,8 @@ export type ApiCall =
   | { readonly method: 'scene.update'; readonly update: SceneUpdate }
   /** Null for all. */
   | { readonly method: 'scene.remove'; readonly id: string | null }
+  /** Its scenes over the text count from there and never leave it. While it cannot be found they are not shown. */
+  | { readonly method: 'part.set'; readonly part: ScreenPart }
   /** Shows the idle screen now, or goes back to the terminal. */
   | { readonly method: 'idle.set'; readonly on: boolean }
   /** Everything this client holds, claims or shows. */

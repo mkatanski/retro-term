@@ -1,16 +1,17 @@
 // pnpm try:remote
 // Shows docs/PRD-remote.md on this Mac: opens the built app with a home folder of its own, starts an sshd on 127.0.0.1, and
 // goes through ordinary ssh to a small game there. When the app is closed it can be opened again as after a restart, which
-// shows what ALWAYS has done. Then nothing of it is left. ~/.ssh is not touched.
-import { spawn } from 'node:child_process'
+// shows what ALWAYS has done. The same game can be seen in tmux, there, here, and on both sides. Then nothing of it is left.
+// ~/.ssh, ~/.tmux.conf and whatever runs in tmux already are not touched.
+import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { startSshServer } from './ssh-server.mjs'
-import { FAR_FILES, nearFiles } from './stage.mjs'
+import { FAR_FILES, nearFiles, TMUX_SOCKETS } from './stage.mjs'
 
 /** Whether the user wants to see it once more, with the servers that are trusted by now. */
 async function wantsMore() {
@@ -48,6 +49,9 @@ try {
     if (!isOver && !(await wantsMore())) break
   }
 } finally {
+  for (const socket of [far?.home, home].flatMap((place) => TMUX_SOCKETS.map((name) => join(place ?? folder, name)))) {
+    if (existsSync(socket)) spawnSync('tmux', ['-S', socket, 'kill-server'], { stdio: 'ignore', env: { ...process.env, PATH: `${process.env.PATH}:/opt/homebrew/bin:/usr/local/bin` } })
+  }
   await far?.stop()
   rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
 }

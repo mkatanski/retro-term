@@ -184,7 +184,7 @@ test('REMOTE-23 a file on a trusted server with an old secret in it does nothing
   await term.waitForText('recorded')
   await waitForFar(term)
   const log = readFileSync(join(far.home, 'session.log'), 'utf8')
-  expect(log).toMatch(/1979;open;[0-9a-f]{32};.*1979;call;[0-9a-f]{32};/s)
+  expect(log).toMatch(/1979;open;[0-9a-f]{32};[0-9a-f]{32};.*1979;call;[0-9a-f]{32};\d+;/s)
   await expect.poll(() => held(term)).toEqual([])
   const said = await listenToGlass(term)
   await term.typeText('clear; cat session.log; cat session.log')

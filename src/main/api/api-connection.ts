@@ -1,6 +1,6 @@
 import {
   API_LIMITS, API_METHODS, API_PROTOCOL, isApiMethod, parseCall, parseGreeting,
-  type CallBudget, type ApiAnswer, type ApiCall, type ApiErrorName, type ApiEvent, type Greeting,
+  type CallBudget, type ApiAnswer, type ApiCall, type ApiErrorName, type ApiEvent, type Greeting, type ScreenPart,
 } from '@shared/api'
 import { encodeError, encodeEvent, encodeResult, readMessage, type CallId, type Message } from './json-rpc'
 import { LineReader, type Line } from './line-reader'
@@ -56,6 +56,7 @@ const GREETING_BYTES = 4096
 export class ApiConnection {
   readonly #wire: ApiWire
   readonly #desk: ApiDesk
+  #part: ScreenPart | null
   readonly #reader = new LineReader(GREETING_BYTES)
   readonly #greeting: NodeJS.Timeout
   #admission: Admission | null = null
@@ -66,13 +67,19 @@ export class ApiConnection {
   /** Who waits until nothing is open any more. */
   #idlers: readonly (() => void)[] = []
 
-  constructor(wire: ApiWire, desk: ApiDesk) {
+  constructor(wire: ApiWire, desk: ApiDesk, part: ScreenPart | null = null) {
     this.#wire = wire
     this.#desk = desk
+    this.#part = part
     this.#greeting = setTimeout(() => {
       this.#refuse(null, 'greeting', `Say hello within ${API_LIMITS.greeting} seconds`)
       this.dismiss()
     }, API_LIMITS.greeting * 1000)
+  }
+
+  /** What it has of the screen, as the last call that was carried out has said. */
+  get part(): ScreenPart | null {
+    return this.#part
   }
 
   /** Null until it has said hello. */
@@ -193,16 +200,21 @@ export class ApiConnection {
     this.#admission = joined
     this.#reader.limit = API_LIMITS.lineBytes
     clearTimeout(this.#greeting)
-    this.#ask(id, { method: 'hello', name: greeting.value.name })
+    this.#ask(id, { method: 'hello', name: greeting.value.name, part: this.#part })
   }
 
   #call(id: CallId, method: string, params: unknown): void {
     if (method === 'hello') this.#refuse(id, 'request', 'hello has been said already')
     else if (!isApiMethod(method)) this.#refuse(id, 'method', `There is no method ${method.slice(0, 40)}, only hello, ${API_METHODS.join(', ')}`)
+    // All that keep something in a channel are one, and have no place of their own.
+    else if (method === 'part.set' && this.#admission?.client.keep === true) this.#refuse(id, 'refused', 'part.set is not for programs that said hello with keep')
     else {
       const call = parseCall(method, params)
       if ('problem' in call) this.#refuse(id, 'params', call.problem)
-      else this.#ask(id, call.value)
+      else {
+        if (call.value.method === 'part.set') this.#part = call.value.part
+        this.#ask(id, call.value)
+      }
     }
   }
 

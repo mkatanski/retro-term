@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { BUTTON_COUNT } from '../buttons'
 import {
   API_EFFECTS, API_ERRORS, API_LAMPS, API_LIMITS, API_METHODS, API_PROTOCOL, API_SOCKET_VARIABLE, API_SOUNDS, API_TOKEN_VARIABLE, isApiMethod,
-  MONITOR_KEYS, parseCall, parseGreeting, type ApiEvent, type ElementType, type MonitorState, type Parsed,
+  MARK, MARK_DIGITS, MARK_SIGNS, MONITOR_KEYS, parseCall, parseGreeting, type ApiEvent, type ElementType, type MonitorState, type Parsed,
 } from './index'
 
 const DOCUMENT = readFileSync(resolve('docs/api.md'), 'utf8')
@@ -102,6 +102,22 @@ describe('API-09 docs/api.md', () => {
     expect(namesOf(rowsOf('scene.update')).sort()).toEqual(['id', 'push', 'remove', 'set'])
   })
 
+  it('REMOTE-42 has the part of a program, and every sign of its marks', () => {
+    const least = { marks: '0123456789abcdef', cols: 1, rows: 1 }
+    const parse = (part: object): Parsed<unknown> => parseCall('part.set', part)
+    expect(namesOf(rowsOf('part.set'))).toEqual(Object.keys(dig(parse(least), ['value', 'part']) ?? {}))
+    for (const row of rowsOf('part.set')) checkRow(row, (value) => parse(put(least, row.names[0] ?? '', value)), ['part', ...row.names])
+    expect(rowsOf('part.set')[0]?.cells.Type).toBe(`${2 * MARK_DIGITS} hexadecimal digits`)
+    for (const marks of ['0123456789abcde', '0123456789abcdef0', '0123456789ABCDEF', 1]) expect(isTaken(parse({ ...least, marks }))).toBe(false)
+
+    const codeOf = (sign: string): string => `U+${sign.codePointAt(0)?.toString(16).toUpperCase().padStart(4, '0') ?? ''}`
+    expect(section('The marks')).toContain(`${codeOf(MARK)}, followed by ${MARK_DIGITS} of the signs`)
+    expect(rowsOf('The marks').map(({ names, cells: { Sign } }) => [...names, Sign])).toEqual(MARK_SIGNS.map((sign, digit) => [digit.toString(16), codeOf(sign)]))
+    // The example says which half goes where.
+    const [, example = ''] = /"marks":"([0-9a-f]+)"/.exec(section('part.set')) ?? []
+    expect(section('The marks').replaceAll('\n', ' ')).toContain(`the first cell has \`${example.slice(0, MARK_DIGITS)}\` and the last one \`${example.slice(MARK_DIGITS)}\``)
+  })
+
   it('has every value and lamp, with what it can be', () => {
     expect(namesOf(rowsOf('monitor.set'))).toEqual(MONITOR_KEYS)
     expect(namesOf(rowsOf('lamps.set'))).toEqual(API_LAMPS)
@@ -161,6 +177,7 @@ describe('API-09 docs/api.md', () => {
     const limits = rowsOf('Limits').map(({ cells: { Name = '', Limit = '' } }) => [Name.replaceAll('`', ''), Number.parseInt(Limit, 10)])
     expect(Object.fromEntries(limits)).toEqual(API_LIMITS)
     expect(section('Versions')).toContain(`This is version ${API_PROTOCOL} of the protocol`)
+    expect(section('Versions')).toContain(`- Version ${API_PROTOCOL}: `)
     for (const name of [API_SOCKET_VARIABLE, API_TOKEN_VARIABLE]) expect(namesOf(rowsOf('Connection'))).toContain(name)
   })
 

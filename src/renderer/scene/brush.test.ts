@@ -26,6 +26,22 @@ describe('SCENE-02 the brush keeps to the area of its scene', () => {
     ])
   })
 
+  it('REMOTE-42 between walls the pen does not reach over them either', () => {
+    const brush = started()
+    const walls = { left: 100, top: 100, right: 400, bottom: 200 }
+    brush.clipTo({ ...walls, right: 300 }, walls)
+    brush.stroke(100, 100, 300, 100, 3, 0.5)
+    brush.stroke(300, 0, 300, 400, 3, 0.5)
+    brush.stroke(100, 200, 100, 200, 9, 0.5)
+    brush.stroke(150, 150, 250, 150, 99, 0.5)
+    brush.stroke(150, 150, 250, 150, 100, 0.5)
+    // With its soft edge of half a pixel. The other side is no wall.
+    expect(all(brush)).toEqual([[102, 102, 300, 102, 3, 0.5], [300, 102, 300, 198, 3, 0.5], [105, 195, 105, 195, 9, 0.5], [150, 150, 250, 150, 99, 0.5]])
+    brush.clipTo(walls)
+    brush.stroke(100, 150, 400, 150, 3, 0.5)
+    expect(all(brush).at(-1)).toEqual([100, 150, 400, 150, 3, 0.5])
+  })
+
   it('draws dots, and none outside', () => {
     const brush = started()
     brush.stroke(200, 150, 200, 150, 5, 1)
@@ -134,14 +150,13 @@ describe('API-08 the brush has an end', () => {
   it('NFR-08 takes light from a stroke, piece by piece, or from all of it when there is no room for pieces', () => {
     const brush = started()
     brush.stroke(100, 150, 200, 150, 2, 2)
-    brush.dim(0, 1.25, [0.25, 0.75, 1], [1, 0.4, 0.2])
-    // What keeps all of its light keeps it, however hot; the rest is counted from the brightest there is.
+    brush.dim(0, [0.25, 0.75, 1], [2, 0.5, 0.25])
     expect(all(brush)).toEqual([[100, 150, 125, 150, 2, 2], [125, 150, 175, 150, 2, 0.5], [175, 150, 200, 150, 2, 0.25]])
-    brush.dim(1, 1.25, [1], [0.5])
+    brush.dim(1, [1], [0.25])
     expect(all(brush)[1]).toEqual([125, 150, 175, 150, 2, 0.25])
     while (!brush.isFull) brush.stroke(200, 150, 200, 150, 1, 1)
     const { count } = brush
-    brush.dim(0, 1.25, [0.5, 1], [1, 0.4])
+    brush.dim(0, [0.5, 1], [2, 0.5])
     expect([brush.count, all(brush)[0]]).toEqual([count, [100, 150, 125, 150, 2, 0.5]])
   })
 

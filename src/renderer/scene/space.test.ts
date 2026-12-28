@@ -30,6 +30,20 @@ describe('SCENE-01 the space of a scene', () => {
     expect(beside.isEmpty).toBe(true)
   })
 
+  it('REMOTE-42 counts from the part of the screen that its program has, and never leaves it', () => {
+    const part = { left: 20, top: 4, right: 60, bottom: 14 }
+    const whole = spaceOf(null, null, METRICS, part)
+    expect(whole.cells).toEqual(part)
+    expect([toX(whole, 0), toY(whole, 0)]).toEqual([30 + 200, 40 + 80])
+    expect(whole.walls).toEqual({ left: 230, top: 120, right: 630, bottom: 320 })
+    expect(spaceOf(area(-10, -2, 30, 30), null, METRICS, part).cells).toEqual({ left: 50, top: 12, right: 60, bottom: 14 })
+    expect(spaceOf(area(2, 1, 5, 5), null, METRICS, part)).toMatchObject({ cells: { left: 22, top: 5, right: 27, bottom: 10 }, walls: whole.walls })
+    expect(spaceOf(area(-100, 0, 20, 5), null, METRICS, part).isEmpty).toBe(true)
+    // The window may have got smaller a moment before.
+    expect(spaceOf(null, null, { ...METRICS, cols: 40, rows: 10 }, part).cells).toEqual({ left: 20, top: 4, right: 40, bottom: 10 })
+    expect(spaceOf(null, null, METRICS).walls).toBeNull()
+  })
+
   it('fits own units into the middle of the area with one scale for both axes', () => {
     // 800 x 480 px for 100 x 100 units: 4.8 px each, 480 px wide.
     const square = spaceOf(null, [100, 100], METRICS)

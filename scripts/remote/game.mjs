@@ -1,9 +1,29 @@
 // A small game of text for the tests of docs/PRD-remote.md and for a look at it: a beacon that is lit in any terminal, and
-// with light of the tube where there is a monitor. It knows nothing of ssh. q ends it.
+// with light of the tube where there is a monitor. It knows nothing of ssh and tmux. q ends it.
+//
+// For tests: `chatty` asks the monitor something 25 times a second, and `page` draws a whole page that often, from the first cell to
+// the last, instead of printing line by line.
 import { clearInterval, setInterval } from 'node:timers'
 import { followMonitor } from '../../sdk/retro-term.mjs'
 
-const print = (text) => { process.stdout.write(`${text}\r\n`) }
+const isPage = process.argv.includes('page')
+const isChatty = process.argv.includes('chatty')
+const OFTEN = 40
+const said = []
+function draw() {
+  const { columns, rows } = process.stdout
+  const lines = said.slice(-rows)
+  const row = (index) => `${lines[index] ?? ''}`.padEnd(columns, '.').slice(0, columns)
+  process.stdout.write(Array.from({ length: rows }, (_, index) => `\x1b[${index + 1};1H${row(index)}`).join(''))
+}
+const print = (text) => {
+  if (!isPage) {
+    process.stdout.write(`${text}\r\n`)
+    return
+  }
+  said.push(text)
+  draw()
+}
 const BEARINGS = [20, 95, 170, 250, 310]
 const scene = (turn) => ({
   id: 'beacon', area: { col: -34, row: 2, cols: 33, rows: 15 }, view: [100, 100], opaque: true,
@@ -16,6 +36,12 @@ const scene = (turn) => ({
 let light
 let turn = 0
 if (process.stdin.isTTY) process.stdin.setRawMode(true)
+if (isPage) {
+  process.stdout.write('\x1b[?1049h\x1b[?25l')
+  process.once('exit', () => { process.stdout.write('\x1b[?25h\x1b[?1049l') })
+  setInterval(draw, OFTEN)
+}
+if (isChatty) setInterval(() => { light?.get().catch(() => undefined) }, OFTEN)
 print(`beacon ${process.pid}: text`)
 
 const { input } = followMonitor({ name: 'root@bank.example' }, (monitor) => {

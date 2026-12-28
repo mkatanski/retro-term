@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LiveApi } from '../../../../src/main/api/live-api.ts'
+import { marksOf } from '../../../../src/shared/api/marks.ts'
 import { createWatch, sweep } from '../harbour/world.mjs'
 import { careful, lineOf, readWorld } from '../testing/operators.mjs'
 import { playInSteps } from '../testing/play.mjs'
@@ -28,6 +29,17 @@ function keysOf(seed) {
   return keys
 }
 
+/** There is no such tmux, and none on the PATH, so nobody's is asked. */
+const TMUX = { TMUX: '/nowhere/default,1,0', TMUX_PANE: '%0', TERM: 'tmux-256color', PATH: '/usr/bin:/bin' }
+const [FIRST, LAST] = ['\x1b7\x1b[?6l\x1b[', '\x1b8']
+
+/** The text without what stands between these two, which are the marks and the blanks in their place, and how many there were. */
+function withoutMarks(written) {
+  const [start, ...parts] = written.split(FIRST)
+  const cells = parts.map((part) => part.slice(0, part.indexOf(LAST)))
+  return { text: start + parts.map((part) => part.slice(part.indexOf(LAST) + LAST.length)).join(''), cells }
+}
+
 describe('SW-41 the monitor gives no advantage', () => {
   it('leaves the text of a whole watch as it is, byte for byte, from the first to the last', async () => {
     const keys = keysOf(4711)
@@ -39,5 +51,21 @@ describe('SW-41 the monitor gives no advantage', () => {
     // And there was a monitor all the time, which was asked for something in every sweep.
     expect(api.page.calls.length).toBeGreaterThan(200)
     expect(api.page.calls.at(-1)).toEqual({ method: 'effect.play', effect: 'degauss' })
+  })
+
+  it('REMOTE-46 in tmux it is the same but for two cells, which belong to the monitor', async () => {
+    const keys = keysOf(4711)
+    const [alone, lit] = await Promise.all([TMUX, { ...TMUX, ...api.shell().env }].map((env) => playInSteps({ seed: 4711, env, keysFor: (now) => keys[now] })))
+    const { text, cells } = withoutMarks(lit.written)
+    expect(text).toBe(alone.written)
+    expect(cells.length).toBeGreaterThan(120)
+    const [, part] = api.page.calls
+    const [first, last] = marksOf(part.part.marks)
+    expect(part).toMatchObject({ method: 'part.set', part: { cols: 80, rows: 24 } })
+    expect(new Set(cells)).toEqual(new Set([`0;8m\x1b[1;1H${first}\x1b[24;80H${last}`]))
+    // The screen has been given back, and nothing is written to the one of the shell.
+    expect(lit.written.endsWith('\x1b[0m\x1b[?25h\x1b[?1049l')).toBe(true)
+    expect([alone.exitCode, lit.exitCode]).toEqual([0, 0])
+    expect(api.page.calls.length).toBeGreaterThan(200)
   })
 })

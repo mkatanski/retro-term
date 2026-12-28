@@ -34,6 +34,7 @@ function setup(restored: ChannelBankOptions['restored'] = null) {
   const images = new Map<number, ReturnType<typeof createFakeImages>>()
   const parsed = vi.fn<(channel: Channel) => void>()
   const output = vi.fn<(channel: Channel, chars: number) => void>()
+  const touched = vi.fn<(channel: Channel) => void>()
   const log = (text: string): void => { events.push(text) }
   const options: ChannelBankOptions = {
     pty: main.pty,
@@ -55,6 +56,7 @@ function setup(restored: ChannelBankOptions['restored'] = null) {
     onTitle: (channel) => { log(`title ${channel.number} ${channel.title}`) },
     onBell: (channel) => { log(`bell ${channel.number}`) },
     stream: (channel) => ({ said: (data) => { log(`stream ${channel.number} ${data}`) }, ended: () => undefined, reset: () => undefined }),
+    onTouched: touched,
     onCopy: (channel, encoded) => { log(`copy ${channel.number} ${encoded}`) },
     onCommand: (channel, exitCode) => { log(`command ${channel.number} ${exitCode ?? 'started'}`) },
     onCall: (channel) => { log(`call ${channel.number}`) },
@@ -75,7 +77,7 @@ function setup(restored: ChannelBankOptions['restored'] = null) {
     for (let round = 0; round < 12; round += 1) await settled()
   }
   return {
-    main, bank, clock, timers, window, settings, events, images, output, parsed, numbers, channel, quiet,
+    main, bank, clock, timers, window, settings, events, images, output, parsed, touched, numbers, channel, quiet,
     onChange: options.onChange,
     screen: (target: Channel): string => {
       target.session.sync()
@@ -941,6 +943,29 @@ describe('reports', () => {
     await openMany(1)
     bank.openNew()
     expect(bank.shown.title).toBe('zsh')
+  })
+})
+
+describe('REMOTE-44 what is on the screen of a channel', () => {
+  it('may be something else after output and after another size, in the background and while it is closed, too', async () => {
+    const { bank, say, touched, openMany, window, clock, quiet, channel } = setup()
+    await openMany(3)
+    const [first, second, third] = [channel(1), channel(2), channel(3)]
+    const taken = (): Channel[] => touched.mock.calls.splice(0).map(([one]) => one)
+    taken()
+    await say('a', 'x')
+    expect(new Set(taken())).toEqual(new Set([first]))
+    window.cols = 30
+    bank.resize({ cols: 30, rows: 6 })
+    expect(new Set(taken())).toEqual(new Set([third]))
+    bank.close(2)
+    await quiet()
+    taken()
+    await say('b', 'x')
+    expect(new Set(taken())).toEqual(new Set([second]))
+    clock.time += UNDO_SECONDS
+    await say('b', 'x')
+    expect(taken()).toEqual([])
   })
 })
 

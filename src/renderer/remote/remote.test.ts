@@ -243,7 +243,7 @@ describe('REMOTE-15, REMOTE-16 other channels and the light', () => {
 
   it('hands on what programs of a channel say', () => {
     const rig = setUp()
-    void rig.remote.stream({ id: 'one' }).said('hello;1', 7)
+    void rig.remote.stream({ id: 'one' }).said(`hello;1;${'0'.repeat(32)}`, 40)
     expect(rig.log).toEqual(['hear one hello'])
   })
 })

@@ -10,7 +10,7 @@ struct Tube {
 
 struct Stroke {
   ends: vec4f,        // x0, y0, x1, y1 in CSS px
-  pen: vec4f,         // width in CSS px, light, unused, unused
+  pen: vec4f,         // width in CSS px, light, and two that are not drawn, see STROKE_FLOATS
 }
 
 struct StrokeVertex {

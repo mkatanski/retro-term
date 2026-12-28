@@ -1,5 +1,6 @@
+import { marksOf } from '@shared/api'
 import { describe, expect, it } from 'vitest'
-import { LineNumbers } from '../terminal'
+import { LineNumbers, PLACEHOLDER } from '../terminal'
 import { createTestSession } from '../terminal/testing'
 import { Search } from './search'
 
@@ -100,6 +101,15 @@ describe('FIND-01 searching the text', () => {
     expect(places(search('d\u{1f468}\u200d\u{1f469}x'))).toEqual(['0:3-1:3'])
     expect(places(search('\u{1f469}x'))).toEqual([])
     expect(places(search('\u{1f468}\u200d\u{1f469}x'))).toEqual(['1:0-3', '2:0-3'])
+  })
+
+  it('REMOTE-42, IMG-10 reads marks and parts of pictures as blanks', async () => {
+    const [first, last] = marksOf('0123456789abcdef')
+    const { feed, search } = setup()
+    await feed(`${first}ab${last}cd${PLACEHOLDER}\u0305ef${last}`)
+    expect(places(search('ab cd ef'))).toEqual(['0:1-9'])
+    expect(places(search(' ab'))).toEqual(['0:0-3'])
+    expect(places(search('ef '))).toEqual([])
   })
 
   it('reads blanks that were never written, but not after the end', async () => {

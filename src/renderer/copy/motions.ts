@@ -1,4 +1,4 @@
-import { characterSpan, contentSpan, continuation, isPlaceholder, logicalLineSpan, textColumns, wordSpan, type TerminalEngine } from '../terminal'
+import { characterSpan, contentSpan, continuation, isNoLetter, logicalLineSpan, textColumns, wordSpan, type TerminalEngine } from '../terminal'
 
 type Buffer = TerminalEngine['buffer']['active']
 
@@ -12,10 +12,10 @@ export interface Place {
 export type Motion =
   | 'left' | 'right' | 'up' | 'down' | 'word' | 'word-back' | 'word-end' | 'line-start' | 'line-text' | 'line-end' | 'top' | 'bottom'
 
-/** A part of a picture has no ink either. */
+/** A part of a picture has no ink either, nor has the mark of a program. */
 function isBlankAt(buffer: Buffer, { line, col }: Place): boolean {
   const cell = buffer.getLine(line)?.getCell(col)
-  return cell === undefined || isPlaceholder(cell) || cell.getChars().trim() === ''
+  return cell === undefined || isNoLetter(cell) || cell.getChars().trim() === ''
 }
 
 /** The first half of the character at a place. */

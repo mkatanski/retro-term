@@ -66,13 +66,13 @@ monitor.play(events)                       // after every sweep, when that has b
 await monitor.close()                      // at the end
 ```
 
-Without a monitor these do nothing. (In tmux there is none either: a scene counts the cells of the whole screen, and the game does
-not know which part of it is its own.) In `monitor/` there is one small file for each question:
+Without a monitor these do nothing. In tmux the light lies on the pane of the game: `markPart` marks its first and its last cell,
+by which the monitor finds it. In `monitor/` there is one small file for each question:
 
 | File | The question | Calls |
 |---|---|---|
 | `monitor/monitor.mjs` | How do the parts come together? | events `key`, `shown`, `idle` |
-| `monitor/connect.mjs` | What if there is no monitor, or it goes away? | `connect`, `close` |
+| `monitor/connect.mjs` | What if there is no monitor, or it goes away? | `connect`, `markPart`, `close` |
 | `monitor/changes.mjs` | How do I send only what is new? | `scene.show`, `scene.update`, `scene.remove`, `lamps.set`, `keys.set` |
 | `monitor/radar.mjs` | How do I draw something that moves? | a scene with `sonar`, `polygon`, `circle`, `arc`, `line`, `text` |
 | `monitor/panel.mjs` | How do I use the monitor itself as an instrument? | what goes into `monitor.set` and `lamps.set`, a scene with `gauge` |

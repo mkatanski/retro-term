@@ -56,6 +56,7 @@ describe('API-09 the types of the client are those of the monitor', () => {
     type Asked<Method extends ApiMethod> = Extract<ApiCall, { method: Method }>
     expectTypeOf<Params<'idle.set'>>().toEqualTypeOf<Whole<Omit<Asked<'idle.set'>, 'method'>>>()
     expectTypeOf<Params<'scene.remove'>>().toEqualTypeOf<Whole<Omit<Asked<'scene.remove'>, 'method'>>>()
+    expectTypeOf<Params<'part.set'>>().toEqualTypeOf<Asked<'part.set'>['part']>()
     expectTypeOf<Params<'osd.show'>>().toEqualTypeOf<Whole<Omit<Asked<'osd.show'>, 'method'>>>()
   })
 
@@ -74,6 +75,12 @@ describe('API-09 the types of the client are those of the monitor', () => {
     // Good enough for readline and everything else that reads a keyboard.
     expectTypeOf<Sdk.Following['input']>().toExtend<NodeJS.ReadableStream>()
     expectTypeOf<Parameters<Parameters<typeof Sdk.followMonitor>[1]>>().toEqualTypeOf<[monitor: Sdk.Monitor | undefined]>()
+  })
+
+  it('REMOTE-46 markPart takes what connect gives, and the same stream', () => {
+    expectTypeOf<Parameters<typeof Sdk.markPart>[0]>().toEqualTypeOf<Sdk.Monitor>()
+    expectTypeOf<ReturnType<typeof Sdk.markPart>>().toEqualTypeOf<(() => void) | null>()
+    expectTypeOf(process.stdout).toExtend<NonNullable<Sdk.PartOptions['stdout']>>()
   })
 
   it('and its numbers, too', () => {

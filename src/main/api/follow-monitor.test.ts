@@ -1,144 +1,9 @@
-import { PassThrough } from 'node:stream'
-import { API_LIMITS, encodeEnd, encodeHi, encodeSay, parseStreamMessage, STREAM_VERSION, type EndReason, type StreamMessage } from '@shared/api'
+import { API_LIMITS, API_PROTOCOL, encodeEnd, encodeHi, STREAM_VERSION } from '@shared/api'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { connect, followMonitor, type FollowOptions, type Following, type Monitor } from '../../../sdk/retro-term.mjs'
+import { connect, type FollowOptions, type Following, type Monitor } from '../../../sdk/retro-term.mjs'
 import { FAKE_STATE } from './fake-page'
 import { LiveApi } from './live-api'
-
-/** The clock and the end of the program, which only a test brings along. */
-interface System {
-  now(): number
-  after(milliseconds: number, run: () => void): () => void
-  onExit(stdout: unknown, run: () => void): () => void
-}
-type Follow = (options: FollowOptions, listener: (monitor: Monitor | undefined) => void, system: System) => Following
-const follow = followMonitor as Follow
-
-class Clock implements System {
-  #time = 0
-  #timers: { readonly at: number; readonly run: () => void }[] = []
-  readonly exits = new Set<() => void>()
-
-  now(): number {
-    return this.#time
-  }
-
-  after(milliseconds: number, run: () => void): () => void {
-    const timer = { at: this.#time + milliseconds, run }
-    this.#timers.push(timer)
-    return () => { this.#timers = this.#timers.filter((one) => one !== timer) }
-  }
-
-  onExit(_stdout: unknown, run: () => void): () => void {
-    this.exits.add(run)
-    return () => { this.exits.delete(run) }
-  }
-
-  /** In steps, so that what the streams carry arrives in between. */
-  async pass(milliseconds: number): Promise<void> {
-    const end = this.#time + milliseconds
-    while (this.#time < end) {
-      this.#time = Math.min(end, this.#time + 50)
-      for (const timer of this.#timers.filter(({ at }) => at <= this.#time).sort((one, other) => one.at - other.at)) {
-        this.#timers = this.#timers.filter((one) => one !== timer)
-        timer.run()
-      }
-      await settle()
-    }
-  }
-}
-
-const settle = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve) })
-const DA_ANSWER = '\x1b[?62;22c'
-const secretOf = (number: number): string => String(number).padStart(32, '0')
-
-interface Call { readonly id?: number; readonly method: string; readonly params?: unknown }
-
-/** The terminal of a player, as far as the client can tell. It speaks with the words of src/shared/api/stream.ts. */
-class PlayerTerminal {
-  readonly clock = new Clock()
-  readonly stdin = Object.assign(new PassThrough(), { isTTY: true, isRaw: true })
-  readonly stdout = Object.assign(new PassThrough(), { isTTY: true })
-  /** All that was written, as it is. */
-  written = ''
-  readonly heard: StreamMessage[] = []
-  readonly calls: Call[] = []
-  /** What the listener got: true for a monitor. */
-  readonly seen: boolean[] = []
-  light: Monitor | undefined
-  typed = ''
-  hellos = 0
-  isRetroTerm = true
-  /** It answers no hello, as when it has had too many. */
-  isBusy = false
-  /** `open` is answered; else the player has not said anything yet. */
-  says: 'yes' | 'nothing' = 'yes'
-  #unread = ''
-
-  constructor() {
-    this.stdout.on('data', (piece: Buffer) => {
-      this.written += piece.toString('latin1')
-      this.#unread += piece.toString('latin1')
-      this.#read()
-    })
-  }
-
-  follow(options: FollowOptions = {}): Following {
-    const following = follow({ name: 'harbour', env: {}, stdin: this.stdin, stdout: this.stdout, ...options }, (monitor) => {
-      this.seen.push(monitor !== undefined)
-      this.light = monitor
-    }, this.clock)
-    following.input.on('data', (keys: Buffer) => { this.typed += keys.toString() })
-    return following
-  }
-
-  type(text: string): void {
-    this.stdin.write(text)
-  }
-
-  end(reason: EndReason): void {
-    this.type(encodeEnd(reason))
-  }
-
-  say(message: object): void {
-    this.type(encodeSay(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`))
-  }
-
-  kinds(): string[] {
-    return this.heard.map(({ kind }) => kind)
-  }
-
-  #read(): void {
-    for (;;) {
-      const [start, end] = [this.#unread.indexOf('\x1b]1979;'), this.#unread.indexOf('\x1b\\')]
-      const question = this.#unread.indexOf('\x1b[c')
-      if (question !== -1 && (start === -1 || question < start)) {
-        this.#unread = this.#unread.slice(question + 3)
-        this.type(DA_ANSWER)
-      } else if (start !== -1 && end > start) {
-        const message = parseStreamMessage(this.#unread.slice(start + 7, end))
-        this.#unread = this.#unread.slice(end + 2)
-        if (message === null) throw new Error('The terminal does not understand the client')
-        this.heard.push(message)
-        if (this.isRetroTerm) this.#answer(message)
-      } else return
-    }
-  }
-
-  #answer(message: StreamMessage): void {
-    if (message.kind === 'hello') {
-      if (this.isBusy) return
-      this.hellos += 1
-      this.type(encodeHi(secretOf(this.hellos)))
-    } else if (message.kind === 'open') {
-      if (this.says === 'yes') this.say({ id: 'open', result: { protocol: 1, ...FAKE_STATE } })
-    } else if (message.kind === 'call') {
-      const call = JSON.parse(message.text) as Call
-      this.calls.push(call)
-      if (call.id !== undefined) this.say({ id: call.id, result: null })
-    }
-  }
-}
+import { digest, follow, givenOf, PlayerTerminal, settle } from './player-terminal'
 
 /** Has the monitor already. */
 async function lit(): Promise<{ readonly terminal: PlayerTerminal; readonly following: Following; readonly light: Monitor }> {
@@ -150,18 +15,25 @@ async function lit(): Promise<{ readonly terminal: PlayerTerminal; readonly foll
   return { terminal, following, light }
 }
 
+/** The one of the last `open`, as main makes it. */
+function secretIn(terminal: PlayerTerminal): string {
+  const open = terminal.heard.findLast((message) => message.kind === 'open')
+  return digest(`${open?.key ?? ''}${givenOf(terminal.hellos)}`)
+}
+
 const problem = (promise: Promise<unknown>): Promise<unknown> => promise.then(() => null, (error: unknown) => (error as { code: unknown }).code)
 
 describe('REMOTE-50 followMonitor through the terminal', () => {
   it('asks, opens with the secret, and hands on a monitor that knows how things are', async () => {
     const { terminal, light } = await lit()
-    expect(terminal.written.startsWith('\x1b]1979;hello;1\x1b\\\x1b[c')).toBe(true)
-    expect(terminal.heard[0]).toEqual({ kind: 'hello', version: STREAM_VERSION })
+    expect(terminal.written.startsWith(`\x1b]1979;hello;1;${terminal.seal}\x1b\\\x1b[c`)).toBe(true)
+    expect(terminal.heard[0]).toEqual({ kind: 'hello', version: STREAM_VERSION, seal: terminal.seal, isTmux: false })
     const [, opening] = terminal.heard
-    expect(opening).toMatchObject({ kind: 'open', secret: secretOf(1) })
-    expect(JSON.parse(opening?.kind === 'open' ? opening.text : '')).toEqual({ name: 'harbour', protocol: 1, tmux: false })
+    const { key, text } = opening?.kind === 'open' ? opening : { key: '', text: '' }
+    expect(opening).toMatchObject({ kind: 'open', secret: digest(key + givenOf(1)) })
+    expect(JSON.parse(text)).toEqual({ name: 'harbour', protocol: API_PROTOCOL, part: null })
     expect(terminal.seen).toEqual([true])
-    expect([light.protocol, light.isOpen]).toEqual([1, true])
+    expect([light.protocol, light.isOpen]).toEqual([API_PROTOCOL, true])
     expect(light.state).toMatchObject(FAKE_STATE)
     // Neither `hi` nor the answer to `CSI c` was typed by anybody.
     expect(terminal.typed).toBe('')
@@ -226,38 +98,40 @@ describe('REMOTE-50 followMonitor through the terminal', () => {
   it('gives up after five seconds without any answer', async () => {
     const terminal = new PlayerTerminal()
     terminal.stdout.removeAllListeners('data')
-    terminal.stdout.on('data', (piece: Buffer) => { terminal.written += piece.toString() })
+    let written = ''
+    terminal.stdout.on('data', (piece: Buffer) => { written += piece.toString() })
     terminal.follow()
     await terminal.clock.pass(5_100)
-    terminal.type(encodeHi(secretOf(1)))
+    const [, seal = ''] = /hello;1;([0-9a-f]{32})/.exec(written) ?? []
+    terminal.type(encodeHi(seal.slice(0, 8), givenOf(1)))
     await terminal.clock.pass(100)
-    expect(terminal.written).toBe('\x1b]1979;hello;1\x1b\\\x1b[c')
+    expect(written).toBe(`\x1b]1979;hello;1;${seal}\x1b\\\x1b[c`)
     expect(terminal.typed).toBe('')
   })
 
   it('drops a hi that it has not asked for', async () => {
     const { terminal } = await lit()
-    terminal.type(encodeHi(secretOf(77)))
+    terminal.type(encodeHi(terminal.tag, givenOf(77)))
     await terminal.clock.pass(2_000)
     expect(terminal.kinds().filter((kind) => kind === 'open')).toHaveLength(1)
-    expect(terminal.heard.at(-1)).toEqual({ kind: 'here', secret: secretOf(1) })
+    expect(terminal.heard.at(-1)).toEqual({ kind: 'here', secret: secretIn(terminal), number: 0, typed: { keys: 0, orders: 0, receipt: terminal.receipts.at(-1) } })
   })
 
-  it('stays text without a terminal, in tmux and in screen', async () => {
+  it('stays text without a terminal, and in screen, which would show what is meant for tmux', async () => {
     const cases: { readonly env?: FollowOptions['env']; readonly stdin?: boolean; readonly stdout?: boolean }[] = [
-      { env: { TMUX: '/tmp/tmux-501/default,1,0' } }, { env: { TERM: 'tmux-256color' } }, { env: { TERM: 'screen.xterm' } }, { stdin: false }, { stdout: false },
+      { env: { TERM: 'screen.xterm', STY: '1.ttys001.mac' } }, { stdin: false }, { stdout: false }, { env: { TERM: 'tmux-256color' }, stdin: false },
     ]
     for (const { env = {}, stdin = true, stdout = true } of cases) {
       const terminal = new PlayerTerminal()
       terminal.stdin.isTTY = stdin
       terminal.stdout.isTTY = stdout
       terminal.follow({ env })
-      terminal.type(`w\x1b${encodeEnd('off')}`)
+      terminal.type(`w\x1b${encodeEnd('00000000', 'off')}`)
       await terminal.clock.pass(6_000)
       expect(terminal.written).toBe('')
       expect(terminal.seen).toEqual([])
       // Not looked at, and so not kept waiting either.
-      expect(terminal.typed).toBe(`w\x1b${encodeEnd('off')}`)
+      expect(terminal.typed).toBe(`w\x1b${encodeEnd('00000000', 'off')}`)
     }
   })
 
@@ -379,6 +253,37 @@ describe('REMOTE-16 the player takes the monitor back', () => {
   })
 })
 
+describe('REMOTE-43 calls that nobody answers', () => {
+  it('do not pile up without end: beyond 10,000 the oldest is given up, and the others still get their answer', async () => {
+    const { terminal, light } = await lit()
+    terminal.isRetroTerm = false
+    const ends: unknown[] = []
+    for (let count = 0; count < 10_002; count += 1) {
+      light.osd(`${count}`).then(() => { ends.push(count) }, ({ code }: { readonly code: unknown }) => { ends.push([count, code]) })
+    }
+    await settle()
+    expect(ends).toEqual([[0, 'CLOSED'], [1, 'CLOSED']])
+    // An answer to one that was given up means nothing any more.
+    terminal.say({ id: 1, result: null })
+    terminal.say({ id: 3, result: null })
+    await terminal.clock.pass(100)
+    expect(ends.slice(2)).toEqual([2])
+    expect(light.isOpen).toBe(true)
+  })
+})
+
+describe('REMOTE-43 receipts without tmux', () => {
+  it('are told within a second, also while the program makes calls all the time', async () => {
+    const { terminal, light } = await lit()
+    terminal.say({ method: 'shown', params: { shown: true } })
+    for (let count = 0; count < 12; count += 1) {
+      light.tell('release')
+      await terminal.clock.pass(100)
+    }
+    expect(terminal.heard.findLast((message) => message.kind === 'here')).toMatchObject({ typed: { keys: 0, orders: 0, receipt: terminal.receipts.at(-1) } })
+  })
+})
+
 describe('REMOTE-30 the client is heard', () => {
   it('every second, unless it has said something else', async () => {
     const { terminal, light } = await lit()
@@ -423,7 +328,7 @@ describe('REMOTE-31 the client says that it leaves', () => {
     await settle()
     expect(terminal.kinds()).toEqual(['hello', 'open', 'bye'])
     // An answer that was on its way.
-    terminal.say({ id: 'open', result: { protocol: 1, ...FAKE_STATE } })
+    terminal.say({ id: 'open', result: { protocol: 2, ...FAKE_STATE } })
     terminal.type('w')
     await terminal.clock.pass(3_000)
     expect(terminal.kinds()).toHaveLength(3)
@@ -435,7 +340,7 @@ describe('REMOTE-31 the client says that it leaves', () => {
     expect(terminal.clock.exits.size).toBe(1)
     for (const run of terminal.clock.exits) run()
     await settle()
-    expect(terminal.heard.at(-1)).toEqual({ kind: 'bye', secret: secretOf(1) })
+    expect(terminal.heard.at(-1)).toEqual({ kind: 'bye', secret: secretIn(terminal) })
   })
 
   it('and leaves the end of the program alone afterwards', async () => {
@@ -448,6 +353,7 @@ describe('REMOTE-31 the client says that it leaves', () => {
 describe('REMOTE-33 back after a pause', () => {
   it('with `end:gone` it begins again, and the listener gets another monitor', async () => {
     const { terminal, light } = await lit()
+    const before = secretIn(terminal)
     terminal.end('gone')
     await terminal.clock.pass(100)
     expect(terminal.seen).toEqual([true, false, true])
@@ -455,7 +361,9 @@ describe('REMOTE-33 back after a pause', () => {
     expect([light.isOpen, terminal.light?.isOpen]).toEqual([false, true])
     terminal.light?.tell('release')
     await settle()
-    expect(terminal.heard.at(-1)).toMatchObject({ kind: 'call', secret: secretOf(2) })
+    // The key is still the same, the secret is another one, and the calls are counted anew.
+    expect(secretIn(terminal)).not.toBe(before)
+    expect(terminal.heard.at(-1)).toMatchObject({ kind: 'call', secret: secretIn(terminal), number: 1 })
   })
 
   it('asks a few times when the terminal is too busy to say hi, and then no more', async () => {
@@ -541,8 +449,12 @@ describe('REMOTE-50 followMonitor in a channel of Retro-Term', () => {
   it('connect writes not a byte to the terminal, there or elsewhere', async () => {
     const write = vi.spyOn(process.stdout, 'write')
     onTestFinished(() => { write.mockRestore() })
-    const monitor = await connect({ env: live().shell().env })
-    await monitor.close()
+    // Not in tmux either: whoever wants marks there calls markPart.
+    for (const env of [{}, { TERM: 'tmux-256color' }, { TMUX: '/nowhere/default,1,0', TMUX_PANE: '%0' }]) {
+      const monitor = await connect({ env: { ...live().shell().env, ...env } })
+      await monitor.set({ phosphor: 'green' })
+      await monitor.close()
+    }
     expect(await problem(connect({ env: {} }))).toBe('OUTSIDE')
     expect(write).not.toHaveBeenCalled()
   })

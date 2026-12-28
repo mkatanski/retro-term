@@ -12,6 +12,8 @@ export interface FrontProgram {
    * hosts (REMOTE-21).
    */
   readonly ssh: string | null
+  /** A tmux on this Mac. Who of all that run in it talks with the user is for the tmux to know (docs/PRD-remote.md, 4.5). */
+  readonly isTmux?: true
 }
 
 export const isSameProgram = (one: FrontProgram | null, other: FrontProgram | null): boolean =>
@@ -34,7 +36,7 @@ const isSsh = ({ name, args }: Process): boolean => name === 'ssh' && /^(?:\S*\/
 
 /**
  * Reads it from what `ps` has printed about the terminal of the shell `shellPid`; `user` is the number of ours. Null while a shell waits at its prompt,
- * in tmux, and where two ssh run side by side. An ssh counts for itself, also in a script: a yes for one server is none
+ * in screen and zellij, and where two ssh run side by side. A tmux stands for all that runs in it. An ssh counts for itself, also in a script: a yes for one server is none
  * for the next.
  */
 export function programOnTerminal(output: string, shellPid: number, user: number): FrontProgram | null {
@@ -45,7 +47,13 @@ export function programOnTerminal(output: string, shellPid: number, user: number
     if (pid === undefined || group !== foreground || state.startsWith('Z')) continue
     front.set(Number(pid), { pid: Number(pid), user: Number(owner), parent: Number(parent), startedAt: startedAt.replace(/ +/g, ' '), name: name.trimEnd(), args })
   }
-  if (front.has(shellPid) || [...front.values()].some(({ name }) => MULTIPLEXERS.has(name))) return null
+  if (front.has(shellPid)) return null
+  const [multiplexer, ...others] = [...front.values()].filter((one) => MULTIPLEXERS.has(one.name) || isSsh(one))
+  if (multiplexer !== undefined && MULTIPLEXERS.has(multiplexer.name)) {
+    const { pid, startedAt, name } = multiplexer
+    return name === 'tmux' && others.length === 0 ? { pid, startedAt, ssh: null, isTmux: true } : null
+  }
+  if (others.some(({ name }) => MULTIPLEXERS.has(name))) return null
 
   const above = (one: Process): Process[] => {
     const found: Process[] = []

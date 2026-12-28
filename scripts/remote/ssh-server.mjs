@@ -39,11 +39,13 @@ export async function startSshServer({ folder, files = {} }) {
     `Port ${port}`, 'ListenAddress 127.0.0.1', `HostKey ${join(folder, 'host_key')}`, `PidFile ${join(folder, 'sshd.pid')}`, `AuthorizedKeysFile ${join(folder, 'authorized_keys')}`,
     // The folder of a test lies where others may write, too.
     'StrictModes no', 'UsePAM no', 'PasswordAuthentication no', 'KbdInteractiveAuthentication no', 'PrintMotd no', 'PrintLastLog no',
+    // As Debian and macOS have it: without the language a tmux there has no letters beyond ASCII.
+    'AcceptEnv LANG LC_*',
     `SetEnv HOME=${home} ZDOTDIR=${home} SHELL_SESSIONS_DISABLE=1`, '',
   ].join('\n'))
   writeFileSync(config, [
     `Host ${HOST}`, '  HostName 127.0.0.1', `  Port ${port}`, `  User ${user}`, `  IdentityFile ${join(folder, 'player_key')}`, '  IdentitiesOnly yes', '  IdentityAgent none',
-    `  UserKnownHostsFile ${join(folder, 'known_hosts')}`, '  GlobalKnownHostsFile /dev/null', '  StrictHostKeyChecking yes', '  LogLevel ERROR', '',
+    `  UserKnownHostsFile ${join(folder, 'known_hosts')}`, '  GlobalKnownHostsFile /dev/null', '  StrictHostKeyChecking yes', '  LogLevel ERROR', '  SendEnv LANG LC_*', '',
   ].join('\n'))
 
   let complaint = ''

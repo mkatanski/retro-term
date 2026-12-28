@@ -34,6 +34,7 @@ export function connectStream({ admit, ptys, send, secret, trusted, startedAs }:
     waiting: (session) => ptys().waiting(session),
     canRead: (session) => front.canRead(shellOf(session)),
     inFront: (session) => front.inFront(shellOf(session)),
+    isThere: (session) => ptys().shellOf(session) !== null,
     // Whether that is still the same process is looked at once more before anything is said.
     serverOf: async ({ pid, ssh }) => {
       const found = ssh === null ? null : await findServer(ssh, startedAs(pid))
@@ -46,6 +47,7 @@ export function connectStream({ admit, ptys, send, secret, trusted, startedAs }:
     onWithdrawn: (question) => { send(IPC.remoteWithdrawn, question) },
     onBegun: (holder) => { send(IPC.remoteBegun, holder) },
     onLights: (sessions) => { send(IPC.remoteLights, sessions) },
+    onWatch: (watch) => { send(IPC.remoteWatch, watch) },
     now: () => performance.now() / 1000,
     after: (seconds, run) => {
       const timer = setTimeout(run, seconds * 1000)

@@ -30,7 +30,7 @@ test('API-04 a program takes the monitor over, hears of its keys, and a crash gi
   await term.expectPhosphor('green')
   await expect(term.led('fault')).toHaveAttribute('data-on', 'true')
   await expect(term.key(1)).toHaveAccessibleName('Key 1: SCAN')
-  expect((await term.stats()).scenes).toEqual([{ id: 'hud', place: 'terminal', elements: 1 }])
+  expect((await term.stats()).scenes).toMatchObject([{ id: 'hud', place: 'terminal', elements: 1 }])
   await term.key(1).click()
   await expect.poll(() => events(program, 'key')).toMatchObject([{ params: { key: 1, action: 'press' } }, { params: { key: 1, action: 'release' } }])
   expect((await program.reply(program.call('scene.update', { id: 'other' }))).error?.message).toBe('There is no scene "other"')
@@ -66,7 +66,7 @@ test('API-08 a scene with more than there is room for is refused and changes not
   }
   const refused = await program.reply(program.call('scene.update', { id: 'busy', set: [sonar('e')] }))
   expect(refused.error?.message).toBe('A scene has at most 2048 echoes in all its sonars')
-  expect((await term.stats()).scenes).toEqual([{ id: 'busy', place: 'terminal', elements: 4 }])
+  expect((await term.stats()).scenes).toMatchObject([{ id: 'busy', place: 'terminal', elements: 4 }])
   program.socket.destroy()
   await expectAmber(term)
 })

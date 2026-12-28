@@ -3,12 +3,16 @@ import { describe, expect, it } from 'vitest'
 import { encodeError, encodeEvent, encodeResult } from './json-rpc'
 import { MOST_AHEAD, StreamWire } from './stream-wire'
 
+const TAG = '01234567'
+const RECEIPT = '0a1b2c3d'
+const say = (line: string): string => encodeSay(TAG, RECEIPT, line)
+
 /** A wire with a clock of the test, and what it has written. */
 function setUp() {
   const written: string[] = []
   const state = { time: 0, waiting: 0, timer: null as (() => void) | null }
   const ends: string[] = []
-  const wire = new StreamWire({ write: (text) => written.push(text), waiting: () => state.waiting, now: () => state.time, after: (_, run) => { state.timer = run }, onHangUp: (how) => ends.push(how) })
+  const wire = new StreamWire({ tag: TAG, receipt: () => RECEIPT, write: (text) => written.push(text), waiting: () => state.waiting, now: () => state.time, after: (_, run) => { state.timer = run }, onHangUp: (how) => ends.push(how) })
   return { wire, written, state, ends }
 }
 const press = encodeEvent({ name: 'key', key: 1, action: 'press' })
@@ -20,7 +24,7 @@ describe('REMOTE-30 a wire that goes through a terminal', () => {
     const { wire, written, state } = setUp()
     state.time = 2.9
     wire.send(press)
-    expect(written).toEqual([encodeSay(press)])
+    expect(written).toEqual([say(press)])
   })
 
   it('says nothing from the third second of silence on, to a tenth of a second', () => {
@@ -32,7 +36,7 @@ describe('REMOTE-30 a wire that goes through a terminal', () => {
     wire.send(resize(81))
     state.time = 5.9
     wire.send(press)
-    expect(written).toEqual([encodeSay(resize(80))])
+    expect(written).toEqual([say(resize(80))])
     expect(wire.silence).toBeCloseTo(5.9)
   })
 
@@ -43,7 +47,7 @@ describe('REMOTE-30 a wire that goes through a terminal', () => {
     for (const line of [resize(90), press, encodeEvent({ name: 'shown', shown: false }), release, answer, resize(100)]) wire.send(line)
     expect(written).toEqual([])
     wire.heard()
-    expect(written).toEqual([[encodeEvent({ name: 'shown', shown: false }), answer, resize(100)].map(encodeSay).join('')])
+    expect(written).toEqual([[encodeEvent({ name: 'shown', shown: false }), answer, resize(100)].map(say).join('')])
     wire.heard()
     expect(written).toHaveLength(1)
   })
@@ -54,7 +58,7 @@ describe('REMOTE-30 a wire that goes through a terminal', () => {
     state.time = 3.5
     wire.send(release)
     wire.heard()
-    expect(written).toEqual([press, release].map(encodeSay))
+    expect(written).toEqual([press, release].map(say))
   })
 })
 
@@ -77,7 +81,7 @@ describe('REMOTE-05 a program that reads slowly', () => {
       expect(written.join('').length - before).toBeLessThan(MOST_AHEAD + 1_000)
       rounds += 1
     }
-    expect(written.join('')).toBe(answers.map(encodeSay).join(''))
+    expect(written.join('')).toBe(answers.map(say).join(''))
     state.waiting = 0
     expect(wire.unread).toBe(0)
   })
@@ -93,8 +97,8 @@ describe('REMOTE-05 a program that reads slowly', () => {
       state.timer = null
       timer()
     }
-    expect(written.join('').split(encodeSay(resize(99)))).toHaveLength(2)
-    expect(written.join('')).not.toContain(encodeSay(resize(98)))
+    expect(written.join('').split(say(resize(99)))).toHaveLength(2)
+    expect(written.join('')).not.toContain(say(resize(98)))
   })
 })
 

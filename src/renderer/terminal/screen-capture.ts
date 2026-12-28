@@ -4,6 +4,7 @@ import { BLANK_FLAGS, createCells, readViewport, type CellArrays } from './cells
 import { findScroll } from './find-scroll'
 import { CELL_REST, type FlashBudget } from './flash-budget'
 import type { Palette } from './palette'
+import { MarkNotes, type ScreenMarks } from './screen-marks'
 
 /** Time stamp of a cell that shows no trace of having just been written. */
 const SETTLED = Number.NEGATIVE_INFINITY
@@ -40,6 +41,8 @@ function hashRows(cells: CellArrays, target: Int32Array): void {
 /** Copies the terminal's screen into the CellGrid and works out which cells are freshly written. */
 export class ScreenCapture {
   readonly grid: CellGrid
+  /** Those of the picture that `grid` holds. */
+  marks: ScreenMarks = new MarkNotes().all
   private readonly next: CellArrays
   private readonly fresh: Uint8Array
   /** When each place on the screen last flashed; unlike `changedAt` this does not move with the text. */
@@ -65,7 +68,9 @@ export class ScreenCapture {
 
   /** Returns true, and raises the revision, when the grid changed. */
   capture(buffer: IBuffer, workCell: IBufferCell, options: CaptureOptions): boolean {
-    readViewport(buffer, this.next, workCell, options.palette)
+    const marks = new MarkNotes()
+    readViewport(buffer, this.next, workCell, options.palette, marks)
+    this.marks = marks.all
     options.overlay(this.next)
     hashRows(this.next, this.nextHashes)
     this.stampFreshCells(options)

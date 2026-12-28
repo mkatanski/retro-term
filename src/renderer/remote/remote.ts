@@ -11,7 +11,7 @@ import { createQuestions, type QuestionPlace } from './questions'
 import { createStreamGate } from './stream-gate'
 
 export interface RemoteOptions {
-  readonly bridge: Omit<RetroTermBridge['remote'], 'trusted' | 'onTrusted' | 'forget'>
+  readonly bridge: Omit<RetroTermBridge['remote'], 'trusted' | 'onTrusted' | 'forget' | 'onWatch' | 'part'>
   readonly elements: QuestionElements
   readonly now: () => number
   readonly later: (run: () => void, seconds: number) => () => void

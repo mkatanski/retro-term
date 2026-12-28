@@ -74,9 +74,10 @@ function setUp({ reports = 0 } = {}) {
 }
 
 const SECRET = '0123456789abcdef0123456789abcdef'
+const TAG = '89abcdef'
 const SAID = [
-  encodeHi(SECRET), encodeEnd('refused'), encodeEnd('gone'), encodeEnd('off'),
-  encodeSay('{"jsonrpc":"2.0","method":"key","params":{"key":2,"action":"press"}}'), encodeSay('{"jsonrpc":"2.0","id":7,"result":null}'), encodeSay('{"a":"ążź 🙂???>>>"}'),
+  encodeHi(TAG, SECRET), encodeEnd(TAG, 'refused'), encodeEnd(TAG, 'gone'), encodeEnd(TAG, 'off'),
+  encodeSay(TAG, '0a1b2c3d', '{"jsonrpc":"2.0","method":"key","params":{"key":2,"action":"press"}}'), encodeSay(TAG, '0a1b2c3d', '{"jsonrpc":"2.0","id":7,"result":null}'), encodeSay(TAG, '0a1b2c3d', '{"a":"ążź 🙂???>>>"}'),
 ]
 /** What terminals say when they are asked who they are. */
 const REPORTS = ['\x1b[?1;2c', '\x1b[?62;4;22c', '\x1b[?6c']
@@ -173,7 +174,7 @@ describe('REMOTE-51 what is typed comes out as it went in, without ours', () => 
 
   it('keeps the keys on both sides of an answer apart, or Esc and a letter would be Alt', () => {
     const test = setUp()
-    test.reader.read(Buffer.from(`\x1b${encodeEnd('off')}x`))
+    test.reader.read(Buffer.from(`\x1b${encodeEnd(TAG, 'off')}x`))
     expect(test.pieces).toEqual(['\x1b', 'x'])
   })
 
@@ -211,7 +212,7 @@ describe('REMOTE-51 what is typed comes out as it went in, without ours', () => 
   })
 
   it.each([4, 30, 200])('takes an answer out that is cut behind its first ESC with a gap of %i ms', (gap) => {
-    const answer = encodeSay('{"id":1}')
+    const answer = encodeSay(TAG, '0a1b2c3d', '{"id":1}')
     const test = setUp()
     test.reader.read(Buffer.from(`a${answer.slice(0, 1)}`))
     test.clock.pass(gap)
@@ -222,7 +223,7 @@ describe('REMOTE-51 what is typed comes out as it went in, without ours', () => 
   })
 
   it('waits for the rest of an answer on a slow line, and lets go of what never becomes one', () => {
-    const answer = encodeSay('{"id":1}')
+    const answer = encodeSay(TAG, '0a1b2c3d', '{"id":1}')
     for (const cut of [3, 5, 7, 12, answer.length - 1]) {
       const test = setUp()
       test.reader.read(Buffer.from(answer.slice(0, cut)))
@@ -249,8 +250,8 @@ describe('REMOTE-51 what is typed comes out as it went in, without ours', () => 
 
   it('takes out the answer behind one that was cut off', () => {
     const test = setUp()
-    test.reader.read(Buffer.from(`\x1b]1979;say:abc${encodeEnd('gone')}`))
-    expect([test.text, test.said]).toEqual(['\x1b]1979;say:abc', ['end:gone']])
+    test.reader.read(Buffer.from(`\x1b]1979;say:abc${encodeEnd(TAG, 'gone')}`))
+    expect([test.text, test.said]).toEqual(['\x1b]1979;say:abc', [`end:${TAG}:gone`]])
   })
 
   it('does not collect without end what looks like an answer', () => {
@@ -276,7 +277,7 @@ describe('REMOTE-51 what is typed comes out as it went in, without ours', () => 
     expect(test.text).toBe('\x1b')
     test.reader.read(Buffer.from('\x1b'))
     expect(test.text).toBe('\x1b\x1b')
-    test.reader.read(Buffer.from(encodeEnd('off')))
+    test.reader.read(Buffer.from(encodeEnd(TAG, 'off')))
     expect(test.said).toEqual([])
   })
 

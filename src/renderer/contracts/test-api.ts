@@ -5,6 +5,14 @@ import type { GridMetrics } from './render'
 import type { ScreenImage } from './pictures'
 import type { ChannelState, SignalState } from './signal'
 
+/** Cells of the screen; right and bottom are the first ones outside. */
+interface CellFrame {
+  readonly left: number
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+}
+
 /** What the tube shows. */
 export type ScreenKind = 'boot' | 'terminal' | 'settings' | 'radar'
 
@@ -36,8 +44,11 @@ export interface TestStats {
   readonly curvature: number
   readonly sag: number
   readonly signal: SignalState
-  /** What programs show in the channel on the tube, in either place. */
-  readonly scenes: readonly { readonly id: string; readonly place: ScenePlace; readonly elements: number }[]
+  /**
+   * What programs show in the channel on the tube, in either place. `frame`: where that was as last drawn, which is the whole
+   * screen or the part that the program has; null when it was not shown, since nobody could tell where its part is.
+   */
+  readonly scenes: readonly { readonly id: string; readonly place: ScenePlace; readonly elements: number; readonly frame: CellFrame | null }[]
   /** Values of the monitor that programs of this channel hold now. */
   readonly held: readonly MonitorKey[]
 }

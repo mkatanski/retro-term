@@ -74,7 +74,7 @@ describe('API-09 the command retro', () => {
   ])('%j', async (args, call) => {
     expect(await type(...args)).toEqual({ code: 0, out: '', error: '' })
     expect(asked()).toEqual([call])
-    expect(api.page.calls[0]).toEqual({ method: 'hello', name: 'retro' })
+    expect(api.page.calls[0]).toEqual({ method: 'hello', name: 'retro', part: null })
   })
 
   it('writes any text correctly into JSON', async () => {

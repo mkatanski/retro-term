@@ -1,4 +1,4 @@
-import { API_LIMITS, type ApiAnswer, type ApiCall, type ApiNotice, type ApiRequest, type Greeting } from '@shared/api'
+import { API_LIMITS, type ApiAnswer, type ApiCall, type ApiNotice, type ApiRequest, type Greeting, type ScreenPart } from '@shared/api'
 import { ApiConnection, TOO_FAST, type Admission, type ApiClient, type ApiDesk, type ApiWire, type Complaint } from './api-connection'
 import { ChannelBudgets } from './channel-budgets'
 import type { CallId } from './json-rpc'
@@ -39,8 +39,9 @@ export class ApiHub implements ApiDesk {
     this.#budgets = new ChannelBudgets(options.now)
   }
 
-  connect(wire: ApiWire): ApiConnection {
-    const connection = new ApiConnection(wire, this)
+  /** `part`: what is known already of its place on the screen. */
+  connect(wire: ApiWire, part: ScreenPart | null = null): ApiConnection {
+    const connection = new ApiConnection(wire, this, part)
     this.#strangers.add(connection)
     const [oldest] = this.#strangers
     // Who has a token says so at once, so the one that has been silent for longest is no loss.

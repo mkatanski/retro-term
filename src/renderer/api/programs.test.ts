@@ -1,4 +1,4 @@
-import { API_LIMITS, type ApiAnswer, type ApiCall, type ApiEvent } from '@shared/api'
+import { API_LIMITS, type ApiAnswer, type ApiCall, type ApiEvent, type ScreenPart } from '@shared/api'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { describe, expect, it, vi } from 'vitest'
 import type { KeyClaim } from '../contracts/buttons'
@@ -15,6 +15,8 @@ const NEVER = Number.POSITIVE_INFINITY
 function setup(settings: Partial<Settings> = {}, covered: readonly CellArea[] = []) {
   const state = {
     t: 100, tuned: 'one', screen: 'terminal' as ScreenKind, user: { ...DEFAULT_SETTINGS, ...settings }, cols: 80, open: ['one', 'two'], mayChange: true,
+    /** Where the only marks on the screens are. */
+    frame: null as CellArea | null,
   }
   const log: string[] = []
   const told: { client: number; event: ApiEvent }[] = []
@@ -29,6 +31,10 @@ function setup(settings: Partial<Settings> = {}, covered: readonly CellArea[] = 
     now: () => state.t,
     wake: note('wake'),
     channel: (session) => (state.open.includes(session) ? { number: state.open.indexOf(session) + 1, cols: state.cols, rows: 24 } : null),
+    frameOf: (session, { marks }) => {
+      log.push(`look for ${marks.slice(0, 4)} in ${session}`)
+      return state.frame
+    },
     tuned: () => state.tuned,
     user: () => state.user,
     cell: () => ({ width: 10, height: 26 }),
@@ -65,7 +71,7 @@ describe('answers', () => {
     const { ask } = setup({ sound: true })
     ask(1, set({ phosphor: 'green', load: 0.4 }))
     const expected = { channel: 1, shown: true, cols: 80, rows: 24, cell: { width: 10, height: 26 }, idle: false, reducedMotion: false, sound: true }
-    expect(ask(2, { method: 'hello', name: 'game' })).toMatchObject({ ticket: 2, result: { ...expected, values: { phosphor: 'green', load: 0.4, glow: 0.5 } } })
+    expect(ask(2, { method: 'hello', name: 'game', part: null })).toMatchObject({ ticket: 2, result: { ...expected, values: { phosphor: 'green', load: 0.4, glow: 0.5 } } })
     expect(ask(3, { method: 'monitor.get' }, 'two')).toMatchObject({ result: { channel: 2, shown: false, values: { phosphor: 'amber', load: null } } })
   })
 
@@ -226,8 +232,8 @@ describe('what is played and written', () => {
 describe('events', () => {
   it('API-04 a client hears what is new, once, and nothing when nothing is', () => {
     const { ask, heard, state, go, tune } = setup()
-    ask(1, { method: 'hello', name: '' })
-    ask(2, { method: 'hello', name: '' }, 'two')
+    ask(1, { method: 'hello', name: '', part: null })
+    ask(2, { method: 'hello', name: '', part: null }, 'two')
     expect(heard()).toEqual([])
     state.cols = 100
     expect(heard()).toEqual(['1 {"name":"resize","cols":100,"rows":24}', '2 {"name":"resize","cols":100,"rows":24}'])
@@ -241,7 +247,7 @@ describe('events', () => {
 
   it('API-05 a client hears that the user has taken a value back, and is not told what it did itself', () => {
     const { ask, heard, state, programs, values } = setup()
-    ask(1, { method: 'hello', name: '' })
+    ask(1, { method: 'hello', name: '', part: null })
     ask(1, set({ brightness: 0.1 }))
     expect(heard()).toEqual([])
     state.user = { ...state.user, brightness: 0.3 }
@@ -280,9 +286,9 @@ describe('events', () => {
 
   it('the others in its channel hear what a client sets', () => {
     const { ask, heard } = setup()
-    ask(1, { method: 'hello', name: '' })
-    ask(2, { method: 'hello', name: '' })
-    ask(3, { method: 'hello', name: '' }, 'two')
+    ask(1, { method: 'hello', name: '', part: null })
+    ask(2, { method: 'hello', name: '', part: null })
+    ask(3, { method: 'hello', name: '', part: null }, 'two')
     ask(1, set({ phosphor: 'green' }))
     const events = heard()
     expect(events).toHaveLength(1)
@@ -297,5 +303,72 @@ describe('events', () => {
     tune('two')
     expect(told.map(({ event }) => event)).toEqual([{ name: 'key', key: 3, action: 'press' }, { name: 'key', key: 3, action: 'release' }])
     expect(claims().size).toBe(0)
+  })
+})
+
+describe('REMOTE-42, REMOTE-46 a program that has a part of the screen', () => {
+  const PART: ScreenPart = { marks: '0123456789abcdef', cols: 40, rows: 12 }
+  const FRAME: CellArea = { left: 40, top: 6, right: 80, bottom: 18 }
+  const part = (more: Partial<ScreenPart> = {}): ApiCall => ({ method: 'part.set', part: { ...PART, ...more } })
+  const hello = (own: ScreenPart | null = null): ApiCall => ({ method: 'hello', name: 'game', part: own })
+
+  it('its scenes belong between its marks, and those of the others may be anywhere', () => {
+    const { ask, programs, state, log } = setup()
+    ask(1, hello())
+    ask(2, hello())
+    expect([programs.regionOf(1), programs.regionOf(2)]).toEqual(['everywhere', 'everywhere'])
+    expect(ask(1, part())).toMatchObject({ result: null })
+    expect([programs.regionOf(1), programs.regionOf(2)]).toEqual(['nowhere', 'everywhere'])
+    state.frame = FRAME
+    expect(programs.regionOf(1)).toEqual(FRAME)
+    expect(log).toContain('look for 0123 in one')
+  })
+
+  it('hello can name the part at once, as for a program that comes through its terminal', () => {
+    const { ask, programs } = setup()
+    expect(ask(1, hello(PART))).toMatchObject({ result: { cols: 40, rows: 12, channel: 1 } })
+    expect(programs.regionOf(1)).toBe('nowhere')
+  })
+
+  it('the size of its state is that of the part, and it hears of no other', () => {
+    const { ask, heard, state } = setup()
+    expect(ask(1, hello())).toMatchObject({ result: { cols: 80, rows: 24 } })
+    ask(2, hello())
+    ask(1, part())
+    expect(heard()).toEqual([])
+    expect(ask(1, { method: 'monitor.get' })).toMatchObject({ result: { cols: 40, rows: 12 } })
+    state.cols = 100
+    expect(heard()).toEqual(['2 {"name":"resize","cols":100,"rows":24}'])
+    ask(1, part({ cols: 50 }))
+    expect(heard()).toEqual([])
+    expect(ask(1, { method: 'monitor.get' })).toMatchObject({ result: { cols: 50, rows: 12 } })
+    expect(ask(2, { method: 'monitor.get' })).toMatchObject({ result: { cols: 100, rows: 24 } })
+  })
+
+  it('it still hears of everything else, also of what happened just before', () => {
+    const { ask, heard, state } = setup()
+    ask(1, hello())
+    state.user = { ...state.user, brightness: 0.3 }
+    ask(1, part())
+    expect(heard()).toEqual([expect.stringMatching(/^1 \{"name":"values".*"brightness":0.3/)])
+  })
+
+  it('it never gets the whole screen back, whatever it calls, until its connection ends', () => {
+    const { ask, programs } = setup()
+    ask(1, hello(PART))
+    ask(1, { method: 'release' })
+    ask(1, hello())
+    expect(programs.regionOf(1)).toBe('nowhere')
+    expect(ask(1, { method: 'monitor.get' })).toMatchObject({ result: { cols: 40 } })
+    programs.gone(1)
+    expect(programs.regionOf(1)).toBe('everywhere')
+  })
+
+  it('tests see where each scene was drawn last', () => {
+    const { ask, programs } = setup()
+    ask(1, hello(PART))
+    ask(1, { method: 'scene.show', scene: scene('a') })
+    ask(2, { method: 'scene.show', scene: scene('b', { place: 'idle' }) })
+    expect(programs.scenes).toEqual([{ id: 'a', place: 'terminal', elements: 1, frame: { ...FRAME, left: 1 } }, { id: 'b', place: 'idle', elements: 1, frame: { ...FRAME, left: 2 } }])
   })
 })

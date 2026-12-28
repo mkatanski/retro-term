@@ -90,6 +90,12 @@ export class Reader {
     return text === '' ? this.fail('a text that is not empty') : text
   }
 
+  /** So many hexadecimal digits, in small letters. */
+  digits(count: number): string {
+    const value = this.#value
+    return typeof value === 'string' && value.length === count && /^[0-9a-f]*$/.test(value) ? value : this.fail(`${count} hexadecimal digits`)
+  }
+
   oneOf<Option extends string | number>(options: readonly Option[], fallback?: Option): Option {
     if (this.isMissing && fallback !== undefined) return fallback
     return options.find((option) => option === this.#value) ?? this.fail(`one of ${options.join(', ')}`)

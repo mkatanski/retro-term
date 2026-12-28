@@ -1,13 +1,14 @@
+import { MARK } from '@shared/api'
 import type { IBufferCell, Terminal } from '@xterm/headless'
 import { underlineColorOf, type CellAttributes } from './cell-lines'
 
 /** Stands in the text where a part of a picture belongs (IMG-10). Never drawn, copied or read out as a character. */
 export const PLACEHOLDER = '\u{10eeee}'
-const PLACEHOLDER_CODE = 0x10eeee
-const WITH_MARKS = /\u{10eeee}\p{M}*/gu
+const NO_LETTERS = [PLACEHOLDER, MARK]
+const WITH_SIGNS = new RegExp(`[${NO_LETTERS.join('')}]\\p{M}*`, 'gu')
 
-/** Text for people: a part of a picture is a blank, so that whatever stands beside the picture stays in its column. */
-export const withoutPlaceholders = (text: string): string => (text.includes(PLACEHOLDER) ? text.replace(WITH_MARKS, ' ') : text)
+/** Text for people: a part of a picture and the mark of a program (REMOTE-42) are blanks, so that whatever stands beside them stays in its column. */
+export const withoutPlaceholders = (text: string): string => (NO_LETTERS.some((sign) => text.includes(sign)) ? text.replace(WITH_SIGNS, ' ') : text)
 
 /** What is used here of the inside of @xterm/headless 6.0.0. */
 interface Attributes {
@@ -30,11 +31,17 @@ interface Internals {
 
 const COLOR_MODE = 0x3000000
 
+/** Of several characters in a cell getCode() has the last one, so nothing that begins with one of these can be plain text. */
+const isAscii = (cell: IBufferCell): boolean => cell.getCode() <= 0x7f
+
 /** Whether the cell shows a part of a picture. With its marks it still is one column wide. */
-export function isPlaceholder(cell: IBufferCell): boolean {
-  const code = cell.getCode()
-  // Of several characters in a cell this is the last one, so nothing of that can be plain text.
-  return code === PLACEHOLDER_CODE || (code > 0x7f && cell.getChars().startsWith(PLACEHOLDER))
+export const isPlaceholder = (cell: IBufferCell): boolean => !isAscii(cell) && cell.getChars().startsWith(PLACEHOLDER)
+
+/** Whether the cell holds something that nobody is meant to see as a letter: a part of a picture, or the mark of a program. */
+export function isNoLetter(cell: IBufferCell): boolean {
+  if (isAscii(cell)) return false
+  const chars = cell.getChars()
+  return NO_LETTERS.some((sign) => chars.startsWith(sign))
 }
 
 /** The colour for underlines as the number that the program gave, of the palette or 0xRRGGBB; 0 for none. */

@@ -1,6 +1,6 @@
 import type { IBufferCell, IBufferLine } from '@xterm/headless'
 import { MAX_LINK_LENGTH } from '@shared/links'
-import { backColor, continuation, isPlaceholder, textColor, textContrast, type Palette, type TerminalEngine } from '../terminal'
+import { backColor, continuation, isNoLetter, textColor, textContrast, type Palette, type TerminalEngine } from '../terminal'
 
 /** What is read of a terminal. */
 export interface ReadableTerminal extends Pick<TerminalEngine, 'cols' | 'rows'> {
@@ -65,7 +65,7 @@ const DARK = 0
 
 /** Written so that nobody sees it. An address must not go on in there, for it would lead elsewhere than it says (LINK-03). */
 function isUnseen(cell: IBufferCell, palette: Palette): boolean {
-  if (cell.isInvisible() !== 0 || isPlaceholder(cell)) return true
+  if (cell.isInvisible() !== 0 || isNoLetter(cell)) return true
   const field = backColor(cell, palette)
   // On the bare glass a changed ANSI colour is made as light as it takes, even black. On a field of its own colour it stays hidden.
   if (field === null && textContrast(cell, palette) !== null) return false

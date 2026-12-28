@@ -1,6 +1,7 @@
 import { BUTTON_COUNT, LEGEND_LENGTH } from '../buttons'
 import { EFFECT_LEVELS, FONT_SIZES, IDLE_MINUTES, PHOSPHOR_IDS } from '../settings'
 import { API_LIMITS } from './limits'
+import { MARK_DIGITS, type ScreenPart } from './marks'
 import { parseScene, parseSceneUpdate } from './parse-scene'
 import {
   API_EFFECTS, API_LAMPS, API_SOUNDS,
@@ -19,8 +20,8 @@ export interface Greeting {
 /** What a program says that comes through its terminal (docs/PRD-remote.md, 4.1). */
 export interface Opening extends Pick<Greeting, 'name'> {
   readonly protocol: number
-  /** There is a tmux on the way. */
-  readonly tmux: boolean
+  /** What it has of the screen when there is a tmux on the way; null for all of it. */
+  readonly part: ScreenPart | null
 }
 
 export type Parsed<T> = { readonly value: T } | { readonly problem: string }
@@ -72,6 +73,11 @@ function parseKeys(reader: Reader): Readonly<Record<number, ClaimedKey | null>> 
   return Object.fromEntries(given)
 }
 
+function parsePart(reader: Reader): ScreenPart {
+  const { marks, cols, rows } = reader.fields(['marks', 'cols', 'rows'])
+  return { marks: marks.digits(2 * MARK_DIGITS), cols: cols.integer(1, 4096), rows: rows.integer(1, 4096) }
+}
+
 const CALLS: Readonly<Record<Exclude<ApiMethod, 'hello'>, (params: Reader) => ApiCall>> = {
   'monitor.get': (params) => {
     params.fields([])
@@ -89,6 +95,7 @@ const CALLS: Readonly<Record<Exclude<ApiMethod, 'hello'>, (params: Reader) => Ap
   'scene.show': (params) => ({ method: 'scene.show', scene: parseScene(params) }),
   'scene.update': (params) => ({ method: 'scene.update', update: parseSceneUpdate(params) }),
   'scene.remove': (params) => ({ method: 'scene.remove', id: params.fields(['id']).id.orNull((id) => id.name(API_LIMITS.id)) }),
+  'part.set': (params) => ({ method: 'part.set', part: parsePart(params) }),
   'idle.set': (params) => ({ method: 'idle.set', on: params.fields(['on']).on.boolean() }),
   release: (params) => {
     params.fields([])
@@ -120,6 +127,6 @@ export const parseGreeting = (params: unknown): Parsed<Greeting> => attempt(() =
 
 /** The same without a token and `keep`, which mean nothing on another machine. */
 export const parseOpening = (params: unknown): Parsed<Opening> => attempt(() => {
-  const { name, protocol, tmux } = new Reader(params).fields(['name', 'protocol', 'tmux'])
-  return { name: name.text(API_LIMITS.name, ''), protocol: protocol.integer(1, 1_000_000, 1), tmux: tmux.boolean(false) }
+  const { name, protocol, part } = new Reader(params).fields(['name', 'protocol', 'part'])
+  return { name: name.text(API_LIMITS.name, ''), protocol: protocol.integer(1, 1_000_000, 1), part: part.orNull(parsePart) }
 })

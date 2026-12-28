@@ -1,4 +1,4 @@
-import { API_LIMITS, MONITOR_KEYS, type ApiEvent, type ApiNotice, type MonitorKey, type MonitorState, type MonitorValues } from '@shared/api'
+import { API_LIMITS, MONITOR_KEYS, type ApiEvent, type ApiNotice, type MonitorKey, type MonitorState, type MonitorValues, type ScreenPart } from '@shared/api'
 
 /** Those that stay after their connection has ended, one for each channel, come on top of the connected ones. */
 const MOST = 2 * API_LIMITS.clients
@@ -9,8 +9,12 @@ export interface Clients {
   readonly isFull: boolean
   /** The channel it belongs to; null for one that is not known. */
   sessionOf(client: number): string | null
-  /** From now on it knows this. */
-  told(client: number, session: string, state: MonitorState): void
+  /** From now on it knows this. Returns it as the client is to see it: the size is that of its part, if it has one. */
+  told(client: number, session: string, state: MonitorState): MonitorState
+  /** The part of the screen that it has; null for all of it. */
+  partOf(client: number): ScreenPart | null
+  /** From now on it has only this part, and knows its size. It keeps it until it is forgotten. */
+  confine(client: number, part: ScreenPart): void
   /** It has set these itself, and need not hear of them. */
   knows(client: number, keys: readonly MonitorKey[], values: MonitorValues): void
   forget(client: number): void
@@ -21,7 +25,10 @@ export interface Clients {
 interface Known {
   readonly session: string
   readonly state: MonitorState
+  readonly part: ScreenPart | null
 }
+
+const asSeenFrom = (part: ScreenPart | null, state: MonitorState): MonitorState => (part === null ? state : { ...state, cols: part.cols, rows: part.rows })
 
 const isSame = (one: MonitorValues, other: MonitorValues): boolean => MONITOR_KEYS.every((key) => one[key] === other[key])
 
@@ -47,7 +54,15 @@ export function createClients(tell: (notice: ApiNotice) => void): Clients {
     },
     sessionOf: (client) => known.get(client)?.session ?? null,
     told(client, session, state) {
-      known.set(client, { session, state })
+      const part = known.get(client)?.part ?? null
+      const seen = asSeenFrom(part, state)
+      known.set(client, { session, state: seen, part })
+      return seen
+    },
+    partOf: (client) => known.get(client)?.part ?? null,
+    confine(client, part) {
+      const one = known.get(client)
+      if (one !== undefined) known.set(client, { ...one, part, state: asSeenFrom(part, one.state) })
     },
     knows(client, keys, values) {
       const one = known.get(client)
@@ -62,13 +77,14 @@ export function createClients(tell: (notice: ApiNotice) => void): Clients {
     },
     announce(stateOf) {
       const states = new Map<string, MonitorState | null>()
-      for (const [client, { session, state: before }] of [...known]) {
-        const state = states.has(session) ? states.get(session) : stateOf(session)
-        states.set(session, state ?? null)
-        if (state === null || state === undefined) continue
+      for (const [client, { session, state: before, part }] of [...known]) {
+        const all = states.has(session) ? states.get(session) : stateOf(session)
+        states.set(session, all ?? null)
+        if (all === null || all === undefined) continue
+        const state = asSeenFrom(part, all)
         const events = eventsBetween(before, state)
         if (events.length === 0) continue
-        known.set(client, { session, state })
+        known.set(client, { session, state, part })
         for (const event of events) tell({ client, event })
       }
     },

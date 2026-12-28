@@ -75,6 +75,7 @@ describe('createBridge', () => {
     bridge.remote.takeBack('one')
     bridge.remote.forget(2)
     bridge.remote.forget('all')
+    bridge.remote.part('one', '0123456789abcdef', 'seen')
     expect(calls).toEqual([
       ['send', IPC.ptyWrite, 'one', 'ls\r'],
       ['send', IPC.ptyResize, 'one', 80, 24],
@@ -90,6 +91,7 @@ describe('createBridge', () => {
       ['send', IPC.remoteTakeBack, 'one'],
       ['send', IPC.remoteForget, 2],
       ['send', IPC.remoteForget, 'all'],
+      ['send', IPC.remotePart, 'one', '0123456789abcdef', 'seen'],
     ])
   })
 

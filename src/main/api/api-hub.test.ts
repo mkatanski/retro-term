@@ -71,7 +71,7 @@ describe('API-02 a client says who it is first', () => {
   it('gets the state of the monitor and the version of the protocol', () => {
     const { greet, requests, answer } = setUp()
     const program = greet('secret-1', { name: 'game' })
-    expect(requests).toEqual([{ ticket: 1, client: 1, session: 'one', call: { method: 'hello', name: 'game' } }])
+    expect(requests).toEqual([{ ticket: 1, client: 1, session: 'one', call: { method: 'hello', name: 'game', part: null } }])
     answer()
     expect(program.wire.sent).toEqual([{ jsonrpc: '2.0', id: 0, result: { protocol: API_PROTOCOL, ...STATE } }])
     expect(program.wire.state).toBe('open')

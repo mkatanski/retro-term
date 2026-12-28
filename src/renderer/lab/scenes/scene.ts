@@ -3,7 +3,7 @@ import { nextView } from '../../app/view'
 import { PLAIN_SCENE, UNTOUCHED } from '../../contracts/render'
 import { STEADY_SIGNAL } from '../../contracts/signal'
 import { createRenderer } from '../../gpu/renderer'
-import { createStage } from '../../scene'
+import { createStage, type Region } from '../../scene'
 import { FRAMES_PER_SECOND } from '../../scene/motion'
 import { DEMO_PAGES } from '../../scene/lab/demo-pages'
 import { REFERENCE_TEXT, TUI_TEXT, gridFromLines } from '../fixtures'
@@ -13,8 +13,14 @@ import { settingsFromParams } from '../monitor'
 /**
  * Scenes of programs on the complete monitor, run frame by frame so that the afterglow is real.
  * Options: ?page= console (default: a game over the text of the terminal), shapes, widgets, tones;
- * ?seconds= how long it has been on (6.4), ?still=1 reduced motion, and those of settingsFromParams.
+ * ?seconds= how long it has been on (6.4), ?still=1 reduced motion, ?part=20,3,50,18 only this column, row, width and height
+ * belong to the program, as in a pane of tmux (REMOTE-42), and those of settingsFromParams.
  */
+function partOf(param: string | null): Region {
+  const [left, top, cols, rows] = param?.split(',').map(Number) ?? []
+  return left === undefined || top === undefined || cols === undefined || rows === undefined ? 'everywhere' : { left, top, right: left + cols, bottom: top + rows }
+}
+
 const scene: LabScene = {
   async render({ canvas, width, height, dpr, params }) {
     const settings = settingsFromParams(params)
@@ -27,6 +33,7 @@ const scene: LabScene = {
     const page = DEMO_PAGES[params.get('page') ?? 'console'] ?? DEMO_PAGES.console
 
     const stage = createStage()
+    const part = partOf(params.get('part'))
     const show = (shown: Scene): void => { stage.show(shown.id, shown, 0) }
     page?.scenes.forEach(show)
     const under = gridFromLines([...REFERENCE_TEXT, '', ...TUI_TEXT], metrics.cols, metrics.rows)
@@ -36,7 +43,7 @@ const scene: LabScene = {
         const problem = stage.update(update.id, update, time)
         if (problem !== null) throw new Error(problem)
       }
-      const { grid, vectors } = stage.frame(time, under, { metrics, scale: view.layout.scale, still, tube: settings })
+      const { grid, vectors } = stage.frame(time, under, { metrics, scale: view.layout.scale, still, tube: settings, regionOf: () => part })
       renderer.draw({
         ...PLAIN_SCENE,
         time,

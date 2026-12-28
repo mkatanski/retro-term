@@ -42,3 +42,51 @@ describe('REMOTE-03, REMOTE-20 who is in front of a real terminal', () => {
     expect(await canRead({ pid: 1, terminal: null })).toBe(false)
   })
 })
+
+describe('REMOTE-03 who is in front on a Mac that is very busy', () => {
+  const channel = { pid: 7, terminal: '/dev/ttys012' }
+  const GAME = '   42   501     7    42    42 S+   Mon Dec 28 08:26:20 2026     node             node game.mjs\n'
+  const RAW = 'speed 9600 baud; 24 rows; 80 columns;\nlflags: -icanon -isig\n'
+  /** Gives these answers one after the other; null is none in time. */
+  const answers = (...given: readonly (string | null)[]) => {
+    let asked = 0
+    const run = (): Promise<string> => {
+      const answer = given[asked] ?? null
+      asked += 1
+      return answer === null ? Promise.reject(new Error('It has taken too long')) : Promise.resolve(answer)
+    }
+    return { run, count: () => asked }
+  }
+
+  it('is asked again when nobody has answered in time, for a game asks for the monitor only once', async () => {
+    const [ps, stty] = [answers(null, null, GAME, GAME, GAME), answers(null, RAW)]
+    const { inFront, canRead } = createFrontFinder(ps.run, stty.run, 501)
+    expect(await inFront(channel)).toMatchObject({ pid: 42 })
+    expect(await canRead(channel)).toBe(true)
+    expect([ps.count(), stty.count()]).toEqual([5, 2])
+  })
+
+  it('both anew when one of the two was too slow, for a game may have ended meanwhile, and a shell reads keys as well', async () => {
+    const [ps, stty] = [answers(GAME, ''), answers(null, RAW)]
+    const { canRead } = createFrontFinder(ps.run, stty.run, 501)
+    expect(await canRead(channel)).toBe(false)
+    expect([ps.count(), stty.count()]).toEqual([2, 2])
+  })
+
+  it('three times and no more, and then nobody can tell', async () => {
+    const [ps, stty] = [answers(), answers(RAW, RAW, RAW)]
+    const { inFront, canRead } = createFrontFinder(ps.run, stty.run, 501)
+    await expect(inFront(channel)).rejects.toThrow('too long')
+    expect(ps.count()).toBe(3)
+    expect(await canRead(channel)).toBe(false)
+    expect(ps.count()).toBe(6)
+  })
+
+  it('but an answer is an answer, also when it is no', async () => {
+    const [ps, stty] = [answers('', GAME), answers('lflags: icanon isig\n', RAW)]
+    const { inFront, canRead } = createFrontFinder(ps.run, stty.run, 501)
+    expect(await inFront(channel)).toBeNull()
+    expect(await canRead(channel)).toBe(false)
+    expect([ps.count(), stty.count()]).toEqual([2, 1])
+  })
+})

@@ -30,7 +30,7 @@ export interface ApiService {
    * Takes in a program that has no token because it is on another machine. Whoever calls this answers for it. It is a
    * client of that shell like any other: the same calls, limits and errors. The answer has the id "open".
    */
-  readonly admit: (session: string, wire: ApiWire, opening: Pick<Opening, 'name' | 'protocol'>) => ApiConnection
+  readonly admit: (session: string, wire: ApiWire, opening: Opening) => ApiConnection
   /** Leaves nothing behind. */
   readonly dispose: () => void
 }
@@ -77,8 +77,8 @@ export function createApiService({ folders, onRequest, onGone }: ApiServiceOptio
     turn,
     answer: (answer) => { hub.answer(answer) },
     notify: (notice) => { hub.notify(notice) },
-    admit: (session, wire, { name, protocol }) => {
-      const connection = hub.connect(wire)
+    admit: (session, wire, { name, protocol, part }) => {
+      const connection = hub.connect(wire, part)
       const token = randomUUID()
       pass = { token, session }
       connection.received(Buffer.from(`${JSON.stringify({ jsonrpc: '2.0', id: OPEN_ID, method: 'hello', params: { token, name, protocol } })}\n`))

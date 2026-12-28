@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FAKE_STATE } from '../../../../src/main/api/fake-page.ts'
 import { LiveApi } from '../../../../src/main/api/live-api.ts'
 import { createGame } from '../game.mjs'
 import { placesOf } from '../text/draw.mjs'
@@ -12,6 +13,8 @@ import { openMonitor } from './monitor.mjs'
 // The real client, and the socket and the parser of the app.
 
 const SWEEP = 4000
+/** There is no such tmux, so nobody's is asked. */
+const TMUX = { TMUX: '/nowhere/default,1,0', TMUX_PANE: '%0' }
 let api
 beforeEach(() => { api = new LiveApi() })
 afterEach(() => { api.stop() })
@@ -69,10 +72,31 @@ describe('SW-40 without a monitor the game is the same game', () => {
     expect(methods()).toEqual([])
   })
 
-  it('plays a watch in tmux without it, where the light would lie beside the text', async () => {
-    // A scene counts the cells of the whole screen, and the game does not know which part of it tmux has given to it.
-    await playThrough({ ...api.shell().env, TMUX: '/tmp/tmux-501/default,1,0' })
-    expect(methods()).toEqual([])
+  it('REMOTE-46 plays a watch in tmux without it when the monitor is too old to know of parts, for the light would lie beside the text', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'sw-'))
+    const heard = []
+    let connected = 0
+    const server = createServer((socket) => {
+      connected += 1
+      socket.once('close', () => { connected -= 1 })
+      socket.setEncoding('utf8').on('data', (lines) => {
+        for (const line of lines.trim().split('\n')) {
+          const { id, method } = JSON.parse(line)
+          heard.push(method)
+          socket.write(`${JSON.stringify({ jsonrpc: '2.0', id, result: { protocol: 1, ...FAKE_STATE } })}\n`)
+        }
+      })
+    })
+    await new Promise((listening) => { server.listen(join(folder, 's'), listening) })
+    const env = { ...TMUX, RETRO_TERM_SOCKET: join(folder, 's'), RETRO_TERM_TOKEN: 'token' }
+    await playThrough(env)
+    await expect.poll(() => [heard, connected]).toEqual([['hello'], 0])
+    // Outside of tmux it is good enough.
+    const { monitor } = open({ ...env, TMUX: undefined })
+    await expect.poll(() => heard.length).toBeGreaterThan(2)
+    await monitor.close()
+    server.close()
+    rmSync(folder, { recursive: true })
   })
 
   it('plays a watch when somebody listens who never answers, and does not wait for it at the end', async () => {
@@ -86,6 +110,18 @@ describe('SW-40 without a monitor the game is the same game', () => {
     for (const socket of sockets) socket.destroy()
     server.close()
     rmSync(folder, { recursive: true })
+  })
+})
+
+describe('REMOTE-46 in tmux', () => {
+  it('has its light there, and says first which part of the screen it has', async () => {
+    const { press, monitor } = open({ ...api.shell().env, ...TMUX })
+    await isConnected()
+    press('return')
+    await monitor.close()
+    expect(methods().slice(0, 2)).toEqual(['hello', 'part.set'])
+    expect(api.page.calls[1].part.marks).toMatch(/^[0-9a-f]{16}$/)
+    expect(methods()).toContain('scene.show')
   })
 })
 

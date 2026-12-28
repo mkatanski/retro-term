@@ -19,6 +19,8 @@ const LEAST_LIGHT = 0.02
 const HOTTEST = 2
 /** The soft edge of a stroke, both sides together. CSS px. */
 const EDGE = 1
+/** The thinnest pen there is on any display. CSS px. */
+export const LEAST_WIDTH = 1
 
 export interface BrushMark {
   readonly count: number
@@ -30,7 +32,7 @@ const EVERYWHERE: Box = { left: Number.NEGATIVE_INFINITY, top: Number.NEGATIVE_I
 
 /**
  * Draws for scenes: every stroke is turned, cut to the area of its scene (its axis is; the pen may reach over the edge
- * by half its width) and counted. It is the drawing at the same time, like StrokeList, and allocates nothing while it draws.
+ * by half its width, unless there is a wall) and counted. It is the drawing at the same time, like StrokeList, and allocates nothing while it draws.
  */
 export class Brush implements VectorScene, Strokes {
   #strokes = new Float32Array(FIRST_CAPACITY * STROKE_FLOATS)
@@ -46,6 +48,7 @@ export class Brush implements VectorScene, Strokes {
   #mostWork = MOST_WORK
   #isFull = false
   #clip = EVERYWHERE
+  #walls: Box | null = null
   #window: Box | null = null
   #isTurned = false
   #cos = 1
@@ -105,7 +108,7 @@ export class Brush implements VectorScene, Strokes {
     this.#allCover = MOST_COVER * width * height
     this.allot(1)
     this.#revision += 1
-    this.#clip = EVERYWHERE
+    this.clipTo(EVERYWHERE)
     this.closeWindow()
     this.straight()
   }
@@ -118,8 +121,10 @@ export class Brush implements VectorScene, Strokes {
     this.#isFull = false
   }
 
-  clipTo(box: Box): void {
+  /** `walls` lie around the box, and not even a pen reaches over them. */
+  clipTo(box: Box, walls: Box | null = null): void {
     this.#clip = box
+    this.#walls = walls
   }
 
   /** Until closeWindow() strokes are cut to this box as well, before they are turned. */
@@ -170,22 +175,21 @@ export class Brush implements VectorScene, Strokes {
   }
 
   /**
-   * Takes light from a stroke that is drawn: its pieces end at `ends`, 0..1, and keep these shares of what there is up
-   * to `most`. Where there is no room for so many strokes, all of it gets as dark as its darkest piece.
+   * Gives a stroke that is drawn another light: its pieces end at `ends`, 0..1, and get these. Where there is no room for
+   * so many strokes, all of it gets as dark as its darkest piece.
    */
-  dim(index: number, most: number, ends: readonly number[], shares: readonly number[]): void {
+  dim(index: number, ends: readonly number[], lights: readonly number[]): void {
     const strokes = this.#strokes
     const at = index * STROKE_FLOATS
-    const [x = 0, y = 0, right = 0, bottom = 0, width = 0, light = 0] = strokes.subarray(at, at + STROKE_FLOATS)
-    const lit = Math.min(light, most)
-    if (shares.length === 1 || this.#count + shares.length - 1 > MOST_STROKES) {
-      strokes[at + 5] = lit * Math.min(...shares)
+    const [x = 0, y = 0, right = 0, bottom = 0, width = 0, , own = 0] = strokes.subarray(at, at + STROKE_FLOATS)
+    if (lights.length === 1 || this.#count + lights.length - 1 > MOST_STROKES) {
+      strokes[at + 5] = Math.min(...lights)
       return
     }
     let from = 0
-    shares.forEach((share, piece) => {
+    lights.forEach((light, piece) => {
       const to = ends[piece] ?? 1
-      this.#put(piece === 0 ? index : this.#count++, x + (right - x) * from, y + (bottom - y) * from, x + (right - x) * to, y + (bottom - y) * to, width, share === 1 ? light : lit * share)
+      this.#put(piece === 0 ? index : this.#count++, x + (right - x) * from, y + (bottom - y) * from, x + (right - x) * to, y + (bottom - y) * to, width, light, own)
       from = to
     })
   }
@@ -194,7 +198,8 @@ export class Brush implements VectorScene, Strokes {
     this.stroke(x0, y0, x1, y1, width, light)
   }
 
-  stroke(x0: number, y0: number, x1: number, y1: number, width: number, light: number): void {
+  /** `own`: see STROKE_FLOATS. */
+  stroke(x0: number, y0: number, x1: number, y1: number, width: number, light: number, own = 0): void {
     if (this.#isFull || !this.spend(1) || light < LEAST_LIGHT) return
     this.#x0 = x0
     this.#y0 = y0
@@ -203,17 +208,18 @@ export class Brush implements VectorScene, Strokes {
     if (this.#window !== null && !this.#cut(this.#window)) return
     if (this.#isTurned) this.#rotate()
     if (!this.#cut(this.#clip)) return
+    if (this.#walls !== null && !this.#moveInside(this.#walls, width)) return
     const cover = (Math.hypot(this.#x1 - this.#x0, this.#y1 - this.#y0) + width) * (width + EDGE)
     if (this.#count >= this.#mostStrokes || this.#cover + cover > this.#mostCover) {
       this.#isFull = true
       return
     }
     this.#cover += cover
-    this.#put(this.#count, this.#x0, this.#y0, this.#x1, this.#y1, width, light > HOTTEST ? HOTTEST : light)
+    this.#put(this.#count, this.#x0, this.#y0, this.#x1, this.#y1, width, light > HOTTEST ? HOTTEST : light, own)
     this.#count += 1
   }
 
-  #put(index: number, x0: number, y0: number, x1: number, y1: number, width: number, light: number): void {
+  #put(index: number, x0: number, y0: number, x1: number, y1: number, width: number, light: number, own: number): void {
     let at = index * STROKE_FLOATS
     if (at >= this.#strokes.length) {
       const larger = new Float32Array(this.#strokes.length * 2)
@@ -226,7 +232,8 @@ export class Brush implements VectorScene, Strokes {
     strokes[at++] = x1
     strokes[at++] = y1
     strokes[at++] = width
-    strokes[at] = light
+    strokes[at++] = light
+    strokes[at] = own
   }
 
   #rotate(): void {
@@ -236,6 +243,17 @@ export class Brush implements VectorScene, Strokes {
     this.#y0 = middleY + dx0 * sin + dy0 * cos
     this.#x1 = middleX + dx1 * cos - dy1 * sin
     this.#y1 = middleY + dx1 * sin + dy1 * cos
+  }
+
+  /** Moves the ends so far away from the walls that the pen has room. A line that runs along one is seen beside it. False without room. */
+  #moveInside({ left, top, right, bottom }: Box, width: number): boolean {
+    const reach = (Math.max(width, LEAST_WIDTH) + EDGE) / 2
+    if (right - left < 2 * reach || bottom - top < 2 * reach) return false
+    this.#x0 = Math.min(right - reach, Math.max(left + reach, this.#x0))
+    this.#x1 = Math.min(right - reach, Math.max(left + reach, this.#x1))
+    this.#y0 = Math.min(bottom - reach, Math.max(top + reach, this.#y0))
+    this.#y1 = Math.min(bottom - reach, Math.max(top + reach, this.#y1))
+    return true
   }
 
   /** Liang and Barsky's way. False when nothing is left. */

@@ -1,4 +1,6 @@
-import { API_LIMITS, isStreamSecret, REMOTE_VERDICTS, type ApiAnswer, type ApiNotice, type RemoteVerdict, type StreamHeard } from '@shared/api'
+import {
+  API_LIMITS, isMarks, isReceipt, isStreamSecret, PART_STATES, REMOTE_VERDICTS, type ApiAnswer, type ApiNotice, type PartState, type RemoteVerdict, type StreamHeard,
+} from '@shared/api'
 import { MAX_CHANNELS } from '@shared/commands'
 import {
   WINDOW_COMMANDS, type DockProgress, type NamedFiles, type OpenChannels, type PictureFileKind, type PictureFileRequest, type PopUpContext, type PtySize, type PtySpawnOptions, type WindowCommand,
@@ -95,13 +97,26 @@ const isCallId = (value: unknown): value is string | number | null =>
 /** Its text comes from a program and is read where every line of the interface is. */
 export function parseStreamHeard(value: unknown): StreamHeard | null {
   if (!isRecord(value)) return null
-  const { kind, version, secret, text, ids } = value
-  if (kind === 'hello') return isNumber(version) ? { kind, version } : null
+  const { kind, version, seal, isTmux, secret, key, number, typed, text, ids } = value
+  if (kind === 'hello') return isNumber(version) && isStreamSecret(seal) && typeof isTmux === 'boolean' ? { kind, version, seal, isTmux } : null
   if (kind === 'ended' || kind === 'reset') return { kind }
   if (!isStreamSecret(secret)) return null
-  if (kind === 'open' || kind === 'call') return isText(text) && text.length <= API_LIMITS.lineBytes ? { kind, secret, text } : null
+  const isWhole = isText(text) && text.length <= API_LIMITS.lineBytes
+  if (kind === 'open') return isWhole && isStreamSecret(key) ? { kind, secret, key, text } : null
+  if (kind === 'call') return isWhole && isCharCount(number) ? { kind, secret, number, text } : null
+  if (kind === 'here') {
+    if (!isCharCount(number)) return null
+    if (!isRecord(typed) || !isCharCount(typed.keys) || !isCharCount(typed.orders) || !(typed.receipt === null || isReceipt(typed.receipt))) return null
+    return { kind, secret, number, typed: { keys: typed.keys, orders: typed.orders, receipt: typed.receipt } }
+  }
   if (kind === 'dropped') return Array.isArray(ids) && ids.length <= MAX_DROPPED && ids.every(isCallId) ? { kind, secret, ids } : null
-  return kind === 'here' || kind === 'bye' || kind === 'long' ? { kind, secret } : null
+  return kind === 'bye' || kind === 'long' || kind === 'gap' ? { kind, secret } : null
+}
+
+/** Where a part of a channel is: its marks, and what the page has seen of them. */
+export function parsePartFound(marks: unknown, state: unknown): { readonly marks: string; readonly state: PartState } | null {
+  const known = PART_STATES.find((one) => one === state)
+  return isMarks(marks) && known !== undefined ? { marks, state: known } : null
 }
 
 export const parseVerdict = (value: unknown): RemoteVerdict | null => REMOTE_VERDICTS.find((verdict) => verdict === value) ?? null
