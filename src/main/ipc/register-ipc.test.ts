@@ -71,6 +71,7 @@ describe('registerIpc', () => {
         touched: (id) => calls.push(['touched', id]),
         toggle: () => ({ on: true, byHand: true }),
       },
+      trusted: { list: [{ id: 1, name: 'ada@harbour.example', since: '2026-12-28' }], forget: (server) => calls.push(['forget', server]) },
       stream: {
         hear: (session, heard) => { calls.push(['hear', session, heard]); return Promise.resolve() },
         answer: (question, verdict) => calls.push(['verdict', question, verdict]),
@@ -161,11 +162,21 @@ describe('registerIpc', () => {
     for (const message of malformed) await invoke(IPC.remoteHear, 'one', message)
     await invoke(IPC.remoteHear, 7, { kind: 'reset' })
     send(IPC.remoteAnswer, 3, 'once')
-    send(IPC.remoteAnswer, 3, 'always')
+    send(IPC.remoteAnswer, 4, 'always')
+    send(IPC.remoteAnswer, 3, 'ever')
     send(IPC.remoteAnswer, -1, 'no')
     send(IPC.remoteTakeBack, 'one')
     send(IPC.remoteTakeBack, null)
-    expect(calls).toEqual([['verdict', 3, 'once'], ['take back', 'one']])
+    expect(calls).toEqual([['verdict', 3, 'once'], ['verdict', 4, 'always'], ['take back', 'one']])
+  })
+
+  it('REMOTE-25 tells who is trusted, takes one or all off, and nothing that the page says puts one there', async () => {
+    expect(await invoke(IPC.remoteTrusted)).toEqual([{ id: 1, name: 'ada@harbour.example', since: '2026-12-28' }])
+    send(IPC.remoteForget, 1)
+    send(IPC.remoteForget, 'all')
+    for (const malformed of [-1, 1.5, '1', null, undefined, { user: 'ada', address: 'harbour.example', port: 22 }]) send(IPC.remoteForget, malformed)
+    expect(calls).toEqual([['forget', 1], ['forget', 'all']])
+    expect(warn).toHaveBeenCalledTimes(6)
   })
 
   it('NFR-06 passes on what the page tells about menus, drawing and programs, and drops the malformed', () => {
@@ -279,6 +290,7 @@ describe('registerIpc', () => {
       IPC.ptyData, IPC.ptyExit, IPC.settingsChanged, IPC.menuCommand, IPC.menuClosed,
       IPC.windowPlace, IPC.windowLowered, IPC.windowFullScreen, IPC.systemLoad, IPC.processes, IPC.dropDownChanged, IPC.secureInputChanged,
       IPC.apiRequest, IPC.apiGone, IPC.scriptRequest, IPC.remoteQuestion, IPC.remoteWithdrawn, IPC.remoteLights,
+      IPC.remoteBegun, IPC.remoteTrustedChanged,
     ]
     expect([...handlers.keys(), ...listeners.keys()].sort()).toEqual(Object.values(IPC).filter((channel) => !fromMain.includes(channel)).sort())
   })

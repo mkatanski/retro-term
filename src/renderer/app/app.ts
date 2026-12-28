@@ -18,7 +18,7 @@ import { listenForFiles, type ScreenGeometry } from '../input'
 import { createLookUp } from '../look-up'
 import { createPalette } from '../palette'
 import { createSettingsPanel } from '../panel'
-import { createRemote } from '../remote'
+import { createRemote, holderLines, holderText } from '../remote'
 import { createStage } from '../scene'
 import { createAnnouncer, createMirror } from '../terminal'
 import { createAwaitedForm } from './awaited-form'
@@ -71,6 +71,8 @@ import { nextView, type View } from './view'
 const HDR_HEADROOM = 1.5
 /** Look again this soon while something is due that no event will announce. */
 const POLL_SECONDS = 0.05
+/** A name takes longer to read than what a knob says. */
+const HOLDER_SECONDS = 4
 /** Between two titles of the window, each of which goes through the whole browser: a program may set thousands a second. */
 const TITLE_PAUSE = 0.1
 
@@ -220,6 +222,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     place: () => ({ session: bank.shown.id, isFree: hasPicture && mayLieOver() && !find.isOpen && !palette.isOpen }),
     setKeys: (keys) => { buttons.setQuestion(keys) },
     onCall: (session) => { bank.raiseCall(session) },
+    onHolder: (server) => { osd.tell(holderText(server), (cols) => holderLines(server, cols), now(), HOLDER_SECONDS) },
     onChange: wake,
   })
   const bank = createChannels({
@@ -264,6 +267,7 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
         else tuner.answer()
       }
     },
+    forget: (server) => { bridge.remote.forget(server) },
     hasScripting: info.scripting,
     captureShortcut: (on) => { bridge.shortcuts.capture(on) },
     copy: (text) => {
@@ -546,6 +550,8 @@ function assemble(window: Window, bridge: RetroTermBridge, info: AppInfo, stored
     radar.touched(now())
     if (screens.shown === 'radar') screens.uncover()
   })
+  bridge.remote.onTrusted((servers) => { panel.setServers(servers) })
+  void bridge.remote.trusted().then((servers) => { panel.setServers(servers) })
   bridge.shortcuts.onDropDownState((state) => { panel.setDropDownState(state) })
   void bridge.shortcuts.dropDownState().then((state) => { panel.setDropDownState(state) })
   window.addEventListener('resize', () => {

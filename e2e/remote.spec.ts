@@ -14,7 +14,7 @@ test('REMOTE-10 REMOTE-12 a game on a server asks, changes nothing before the an
   expect(await held(term)).toEqual([])
   await expect(term.root).toHaveAttribute('data-phosphor', 'amber')
   await expect(term.key(1)).toHaveAccessibleName('Key 1: Once')
-  await expect(term.key(2)).toHaveAccessibleName('Key 2: Nothing')
+  await expect(term.key(2)).toHaveAccessibleName('Key 2: Always')
   await expect(term.key(3)).toHaveAccessibleName('Key 3: No')
   expect(await term.screenText()).not.toMatch(/light|bank|1979/)
 
@@ -85,7 +85,7 @@ test('REMOTE-11 REMOTE-18 the question takes neither a key nor the focus, and hi
   await expect.poll(typed).toBe('123\ry\x1b')
   await expect(question(term)).toBeVisible()
   expect(await held(term)).toEqual([])
-  await expect(question(term).getByRole('button')).toHaveCount(2)
+  await expect(question(term).getByRole('button')).toHaveCount(3)
   const [box, { metrics }] = [await answerButton(term, 'Once').boundingBox(), await term.stats()]
   expect(box?.height).toBeLessThan(metrics.cellHeight * 1.2)
   // A click beside the answers is one for the terminal.
@@ -99,6 +99,9 @@ test('REMOTE-11 REMOTE-18 the question takes neither a key nor the focus, and hi
 test('REMOTE-12 a program on this Mac that asks through the terminal is no server', async ({ term }) => {
   await startGame(term, `env -u RETRO_TERM_SOCKET -u RETRO_TERM_TOKEN ${GAME}`)
   await expect(question(term)).toContainText('A program in this channel asks for the monitor')
+  // Nobody can be trusted who is nobody (REMOTE-21).
+  await expect(term.key(2)).toHaveAccessibleName('Key 2: Nothing')
+  await expect(question(term).getByRole('button')).toHaveCount(2)
   await allow(term)
   expect(await held(term)).toEqual(ALL_HELD)
 })

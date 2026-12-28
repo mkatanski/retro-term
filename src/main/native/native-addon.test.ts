@@ -1,6 +1,6 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -72,6 +72,48 @@ describe.skipIf(!hasCompiler)('IMG-12 the native addon, compiled', () => {
   it.each(['', '/', `/${'x'.repeat(40)}`, `/${'x'.repeat(4_000)}`, '/a\0b', '/not/there'])('answers a name that cannot be one like one that is not there: %j', (bad) => {
     expect(addon.readSharedMemory(bad, 1_000)).toBeNull()
     expect(addon.unlinkSharedMemory(bad)).toBe(false)
+  })
+
+  describe('REMOTE-21 how a process was started', () => {
+    const script = 'process.stdout.write("on"); setInterval(() => undefined, 1000)'
+
+    it('tells its file and each argument as it was given, whatever is in it, and nothing of its environment', async () => {
+      const args = ['-e', script, 'x ada@harbour.example', '', 'zażółć', 'two\nlines', '-oUser=a\\ b']
+      const before = Date.now()
+      const child = spawn(process.execPath, args, { argv0: 'ssh ada@harbour.example', env: { SECRET: 'not told' }, stdio: ['ignore', 'pipe', 'ignore'] })
+      await once(child.stdout, 'data')
+      const start = addon.startedAs(child.pid ?? 0)
+      child.kill('SIGKILL')
+      expect(start).toEqual({ program: process.execPath, args, at: expect.any(Number) as number })
+      // Closer than `ps`, which only knows the second.
+      expect(start?.at).toBeGreaterThanOrEqual(before - 1)
+      expect(start?.at).toBeLessThanOrEqual(Date.now())
+    })
+
+    it('says nothing when it was called by an empty name: then nobody can tell where the arguments begin, and the environment would pass for one', async () => {
+      const child = spawn('/bin/bash', ['-c', `exec -a '' '${process.execPath}' -e '${script}' last`], { env: { SECRET: 'not told' }, stdio: ['ignore', 'pipe', 'ignore'] })
+      await once(child.stdout, 'data')
+      const start = addon.startedAs(child.pid ?? 0)
+      child.kill('SIGKILL')
+      expect(start).toBeNull()
+    })
+
+    it('finds the arguments behind a path of any length', async () => {
+      for (let length = 1; length <= 9; length += 1) {
+        const program = join(folder, 'n'.repeat(length))
+        symlinkSync(process.execPath, program)
+        const child = spawn(program, ['-e', script, 'last'], { stdio: ['ignore', 'pipe', 'ignore'] })
+        await once(child.stdout, 'data')
+        const start = addon.startedAs(child.pid ?? 0)
+        child.kill('SIGKILL')
+        expect(start, String(length)).toMatchObject({ program, args: ['-e', script, 'last'] })
+      }
+    })
+
+    it('says nothing of a process that is gone, that is none, or that belongs to somebody else', () => {
+      const { pid } = spawnSync('/usr/bin/true')
+      for (const other of [pid, 0, -1, Number.NaN, 1]) expect(addon.startedAs(other), String(other)).toBeNull()
+    })
   })
 
   describe('SCRIPT-03 where a process comes from', () => {

@@ -144,9 +144,9 @@ exports[`PANEL-01 the picture at 60 x 16 cells > shows every other page 6`] = `
   PROGRAMS MAY COPY     OFF  ON
   PICTURES FROM FILES   OFF  ON
   PROGRAM INTERFACE     OFF  ON
-  REMOTE PROGRAMS       ASK  OFF
+  REMOTE PROGRAMS       ASK  TRUSTED  OFF
+  TRUSTED SERVERS       NONE
   APPLESCRIPT           OFF  ON
-
 
 
   Channels opened from now on start it.
@@ -492,9 +492,9 @@ PICTURE  BEHAVIOUR  TEXT  SOUND  CALLS  WINDOW  PROGRAMS  BUTTONS  KEYS  SERVICE
   PICTURES FROM FILES   OFF  ON
   PROGRAM INTERFACE     OFF  ON                                     $
                                                                       ^
-  REMOTE PROGRAMS       ASK  OFF
+  REMOTE PROGRAMS       ASK  TRUSTED  OFF
+  TRUSTED SERVERS       NONE
   APPLESCRIPT           OFF  ON
-
 
 
 
@@ -870,9 +870,9 @@ exports[`PANEL-01 the picture at 110 x 20 cells > shows every other page 6`] = `
                                                                          ^
   PICTURES FROM FILES   OFF  ON
   PROGRAM INTERFACE     OFF  ON
-  REMOTE PROGRAMS       ASK  OFF
+  REMOTE PROGRAMS       ASK  TRUSTED  OFF
+  TRUSTED SERVERS       NONE
   APPLESCRIPT           OFF  ON
-
 
 
 
@@ -1293,11 +1293,11 @@ exports[`PANEL-01 the picture at 180 x 24 cells > shows every other page 6`] = `
 
   PROGRAM INTERFACE     OFF  ON
 
-  REMOTE PROGRAMS       ASK  OFF
+  REMOTE PROGRAMS       ASK  TRUSTED  OFF
+
+  TRUSTED SERVERS       NONE
 
   APPLESCRIPT           OFF  ON
-
-
 
   Channels opened from now on start it.                                                                                                                     3 CHANNELS KEEP RUNNING
   RETURN choose   / find   ESC close

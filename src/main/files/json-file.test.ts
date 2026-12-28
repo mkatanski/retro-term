@@ -87,6 +87,29 @@ describe('SET-03 JsonFile', () => {
     expect(statSync(path).mode & 0o777).toBe(0o600)
   })
 
+  it('REMOTE-22 writes at once what must not come back, and says whether the disk has taken it', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const file = new JsonFile(path)
+    file.save({ value: 1 })
+    expect(file.write({ value: 2 })).toBe(true)
+    // What was waiting to be saved is older.
+    vi.advanceTimersByTime(SAVE_DELAY_MS)
+    expect([saved(), vi.getTimerCount()]).toEqual([{ value: 2 }, 0])
+    file.remove()
+    file.remove()
+    expect(existsSync(path)).toBe(false)
+    chmodSync(dir, 0o555)
+    expect(file.write({ value: 3 })).toBe(false)
+    expect(warn).toHaveBeenCalledOnce()
+    // In a folder that takes no changes a file cannot be removed, and must not go on saying what it said.
+    chmodSync(dir, 0o755)
+    file.write({ value: 4 })
+    chmodSync(dir, 0o555)
+    file.remove()
+    chmodSync(dir, 0o755)
+    expect(new JsonFile(path).read()).toBeUndefined()
+  })
+
   it('survives a disk it cannot write to', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     chmodSync(dir, 0o555)

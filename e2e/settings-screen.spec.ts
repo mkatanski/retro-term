@@ -55,7 +55,7 @@ const TURNS: Readonly<Record<SettingKey, Turn>> = {
   confirmClose: { page: 'Programs', keys: ['ArrowLeft'], to: false },
   ligatures: { page: 'Picture', keys: ['ArrowRight'], to: true },
   api: { page: 'Programs', keys: ['ArrowLeft'], to: false },
-  remotePrograms: { page: 'Programs', keys: ['ArrowRight'], to: 'off' },
+  remotePrograms: { page: 'Programs', keys: ['ArrowRight'], to: 'trusted' },
   clipboardWrite: { page: 'Programs', keys: ['ArrowLeft'], to: false },
   pictureFiles: { page: 'Programs', keys: ['ArrowLeft'], to: false },
   scripting: { page: 'Programs', keys: ['ArrowRight'], to: true },
@@ -202,12 +202,15 @@ test('REMOTE-13 a row on page 7 says what becomes of programs on servers, with t
   const stop = (name: string) => row.getByRole('radio', { name, exact: true })
   await settings.open()
   await settings.page('Programs')
-  expect(await settings.rows()).toEqual(['shell', 'confirmClose', 'clipboardWrite', 'pictureFiles', 'api', 'remotePrograms', 'scripting'])
+  expect(await settings.rows()).toEqual(['shell', 'confirmClose', 'clipboardWrite', 'pictureFiles', 'api', 'remotePrograms', 'trusted-servers', 'scripting'])
   await expect(row).toHaveAccessibleName('Remote programs')
   await expect(stop('Ask')).toBeChecked()
 
   await settings.goTo('remotePrograms')
-  await expect(settings.status).toHaveText('Programs on servers ask you first. OFF refuses all.')
+  await expect(settings.status).toHaveText('Servers ask you first. TRUSTED lets in only the list.')
+  await term.press('ArrowRight')
+  await expect(stop('Trusted')).toBeChecked()
+  await expect.poll(() => settings.stored()?.remotePrograms).toBe('trusted')
   await term.press('ArrowRight')
   await expect(stop('Off')).toBeChecked()
   await expect.poll(() => settings.stored()?.remotePrograms).toBe('off')

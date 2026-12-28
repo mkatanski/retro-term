@@ -1,3 +1,4 @@
+import type { TrustedServer } from '@shared/api'
 import type { CommandId } from '@shared/commands'
 import type { DropDownState, ShellList } from '@shared/ipc'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
@@ -58,6 +59,14 @@ export interface WritingState {
   readonly at: 'text' | 'run'
 }
 
+/** Whether a server, or all of them, is to go off the list of the trusted ones. There is no undo for it. */
+export interface AskingState {
+  /** Its number, as main has given it out. */
+  readonly server: number | 'all'
+  readonly openedAt: number
+  readonly choice: 'remove' | 'keep'
+}
+
 /** The open list of a row. */
 export interface PickerState {
   readonly row: string
@@ -67,8 +76,9 @@ export interface PickerState {
   readonly scroll: number | null
   /** Letters typed to find an entry. Those that follow each other closely belong together. */
   readonly sought: { readonly text: string; readonly at: number } | null
-  /** Takes the place of the list. */
+  /** Takes the place of the list, and so does the next. */
   readonly writing: WritingState | null
+  readonly asking: AskingState | null
 }
 
 export interface Motion {
@@ -89,6 +99,8 @@ export interface PanelState {
   readonly hasScripting: boolean
   /** The shells of this machine; null until main has said which. */
   readonly shells: ShellList | null
+  /** Those that are not asked about, as main has told them. */
+  readonly servers: readonly TrustedServer[]
   readonly page: PageId
   readonly focus: Focus
   /** The row last focused on each page. */
@@ -127,6 +139,7 @@ export const initialState = (settings: Settings = DEFAULT_SETTINGS): PanelState 
   dropDown: 'off',
   hasScripting: true,
   shells: null,
+  servers: [],
   page: 'picture',
   focus: { kind: 'row', id: 'phosphor' },
   remembered: {},

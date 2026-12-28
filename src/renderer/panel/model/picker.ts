@@ -3,16 +3,20 @@ import { chosenEntry, entriesOf, type Entry } from '../catalog/lists'
 import { rowOf, type ListRow } from '../catalog/rows'
 import { actionOf, withAction } from '../catalog/values'
 import { listInView } from '../layout'
-import { commit } from './change'
+import { commit, say } from './change'
 import { out, type ButtonId, type KeyInput, type Out } from './events'
 import { tabRow } from './focus'
-import { SAME_WORD_SECONDS, type PanelState, type PickerState, type WritingState } from './state'
+import { RESTORE_GUARD_SECONDS, SAME_WORD_SECONDS, type AskingState, type PanelState, type PickerState, type WritingState } from './state'
 
-const NONE: PickerState = { row: '', marked: 0, scroll: null, sought: null, writing: null }
+const SERVERS_ROW = 'trusted-servers'
+const NONE: PickerState = { row: '', marked: 0, scroll: null, sought: null, writing: null, asking: null }
 
 export const closePicker = (state: PanelState): PanelState => ({ ...state, picker: null })
 const withPicker = (state: PanelState, picker: PickerState): Out => out({ ...state, picker })
 const withWriting = (state: PanelState, picker: PickerState, writing: WritingState): Out => withPicker(state, { ...picker, writing })
+
+/** Whoever has chosen one server means it. All at once are kept unless somebody goes to the other button, as with a restore. */
+const askAbout = (server: AskingState['server'], t: number): AskingState => ({ server, openedAt: t, choice: server === 'all' ? 'keep' : 'remove' })
 
 /** Opens the list of a row on what the row is set to now. */
 export const openPicker = (state: PanelState, row: ListRow): PanelState => ({
@@ -22,7 +26,7 @@ export const openPicker = (state: PanelState, row: ListRow): PanelState => ({
 
 function listOf(state: PanelState, picker: PickerState): { readonly row: ListRow; readonly entries: readonly Entry[] } | null {
   const row = rowOf(picker.row)
-  return row?.kind === 'list' ? { row, entries: entriesOf(row, state.settings, state.shells) } : null
+  return row?.kind === 'list' ? { row, entries: entriesOf(row, state.settings, state.shells, state.servers) } : null
 }
 
 /** The list may have changed under the mark, which stays on what it was on, or else goes to what is chosen. */
@@ -32,8 +36,20 @@ export function keepMark(before: PanelState, state: PanelState): PanelState {
   if (picker === null || list === null) return state
   const was = listOf(before, picker)?.entries[picker.marked]
   const same = list.entries.findIndex(({ value }) => JSON.stringify(value) === JSON.stringify(was?.value))
-  const marked = same === -1 ? Math.max(0, chosenEntry(list.row, state.settings, state.shells)) : same
+  // The last entry means all servers. Nobody gets there without having gone there.
+  const elsewhere = list.row.key === 'servers' ? Math.min(picker.marked, list.entries.length - 2) : chosenEntry(list.row, state.settings, state.shells)
+  const marked = same === -1 ? Math.max(0, elsewhere) : same
   return marked === picker.marked ? state : { ...state, picker: { ...picker, marked, scroll: null } }
+}
+
+/** Main has told which servers are trusted now. What the open list, or its question, was about may be gone. */
+export function serversChanged(before: PanelState, state: PanelState): PanelState {
+  const { picker, servers } = state
+  if (picker === null || rowOf(picker.row)?.kind !== 'list' || picker.row !== SERVERS_ROW) return state
+  if (servers.length === 0) return closePicker(state)
+  const { asking } = picker
+  const isAskedInVain = asking !== null && asking.server !== 'all' && !servers.some(({ id }) => id === asking.server)
+  return keepMark(before, isAskedInVain ? { ...state, picker: { ...picker, asking: null } } : state)
 }
 
 function mark(state: PanelState, picker: PickerState, index: number, sought: PickerState['sought'] = null): Out {
@@ -65,6 +81,7 @@ function take(state: PanelState, picker: PickerState, index: number, t: number):
   if (list === null || value === undefined) return out(state)
   const { row } = list
   switch (value.kind) {
+    case 'forget': return withPicker(state, { ...picker, marked: index, scroll: null, sought: null, asking: askAbout(value.server, t) })
     case 'shell': return commit(closePicker(state), { shell: value.path }, row.id, t)
     case 'action': return row.key === 'buttons' ? commit(closePicker(state), withAction(state.settings, row, value.action), row.id, t) : out(state)
     case 'text': {
@@ -93,6 +110,8 @@ export function listKey(state: PanelState, picker: PickerState, key: KeyInput, t
     case 'NumpadEnter': return key.repeat ? out(state) : take(state, picker, marked, t)
     case 'Escape': return key.repeat ? out(state) : out(closePicker(state))
     case 'Tab': return out(tabRow(closePicker(state), key.shiftKey ? -1 : 1))
+    case 'Backspace':
+    case 'Delete': return key.repeat || picker.row !== SERVERS_ROW ? out(state) : take(state, picker, marked, t)
     case 'Space':
       // Between two words that are being typed it is a letter.
       if (started === '') return key.repeat ? out(state) : take(state, picker, marked, t)
@@ -101,6 +120,38 @@ export function listKey(state: PanelState, picker: PickerState, key: KeyInput, t
   const text = started + key.key
   return mark(state, picker, seek(entries, marked, text), { text, at: t })
 }
+
+/** R on the row: all of them at once, as the factory has none. */
+export const askAboutAll = (state: PanelState, row: ListRow, t: number): PanelState => {
+  const opened = openPicker(state, row)
+  return opened.picker === null ? state : { ...opened, picker: { ...opened.picker, marked: state.servers.length, asking: askAbout('all', t) } }
+}
+
+function answerAsking(state: PanelState, picker: PickerState, { server, openedAt }: AskingState, choice: AskingState['choice'], t: number): Out {
+  // The second half of a double click on the entry, or a key that is still held, was not meant for the question.
+  if (t - openedAt < RESTORE_GUARD_SECONDS) return out(state)
+  if (choice === 'keep') return withPicker(state, { ...picker, asking: null })
+  const name = state.servers.find(({ id }) => id === server)?.name
+  // With more of them left somebody may want to go on.
+  const next = server === 'all' || state.servers.length <= 1 ? closePicker(state) : { ...state, picker: { ...picker, asking: null } }
+  return out(say(next, server === 'all' ? 'All of them have to ask again.' : `${name ?? 'It'} has to ask again.`, t), { type: 'forget', server })
+}
+
+export function askingKey(state: PanelState, picker: PickerState, asking: AskingState, key: KeyInput, t: number): Out {
+  switch (key.code) {
+    case 'ArrowLeft':
+    case 'ArrowRight':
+    case 'Tab': return withPicker(state, { ...picker, asking: { ...asking, choice: asking.choice === 'keep' ? 'remove' : 'keep' } })
+    case 'Enter':
+    case 'NumpadEnter':
+    case 'Space': return key.repeat ? out(state) : answerAsking(state, picker, asking, asking.choice, t)
+    case 'Escape': return key.repeat ? out(state) : withPicker(state, { ...picker, asking: null })
+    default: return out(state)
+  }
+}
+
+export const askingButton = (state: PanelState, picker: PickerState, asking: AskingState, button: ButtonId, t: number): Out =>
+  (button === 'keep' || button === 'remove' ? answerAsking(state, picker, asking, button, t) : out(state))
 
 function save(state: PanelState, picker: PickerState, { text, run }: WritingState, t: number): Out {
   const row = listOf(state, picker)?.row

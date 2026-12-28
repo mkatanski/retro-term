@@ -4,10 +4,11 @@ import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { capsOf } from '../catalog/caps'
 import { isShellGone, shellText } from '../catalog/lists'
 import type { ActionRow, ButtonRow, ChoiceRow, Row, SliderRow, SwitchRow } from '../catalog/rows'
-import { actionOf, actionText, changesOf, choiceIndex, factText, idleReason, isChanged, shortcutOf, sliderValue } from '../catalog/values'
+import { actionOf, actionText, changesOf, choiceIndex, factText, idleReason, isChanged, serversText, shortcutOf, sliderValue } from '../catalog/values'
 import { drawCaps } from './caps'
 import { placeStops, stopsEnd } from './stops'
 import { shorten, type Surface } from './surface'
+import type { PanelState } from '../model/state'
 import type { PanelView } from './view'
 
 /** How a row stands out right now. */
@@ -159,9 +160,9 @@ export function drawButton(s: Surface, col: number, line: number, text: string, 
   return col + label.length
 }
 
-function drawAction(s: Surface, line: number, { control }: Columns, row: ActionRow, settings: Settings, look: RowLook): number {
+function drawAction(s: Surface, line: number, { control }: Columns, row: ActionRow, { settings, servers }: PanelState, look: RowLook): number {
   // With nothing to restore the row only says so.
-  if (row.action === 'restore' && changesOf(settings).length === 0) {
+  if (row.action === 'restore' && changesOf(settings, servers).length === 0) {
     s.text(control, line, 'NOTHING CHANGED', { hot: look.focused })
     return control + 15
   }
@@ -214,20 +215,28 @@ function drawShell(s: Surface, line: number, { control, end }: Columns, { state 
   return drawOpener(s, line, control + name.length + (gone ? 6 : 0), look)
 }
 
+/** How many servers are trusted. Nothing opens where there is none. */
+function drawServers(s: Surface, line: number, { control }: Columns, { state: { servers } }: PanelView, look: RowLook): number {
+  const text = serversText(servers)
+  s.text(control, line, text, { hot: look.focused, dim: servers.length === 0 && !look.focused })
+  return servers.length === 0 ? control + text.length : drawOpener(s, line, control + text.length, look)
+}
+
 /** One row: lamp, label, control. Returns the column where the last thing drawn ends. */
 export function drawRow(s: Surface, line: number, columns: Columns, row: Row, view: PanelView, look: RowLook): number {
   const { settings } = view.state
   s.area(0, line, columns.end, 1, { kind: 'row', row: row.id, part: 'body' })
-  if (isChanged(row, settings)) drawLamp(s, LAMP_COL, line)
+  if (isChanged(row, settings, view.state.servers)) drawLamp(s, LAMP_COL, line)
   const idle = idleReason(row, settings) !== null
   drawLabel(s, line, columns, row.label, look, idle || row.kind === 'info')
   switch (row.kind) {
     case 'slider': return drawSlider(s, line, columns, row, settings, look)
     case 'choice': return drawChoice(s, line, columns, row, settings, look)
     case 'switch': return drawSwitch(s, line, columns, row, settings, look)
-    case 'action': return drawAction(s, line, columns, row, settings, look)
+    case 'action': return drawAction(s, line, columns, row, view.state, look)
     case 'list': {
-      const end = row.key === 'shell' ? drawShell(s, line, columns, view, look) : drawChassisKey(s, line, columns, row, settings, look)
+      const end = row.key === 'shell' ? drawShell(s, line, columns, view, look)
+        : row.key === 'servers' ? drawServers(s, line, columns, view, look) : drawChassisKey(s, line, columns, row, settings, look)
       s.area(columns.control - 1, line, end - columns.control + 1, 1, { kind: 'row', row: row.id, part: 'list' })
       return end
     }

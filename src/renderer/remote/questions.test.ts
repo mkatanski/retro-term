@@ -8,7 +8,7 @@ function setUp() {
   const look = (t: number): number | null => questions.look(t, place)?.question.number ?? null
   return { questions, place, look, log }
 }
-const ask = (number: number, session = 'one') => ({ number, session, server: null })
+const ask = (number: number, session = 'one') => ({ number, session, server: null, mayTrust: false })
 
 describe('REMOTE-15 when a question is on the tube', () => {
   it('only in the channel shown; until then its lamp calls, once', () => {

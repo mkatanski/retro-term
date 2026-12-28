@@ -5,6 +5,7 @@ import type { PickerState, WritingState } from '../model/state'
 import { drawRail } from './rail'
 import { CALM, drawLabel, drawStops, type Columns } from './row'
 import { shorten, shortenPath, type Surface } from './surface'
+import { dayText } from '../catalog/values'
 import type { PanelView } from './view'
 
 /** The scroll scale of a list stands inside of its drawer, this far from the right end. */
@@ -12,13 +13,17 @@ const RAIL_INSET = 0.9
 /** Columns at the right end that the names of the groups leave to it. */
 const RAIL_COLS = 2
 
+/** The longest day, `28 DEC 2026`, and the blanks before it. */
+const DAY_COLS = dayText('2026-12-28').length + 2
+
 /** Where the second column starts: right of the longest name. */
 const detailCol = (entries: readonly Entry[], { label }: Columns): number => label + Math.max(...entries.map((entry) => entry.label.length)) + 2
 
 /** The entries in view: name, legend or path, and the group where it begins. The chosen one has a frame, the marked one is filled. */
 export function drawList(s: Surface, head: number, columns: Columns, row: ListRow, picker: PickerState, { state }: PanelView): void {
   const { label, end } = columns
-  const entries = entriesOf(row, state.settings, state.shells)
+  const entries = entriesOf(row, state.settings, state.shells, state.servers)
+  const isServers = row.key === 'servers'
   const chosen = chosenEntry(row, state.settings, state.shells)
   const { first, shown, most } = listInView(state)
   const [col, right] = [detailCol(entries, columns), end - RAIL_COLS]
@@ -26,7 +31,8 @@ export function drawList(s: Surface, head: number, columns: Columns, row: ListRo
   entries.slice(first, first + shown).forEach((entry, offset) => {
     const [index, line] = [first + offset, head + 1 + offset]
     const marked = index === picker.marked
-    const name = shorten(entry.label, right - label)
+    // A long name of a server leaves the day its place, and loses its beginning: the end says whose it is.
+    const name = isServers ? shortenPath(entry.label, right - label - DAY_COLS) : shorten(entry.label, right - label)
     if (marked) s.slab(label - 1, line, ` ${name} `)
     else {
       s.text(label, line, name)
@@ -34,7 +40,8 @@ export function drawList(s: Surface, head: number, columns: Columns, row: ListRo
     }
     const names = entry.group !== '' && (offset === 0 || entries[index - 1]?.group !== entry.group)
     const room = right - col - (names ? entry.group.length + 2 : 0)
-    s.text(col, line, row.key === 'shell' ? shortenPath(entry.detail, room) : entry.detail, { dim: !marked, hot: marked })
+    if (isServers) s.textRight(right, line, entry.detail, { dim: !marked, hot: marked })
+    else s.text(col, line, row.key === 'shell' ? shortenPath(entry.detail, room) : entry.detail, { dim: !marked, hot: marked })
     if (names) s.textRight(right, line, entry.group, { dim: true })
     s.area(0, line, end, 1, { kind: 'option', index })
   })

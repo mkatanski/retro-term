@@ -17,6 +17,19 @@ const cellsOf = (text: string): number => [...text].length
 export const controlLines = (label: string, value: number | string): readonly string[] =>
   typeof value === 'number' ? [`${label} ${bar(value)} ${value}`, `${label} ${value}`] : [`${label} ${value}`]
 
+/** Lines that belong together, made for the columns there are; with a border where that leaves half of the screen free. */
+export function composeLines(linesFor: (cols: number) => readonly string[], size: { cols: number; rows: number }): string[] {
+  const { width, lines: most, hasFrame } = noteSize(size)
+  const lines = linesFor(width)
+  const isFramed = hasFrame && lines.length <= most
+  const shown = isFramed ? lines : linesFor(size.cols)
+  const inner = Math.max(...shown.map(cellsOf))
+  const padded = shown.map((line) => line + ' '.repeat(inner - cellsOf(line)))
+  if (!isFramed) return padded
+  const edge = '─'.repeat(inner + 2)
+  return [`┌${edge}┐`, ...padded.map((line) => `│ ${line} │`), `└${edge}┘`]
+}
+
 /** The panel's lines: the first text that fits, with a border where there is room for one. */
 export function composePanel(choices: readonly string[], size: { cols: number; rows: number }): string[] {
   const boxed = size.rows >= 3 ? choices.find((line) => cellsOf(line) + FRAME_WIDTH <= size.cols) : undefined

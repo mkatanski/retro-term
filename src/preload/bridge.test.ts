@@ -42,6 +42,7 @@ describe('createBridge', () => {
     await bridge.shells.list()
     await bridge.links.open('https://example.com')
     await bridge.files.readPicture(FILE)
+    await bridge.remote.trusted()
     expect(calls).toEqual([
       ['invoke', IPC.appInfo],
       ['invoke', IPC.ptySpawn, { cols: 80, rows: 24 }],
@@ -54,6 +55,7 @@ describe('createBridge', () => {
       ['invoke', IPC.shells],
       ['invoke', IPC.linkOpen, 'https://example.com'],
       ['invoke', IPC.pictureRead, FILE],
+      ['invoke', IPC.remoteTrusted],
     ])
   })
 
@@ -71,6 +73,8 @@ describe('createBridge', () => {
     bridge.api.notify({ client: 2, event: { name: 'shown', shown: true } })
     bridge.remote.answer(3, 'once')
     bridge.remote.takeBack('one')
+    bridge.remote.forget(2)
+    bridge.remote.forget('all')
     expect(calls).toEqual([
       ['send', IPC.ptyWrite, 'one', 'ls\r'],
       ['send', IPC.ptyResize, 'one', 80, 24],
@@ -84,6 +88,8 @@ describe('createBridge', () => {
       ['send', IPC.apiNotice, { client: 2, event: { name: 'shown', shown: true } }],
       ['send', IPC.remoteAnswer, 3, 'once'],
       ['send', IPC.remoteTakeBack, 'one'],
+      ['send', IPC.remoteForget, 2],
+      ['send', IPC.remoteForget, 'all'],
     ])
   })
 

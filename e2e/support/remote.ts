@@ -52,10 +52,10 @@ export async function startGame(term: Terminal, command = GAME): Promise<number>
 }
 
 export const question = (term: Terminal): Locator => term.page.getByRole('alertdialog')
-export const answerButton = (term: Terminal, name: 'Once' | 'No'): Locator => question(term).getByRole('button', { name, exact: true })
+export const answerButton = (term: Terminal, name: 'Once' | 'Always' | 'No'): Locator => question(term).getByRole('button', { name, exact: true })
 
-export async function allow(term: Terminal): Promise<void> {
-  await answerButton(term, 'Once').click()
+export async function allow(term: Terminal, answer: 'Once' | 'Always' = 'Once'): Promise<void> {
+  await answerButton(term, answer).click()
   await term.waitForText('beacon: light on')
 }
 

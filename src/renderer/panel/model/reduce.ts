@@ -9,7 +9,7 @@ import { commit, received, redo, undo } from './change'
 import { out, type HintId, type KeyInput, type Out, type PanelEvent, type Reduction } from './events'
 import { findKey, openFind } from './find'
 import { edgeRow, focusOn, jumpRows, showRow, stepKeys, stepPage, stepRow, tabRow, toPage } from './focus'
-import { chooseAt, closePicker, keepMark, listKey, markAt, scrollList, writingButton, writingKey, written } from './picker'
+import { askingButton, askingKey, chooseAt, closePicker, keepMark, listKey, markAt, scrollList, serversChanged, writingButton, writingKey, written } from './picker'
 import { isModifierKey, recorderBlur, recorderButton, recorderCap, recorderKey, recorderKeyUp } from './recorder'
 import { restoreButton, restoreKey, scrollChanges } from './restore'
 import { activate, clear, reset, setChoice, setSlider, toEnd, turn } from './row-keys'
@@ -121,6 +121,7 @@ function keyDown(state: PanelState, key: KeyInput, t: number): Reduction {
   if (held) return swallow(out(state))
 
   if (state.restore !== null) return swallow(restoreKey(state, state.restore, key, t))
+  if (state.picker?.asking != null) return swallow(askingKey(state, state.picker, state.picker.asking, key, t))
   if (state.picker !== null) return swallow(listKey(state, state.picker, key, t))
   if (state.typed !== null) return swallow(typedKey(state, state.typed, key, t))
   return swallow(plainKey(state, key, t))
@@ -148,6 +149,9 @@ const asked = (state: PanelState): boolean => state.recorder !== null || state.r
 /** What closes an open list when it happens beside it, as everywhere. */
 const BESIDE: ReadonlySet<PanelEvent['type']> = new Set<PanelEvent['type']>(['focus', 'page', 'pick', 'flip', 'grab', 'type', 'activate', 'answer'])
 
+/** What means nothing while a question stands in the place of the list. */
+const OF_LIST: ReadonlySet<PanelEvent['type']> = new Set<PanelEvent['type']>(['mark', 'choose', 'wheel', 'scroll-to', 'activate'])
+
 /** The needle catches the factory dot. */
 const caught = (row: SliderRow, value: number): number => {
   const factory = sliderValue(row, DEFAULT_SETTINGS)
@@ -169,13 +173,16 @@ const rowIn = (state: PanelState, id: string): Row | null => (asked(state) ? nul
 function pointer(state: PanelState, event: PanelEvent): Out {
   const { t } = event
   const { picker } = state
+  if (picker !== null && picker.asking !== null && OF_LIST.has(event.type)) return out(state)
   if (picker !== null) {
     switch (event.type) {
       case 'mark': return out(markAt(state, picker, event.index))
       case 'choose': return chooseAt(state, picker, event.index, t)
       case 'wheel': return out(scrollList(state, picker, listInView(state).first + event.lines))
       case 'scroll-to': return out(scrollList(state, picker, event.line))
-      case 'button': return picker.writing === null ? out(state) : writingButton(state, picker, picker.writing, event.button, t)
+      case 'button':
+        if (picker.asking !== null) return askingButton(state, picker, picker.asking, event.button, t)
+        return picker.writing === null ? out(state) : writingButton(state, picker, picker.writing, event.button, t)
       case 'write':
       case 'caret':
       case 'paste': return out(written(state, event))
@@ -250,11 +257,15 @@ export function reduce(state: PanelState, event: PanelEvent): Reduction {
     case 'settings': {
       const next = received(state, event.settings, t)
       // When a knob takes the last difference away, there is nothing left to ask about.
-      return quiet(next.restore !== null && changesOf(next.settings).length === 0 ? { ...next, restore: null } : next)
+      return quiet(next.restore !== null && changesOf(next.settings, next.servers).length === 0 ? { ...next, restore: null } : next)
     }
     case 'go-to': return quiet(asked(state) ? state : showRow({ ...state, picker: null }, event.row, t))
     case 'drop-down': return quiet({ ...state, dropDown: event.state })
     case 'shells': return quiet(keepMark(state, { ...state, shells: event.shells }))
+    case 'servers': {
+      const next = serversChanged(state, { ...state, servers: event.servers })
+      return quiet(next.restore !== null && changesOf(next.settings, next.servers).length === 0 ? { ...next, restore: null } : next)
+    }
     case 'hover': {
       const row = asked(state) || state.picker !== null ? null : event.row
       return quiet(state.hover === row && state.hoverKey === event.key ? state : { ...state, hover: row, hoverKey: event.key })

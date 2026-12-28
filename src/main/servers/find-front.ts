@@ -1,3 +1,4 @@
+import { userInfo } from 'node:os'
 import { runPs, type RunPs } from '../pty/find-job'
 import { localModes, runStty, type RunStty } from '../pty/stty'
 import { FRONT_COLUMNS, programOnTerminal, type FrontProgram } from './front-program'
@@ -20,11 +21,11 @@ export interface FrontFinder {
 
 const DEVICE = /^\/dev\/(ttys\d+)$/
 
-export function createFrontFinder(ps: RunPs = runPs, stty: RunStty = runStty): FrontFinder {
+export function createFrontFinder(ps: RunPs = runPs, stty: RunStty = runStty, user = userInfo().uid): FrontFinder {
   const inFront: FrontFinder['inFront'] = async ({ pid, terminal }) => {
     const [, device] = DEVICE.exec(terminal ?? '') ?? []
     if (device === undefined) throw new Error('This shell has no terminal that can be asked about')
-    return programOnTerminal(await ps(['-ww', '-t', device, '-o', FRONT_COLUMNS]), pid)
+    return programOnTerminal(await ps(['-ww', '-t', device, '-o', FRONT_COLUMNS]), pid, user)
   }
   return {
     inFront,

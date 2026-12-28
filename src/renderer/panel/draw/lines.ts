@@ -28,7 +28,7 @@ function drawHeading(s: Surface, row: number, end: number, text: string): void {
 
 /** A line of what a restore would change: `GLOW  72 > 50`. */
 function drawChange(s: Surface, row: number, columns: Columns, view: PanelView, index: number, last: boolean): void {
-  const changes = changesOf(view.state.settings)
+  const changes = changesOf(view.state.settings, view.state.servers)
   const change = changes[index]
   if (change === undefined) return
   const more = changes.length - index
@@ -121,7 +121,7 @@ export function drawLines(s: Surface, layout: PanelLayout, view: PanelView): Dra
     if (words !== null) drawDrawerBody(s, found.drawer, drawerLines, columns, words, openRow(state) ?? '')
     const row = state.picker === null ? undefined : rowOf(state.picker.row)
     if (state.picker?.writing != null) drawWriting(s, found.drawer, columns, state.picker.writing)
-    else if (state.picker !== null && row?.kind === 'list') drawList(s, found.drawer, columns, row, state.picker, view)
+    else if (state.picker?.asking === null && row?.kind === 'list') drawList(s, found.drawer, columns, row, state.picker, view)
     if (found.loser !== null) drawConflict(s, found.drawer + 2, found.loser)
   }
   if (scrolls) drawRail(s, end + RAIL_GAP, controls, { count: lines.length, offset, marks: groupStarts(lines) })

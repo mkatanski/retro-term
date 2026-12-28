@@ -118,12 +118,15 @@ export interface Press extends Point {
   readonly target: Target | null
 }
 
+/** Things that come and go under a pointer that rests. */
+const isPassing = (target: Target | null): boolean => target?.kind === 'option' || target?.kind === 'button'
+
 /**
- * Whether a press only is the second half of a double click on a row whose list the first half has opened: in a small
- * window the list can come to lie under the pointer, and must not take what happens to be there.
+ * Whether a press only is the second half of a double click whose first half has opened or closed something: a list, or
+ * the question about one of its entries. What lies under the pointer now, that or the row below it, is not meant.
  */
 export const isSecondHalf = (now: Press, before: Press | null): boolean =>
-  before !== null && now.target?.kind === 'option' && before.target?.kind !== 'option' && now.at - before.at < SAME_CLICK && isSameSpot(now, before)
+  before !== null && (isPassing(now.target) || isPassing(before.target)) && now.target?.kind !== before.target?.kind && now.at - before.at < SAME_CLICK && isSameSpot(now, before)
 
 /** The pointer the place asks for. */
 export function cursorFor(area: HitArea | null): 'default' | 'pointer' | 'grab' | 'text' {

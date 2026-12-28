@@ -74,7 +74,7 @@ export function findPage(document: Document): Page {
     },
     question: {
       dialog: find('question', HTMLElement), text: find('question-text', HTMLElement),
-      answers: { once: find('question-once', HTMLButtonElement), no: find('question-no', HTMLButtonElement) },
+      answers: { once: find('question-once', HTMLButtonElement), always: find('question-always', HTMLButtonElement), no: find('question-no', HTMLButtonElement) },
     },
     message: find('message', HTMLElement),
     radar,

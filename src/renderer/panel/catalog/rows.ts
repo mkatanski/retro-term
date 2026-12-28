@@ -85,8 +85,14 @@ export interface ButtonRow extends RowBase {
   readonly index: number
 }
 
+/** The servers that are not asked about (REMOTE-25). No setting: main keeps them, and here they can only be taken off. */
+export interface ServersRow extends RowBase {
+  readonly kind: 'list'
+  readonly key: 'servers'
+}
+
 /** A value out of a list too long for a scale: it opens in a drawer below the row. */
-export type ListRow = ShellRow | ButtonRow
+export type ListRow = ShellRow | ButtonRow | ServersRow
 
 export type Row = SliderRow | ChoiceRow | SwitchRow | ActionRow | ShortcutRow | InfoRow | ListRow
 export type RowKind = Row['kind']
@@ -178,7 +184,8 @@ export const ROWS: readonly Row[] = [
   toggle('clipboardWrite', ['programs', 2], text('PROGRAMS MAY COPY', 'Programs may copy')),
   toggle('pictureFiles', ['programs', 2], text('PICTURES FROM FILES', 'Pictures from files')),
   toggle('api', ['programs', 2], text('PROGRAM INTERFACE', 'Program interface')),
-  choice('remotePrograms', ['programs', 2], text('REMOTE PROGRAMS', 'Remote programs'), REMOTE_PROGRAMS, ['ASK', 'OFF'], ['Ask', 'Off'], 'api'),
+  choice('remotePrograms', ['programs', 2], text('REMOTE PROGRAMS', 'Remote programs'), REMOTE_PROGRAMS, ['ASK', 'TRUSTED', 'OFF'], ['Ask', 'Trusted', 'Off'], 'api'),
+  { ...base('trusted-servers', ['programs', 2], text('TRUSTED SERVERS', 'Trusted servers')), kind: 'list', key: 'servers' },
   toggle('scripting', ['programs', 2], text('APPLESCRIPT', 'AppleScript')),
 
   ...DEFAULT_BUTTONS.map((_, index) => buttonRow(index)),

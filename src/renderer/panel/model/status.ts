@@ -5,7 +5,7 @@ import { capsText } from '../catalog/caps'
 import { entriesOf, isShellGone } from '../catalog/lists'
 import { rowOf, rowsOfPage, type PageId, type Row } from '../catalog/rows'
 import { baseName, changesOf, choiceIndex, idleReason, isChanged, sliderValue, uptimeText, type Machine } from '../catalog/values'
-import { BUTTON_HELP, IDLE_HELP, KEY_STATE_HELP, RECORDER_HELP, SCRIPTING_HELP, SHELL_HELP } from '../catalog/words'
+import { BUTTON_HELP, IDLE_HELP, KEY_STATE_HELP, RECORDER_HELP, SCRIPTING_HELP, SERVERS_HELP, SHELL_HELP } from '../catalog/words'
 import { findResults, focusedRow } from '../layout'
 import type { PanelState, PickerState, RecorderState } from './state'
 
@@ -18,8 +18,9 @@ export function helpOf(row: Row, state: PanelState): string {
   if (row.id === 'key-state') return KEY_STATE_HELP[state.dropDown]
   if (row.id === 'drop-down-key' && state.dropDown === 'taken') return TAKEN
   if (row.id === 'shell' && isShellGone(state.settings, state.shells)) return SHELL_HELP.gone
+  if (row.id === 'trusted-servers' && state.servers.length === 0) return SERVERS_HELP.empty
   if (row.id === 'scripting' && !state.hasScripting) return SCRIPTING_HELP.missing
-  if (row.id === 'restore' && changesOf(state.settings).length === 0) return 'Nothing differs from the factory.'
+  if (row.id === 'restore' && changesOf(state.settings, state.servers).length === 0) return 'Nothing differs from the factory.'
   return row.help
 }
 
@@ -28,7 +29,7 @@ export const pageIsWrong = (page: PageId, state: PanelState): boolean =>
   (page === 'window' && state.dropDown === 'taken') || (page === 'programs' && isShellGone(state.settings, state.shells))
 
 export const changedOnPage = (page: PageId, state: PanelState): number =>
-  rowsOfPage(page).filter((row) => isChanged(row, state.settings)).length
+  rowsOfPage(page).filter((row) => isChanged(row, state.settings, state.servers)).length
 
 const stopName = (id: string, state: PanelState): string => {
   const row = rowOf(id)
@@ -76,10 +77,11 @@ const recorderStatus = ({ mode, owner }: RecorderState): string =>
   (mode === 'taken' && owner !== null ? `${commandInfo(owner).label.toUpperCase()} has this shortcut. Move it?` : RECORDER_HELP)
 
 /** What the marked entry would do. */
-function pickerStatus({ settings, shells }: PanelState, { row: id, marked, writing }: PickerState): string {
+function pickerStatus({ settings, shells, servers }: PanelState, { row: id, marked, writing, asking }: PickerState): string {
+  if (asking !== null) return SERVERS_HELP.asking
   if (writing !== null) return BUTTON_HELP.writing
   const row = rowOf(id)
-  return row?.kind === 'list' ? entriesOf(row, settings, shells)[marked]?.help ?? '' : ''
+  return row?.kind === 'list' ? entriesOf(row, settings, shells, servers)[marked]?.help ?? '' : ''
 }
 
 /**

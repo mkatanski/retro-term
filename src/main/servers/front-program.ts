@@ -6,7 +6,11 @@ export interface FrontProgram {
   readonly pid: number
   /** With the number it tells one process from all others: numbers are given out again. */
   readonly startedAt: string
-  /** What was typed to start it, when it is an ssh that nobody but a shell has started; else null. */
+  /**
+   * What was typed to start it, when it is an ssh of the user that nobody but a shell has started and nobody else shares
+   * the terminal with; else null. One that runs as somebody else, behind sudo, has another configuration and other known
+   * hosts (REMOTE-21).
+   */
   readonly ssh: string | null
 }
 
@@ -14,11 +18,12 @@ export const isSameProgram = (one: FrontProgram | null, other: FrontProgram | nu
   one !== null && one.pid === other?.pid && one.startedAt === other.startedAt
 
 /** For all processes of one terminal. */
-export const FRONT_COLUMNS = 'pid=,ppid=,pgid=,tpgid=,stat=,lstart=,ucomm=,args='
-const LINE = /^ *(\d+) +(\d+) +(\d+) +(\d+) +(\S+) +(\S+ +\S+ +\S+ +[\d:]+ +\d{4}) +(.{16}) (.*)$/s
+export const FRONT_COLUMNS = 'pid=,uid=,ppid=,pgid=,tpgid=,stat=,lstart=,ucomm=,args='
+const LINE = /^ *(\d+) +(\d+) +(\d+) +(\d+) +(\d+) +(\S+) +(\S+ +\S+ +\S+ +[\d:]+ +\d{4}) +(.{16}) (.*)$/s
 
 interface Process {
   readonly pid: number
+  readonly user: number
   readonly parent: number
   readonly startedAt: string
   readonly name: string
@@ -28,17 +33,17 @@ interface Process {
 const isSsh = ({ name, args }: Process): boolean => name === 'ssh' && /^(?:\S*\/)?ssh /.test(args)
 
 /**
- * Reads it from what `ps` has printed about the terminal of the shell `shellPid`. Null while a shell waits at its prompt,
+ * Reads it from what `ps` has printed about the terminal of the shell `shellPid`; `user` is the number of ours. Null while a shell waits at its prompt,
  * in tmux, and where two ssh run side by side. An ssh counts for itself, also in a script: a yes for one server is none
  * for the next.
  */
-export function programOnTerminal(output: string, shellPid: number): FrontProgram | null {
+export function programOnTerminal(output: string, shellPid: number, user: number): FrontProgram | null {
   const front = new Map<number, Process>()
   for (const line of output.split('\n')) {
-    const [, pid, parent, group, foreground, state = '', startedAt = '', name = '', args = ''] = LINE.exec(line) ?? []
+    const [, pid, owner, parent, group, foreground, state = '', startedAt = '', name = '', args = ''] = LINE.exec(line) ?? []
     // Z: it has ended, but its parent has not asked how.
     if (pid === undefined || group !== foreground || state.startsWith('Z')) continue
-    front.set(Number(pid), { pid: Number(pid), parent: Number(parent), startedAt: startedAt.replace(/ +/g, ' '), name: name.trimEnd(), args })
+    front.set(Number(pid), { pid: Number(pid), user: Number(owner), parent: Number(parent), startedAt: startedAt.replace(/ +/g, ' '), name: name.trimEnd(), args })
   }
   if (front.has(shellPid) || [...front.values()].some(({ name }) => MULTIPLEXERS.has(name))) return null
 
@@ -57,5 +62,7 @@ export function programOnTerminal(output: string, shellPid: number): FrontProgra
   // Side by side, as in a script with a tunnel, either of them may be asking.
   if (program === undefined || another !== undefined) return null
   const { pid, startedAt, args } = program
-  return { pid, startedAt, ssh: program === ssh && above(ssh).every(isOpener) ? args : null }
+  /** Whoever else is there reads and writes the same terminal, and may be the one that asks. */
+  const isAlone = (one: Process): boolean => [...front.values()].every((other) => other === one || above(one).includes(other) || above(other).includes(one))
+  return { pid, startedAt, ssh: program === ssh && program.user === user && above(ssh).every(isOpener) && isAlone(ssh) ? args : null }
 }

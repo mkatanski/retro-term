@@ -6,11 +6,12 @@ import type { TextClipboard } from '../clipboard/clipboard'
 import type { PtyManager } from '../pty/pty-manager'
 import type { ReadPictureFile } from '../pictures/read-picture-file'
 import { parseScriptAnswer } from '../scripting/parse-answer'
+import type { TrustedServers } from '../servers'
 import type { SecureInput } from '../secure-input/secure-input'
 import type { SettingsStore } from '../settings/settings-store'
 import {
   isCallCount, isCharCount, isDockProgress, isId, isLink, isText, parseApiAnswer, parseApiNotice, parseOpenChannels, parsePictureRequest, parsePopUp, parseSize, parseSpawnOptions,
-  parseStreamHeard, parseVerdict, parseWindowCommand,
+  parseForgotten, parseStreamHeard, parseVerdict, parseWindowCommand,
 } from './validate'
 
 /** The part of `ipcMain` this app uses. */
@@ -44,6 +45,8 @@ export interface IpcServices {
   readonly secureInput: Pick<SecureInput, 'show' | 'touched' | 'toggle'>
   readonly api: { readonly answer: (answer: ApiAnswer) => void; readonly notify: (notice: ApiNotice) => void }
   readonly stream: Pick<StreamDesk, 'hear' | 'answer' | 'takeBack'>
+  /** The page may see who is trusted and take one off. Putting one there is not for it to say. */
+  readonly trusted: Pick<TrustedServers, 'list' | 'forget'>
   readonly onScriptAnswer: (answer: ScriptAnswer) => void
 }
 
@@ -87,6 +90,7 @@ export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: E
     // Whatever it was, the text goes on.
     return isId(session) && heard !== null ? stream.hear(session, heard) : undefined
   })
+  answer(IPC.remoteTrusted, () => services.trusted.list)
   answer(IPC.dropDownState, () => dropDownState())
   answer(IPC.secureInputToggle, () => secureInput.toggle())
   answer(IPC.settingsGet, () => settings.get())
@@ -160,6 +164,7 @@ export function registerIpc<Event>(ipc: IpcEndpoint<Event>, isTrusted: (event: E
   deliver(IPC.apiAnswer, parseApiAnswer, api.answer)
   deliver(IPC.apiNotice, parseApiNotice, api.notify)
   deliver(IPC.scriptAnswer, parseScriptAnswer, services.onScriptAnswer)
+  deliver(IPC.remoteForget, parseForgotten, (server) => { services.trusted.forget(server) })
   receive(IPC.remoteAnswer, (question, value) => {
     const verdict = parseVerdict(value)
     if (!isCharCount(question) || verdict === null) return false

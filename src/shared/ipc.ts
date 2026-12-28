@@ -1,4 +1,4 @@
-import type { ApiAnswer, ApiNotice, ApiRequest, RemoteQuestion, RemoteVerdict, StreamHeard } from './api'
+import type { ApiAnswer, ApiNotice, ApiRequest, RemoteHolder, RemoteQuestion, RemoteVerdict, StreamHeard, TrustedServer } from './api'
 import type { CommandId, MenuCommand } from './commands'
 import type { ScriptAnswer, ScriptRequest } from './scripting'
 import type { Settings } from './settings'
@@ -55,6 +55,10 @@ export const IPC = {
   remoteAnswer: 'remote:answer',
   remoteLights: 'remote:lights',
   remoteTakeBack: 'remote:take-back',
+  remoteBegun: 'remote:begun',
+  remoteTrusted: 'remote:trusted',
+  remoteTrustedChanged: 'remote:trusted-changed',
+  remoteForget: 'remote:forget',
   scriptRequest: 'script:request',
   scriptAnswer: 'script:answer',
 } as const
@@ -331,6 +335,13 @@ export interface RetroTermBridge {
     onLights(listener: (sessions: readonly string[]) => void): Unsubscribe
     /** Whoever works it in this channel is to let go at once. */
     takeBack(session: string): void
+    /** A program on a trusted server has the monitor, and nobody was asked (REMOTE-24). */
+    onBegun(listener: (holder: RemoteHolder) => void): Unsubscribe
+    /** The servers that are not asked about, the oldest first. Main alone puts one there. */
+    trusted(): Promise<readonly TrustedServer[]>
+    onTrusted(listener: (servers: readonly TrustedServer[]) => void): Unsubscribe
+    /** Takes one off that list, by its `id`, or all. Counts at once, also for what has the monitor (REMOTE-25). */
+    forget(server: number | 'all'): void
   }
   /** Scripts of the user (SCRIPT-02). Main has checked who they are and what they want; one request at a time. */
   readonly script: {

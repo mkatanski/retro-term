@@ -14,6 +14,7 @@ interface Desk {
   readonly ran: PanelAction[]
   readonly captured: boolean[]
   readonly copied: string[]
+  readonly forgotten: (number | 'all')[]
   closes: number
   changes: number
   calling: number[]
@@ -34,7 +35,7 @@ function bench(start: Partial<Settings> = {}, window = { width: 1283, height: 86
   const root = document.createElement('div')
   document.body.append(root)
   const layout = computeLayout(window)
-  const desk: Desk = { root, settings: { ...DEFAULT_SETTINGS, ...start }, t: 100, ran: [], captured: [], copied: [], closes: 0, changes: 0, calling: [], load: 0.25, notice: '', clipboard: '', escaped: [] }
+  const desk: Desk = { root, settings: { ...DEFAULT_SETTINGS, ...start }, t: 100, ran: [], captured: [], copied: [], forgotten: [], closes: 0, changes: 0, calling: [], load: 0.25, notice: '', clipboard: '', escaped: [] }
   const made: Bench = Object.assign(desk, {
     panel: createSettingsPanel({
       root,
@@ -49,6 +50,7 @@ function bench(start: Partial<Settings> = {}, window = { width: 1283, height: 86
       },
       run: (action) => desk.ran.push(action),
       captureShortcut: (on) => desk.captured.push(on),
+      forget: (server) => desk.forgotten.push(server),
       copy: (text) => desk.copied.push(text),
       paste: () => Promise.resolve(made.clipboard),
       facts: () => ({ version: '0.2.0', electron: '45.8.2', chrome: '156.0', gpu: 'Apple M3', shell: '/bin/zsh', openChannels: 3, runningChannels: 3, calling: desk.calling, startedAt: 0, terminal: { cols: 83, rows: 16 }, notice: desk.notice }),
@@ -523,6 +525,30 @@ describe('PANEL-15 the lists and the text of a key on the hidden page', () => {
     expect([made.settings.shell, byRole(made, 'combobox', 'Shell')[0]?.textContent]).toEqual(['/bin/dash', 'dash, /bin/dash'])
     made.panel.setShells({ system: '/bin/zsh', shells: [{ path: '/bin/zsh', name: 'zsh', integrated: true }] })
     expect(byRole(made, 'combobox', 'Shell')[0]?.textContent).toBe('dash, gone, /bin/dash')
+  })
+
+  it('REMOTE-25 lists the trusted servers it was told, and asks main to forget the one that goes', () => {
+    const made = opened()
+    press(made, pageKey('programs'))
+    const row = (): HTMLElement | null => made.root.querySelector<HTMLElement>('[data-row="trusted-servers"]')
+    expect([row()?.textContent, byRole(made, 'combobox', 'Trusted servers').length]).toEqual(['Trusted serversNone', 0])
+    const servers = [{ id: 3, name: 'ada@harbour.example', since: '2026-12-28' }, { id: 5, name: 'ada@far.example:2222', since: '2027-01-02' }]
+    made.panel.setServers(servers)
+    const box = byRole(made, 'combobox', 'Trusted servers')[0]
+    expect([box?.textContent, box?.getAttribute('data-changed')]).toEqual(['2 servers', 'true'])
+    box?.click()
+    expect(byRole(made, 'option').map((option) => option.textContent)).toEqual(['ada@harbour.example, since 28 DEC 2026', 'ada@far.example:2222, since 2 JAN 2027', 'All of them'])
+    byRole(made, 'option')[1]?.click()
+    expect([byRole(made, 'alertdialog', 'Remove ada@far.example:2222?').length, focusedName(), made.forgotten]).toEqual([1, 'button Remove it', []])
+    made.t += 1
+    buttons(made, 'Remove it')[0]?.click()
+    expect(made.forgotten).toEqual([5])
+    // It goes when main says so.
+    expect(byRole(made, 'option')).toHaveLength(3)
+    made.panel.setServers(servers.slice(0, 1))
+    expect(byRole(made, 'option').map((option) => option.textContent)).toEqual(['ada@harbour.example, since 28 DEC 2026', 'All of them'])
+    made.panel.setServers([])
+    expect([byRole(made, 'listbox').length, row()?.textContent]).toEqual([0, 'Trusted serversNone'])
   })
 
   it('writes the text in a real input that has the focus, with every letter there is', () => {

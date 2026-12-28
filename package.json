@@ -33,7 +33,7 @@
     "pictures": "node scripts/pictures/pictures.mjs",
     "dist": "electron-vite build && node scripts/build-native.mjs && electron-builder --mac dir --publish never --config electron-builder.yml",
     "dist:zip": "electron-vite build && node scripts/build-native.mjs && electron-builder --mac zip --publish never --config electron-builder.yml",
-    "try:remote": "electron-vite build && node scripts/remote/try.mjs",
+    "try:remote": "electron-vite build && node scripts/build-native.mjs && node scripts/remote/try.mjs",
     "check:app": "node scripts/check-app.mjs",
     "check:sdk": "node scripts/check-sdk.mjs"
   },

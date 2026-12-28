@@ -1,5 +1,5 @@
 import { CellFlag, type CellGrid, type CursorState } from '../contracts/cell-grid'
-import { composeNote, composePanel, controlLines, drawPanel, panelRow } from './osd-panel'
+import { composeLines, composeNote, composePanel, controlLines, drawPanel, panelRow } from './osd-panel'
 
 /** Full strength for this long after the last change, then a short dim tail (FX-06). */
 const HOLD_SECONDS = 1.5
@@ -19,6 +19,8 @@ export interface Osd {
   readonly offer: (label: string, value: number | string, t: number) => boolean
   /** Anything else worth telling, such as "CHANNEL 2" or "COIL IS HOT". `seconds`: until it is gone, when that matters. */
   notice(text: string, t: number, seconds?: number): void
+  /** Something of which no word may be lost: `linesFor` puts it into lines of so many cells at most. */
+  tell(text: string, linesFor: (cols: number) => readonly string[], t: number, seconds: number): void
   /** Takes back the last thing told: it no longer holds. */
   clear(): void
   /** Shows this whenever there is nothing newer to tell, until it is null (LINK-03). */
@@ -84,6 +86,9 @@ export function createOsd(): Osd {
     },
     notice(text, t, seconds = HOLD_SECONDS + FADE_SECONDS) {
       say(text, [text], t, seconds - FADE_SECONDS)
+    },
+    tell(text, linesFor, t, seconds) {
+      message = { text, compose: (grid) => composeLines(linesFor, grid), fadesAt: t + seconds - FADE_SECONDS, isOwn: true }
     },
     clear() {
       message = null

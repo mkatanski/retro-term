@@ -3,7 +3,7 @@ import { accelerator, capsText } from '../catalog/caps'
 import { rowOf } from '../catalog/rows'
 import { restoreSummary, shortcutOf } from '../catalog/values'
 import type { ButtonId } from './events'
-import type { PanelState, RecorderState } from './state'
+import type { AskingState, PanelState, RecorderState } from './state'
 
 export interface DrawerButton {
   readonly id: ButtonId
@@ -64,14 +64,33 @@ export function recorderWords(state: PanelState): DrawerWords | null {
   }
 }
 
-export function restoreWords({ restore, settings }: PanelState): DrawerWords | null {
+export function restoreWords({ restore, settings, servers }: PanelState): DrawerWords | null {
   if (restore === null) return null
   return {
-    name: 'Restore factory settings?', prompt: null, caps: null, lines: [restoreSummary(settings)],
+    name: 'Restore factory settings?', prompt: null, caps: null, lines: [restoreSummary(settings, servers)],
     buttons: [
       { id: 'keep', key: null, text: 'KEEP MINE', chosen: restore.choice === 'keep' },
       { id: 'restore', key: null, text: 'RESTORE', chosen: restore.choice === 'restore' },
     ],
+  }
+}
+
+/** Letters of a server that a line of the narrowest drawer has room for. Its end says whose it is. */
+const SERVER_COLS = 34
+const endOf = (name: string): string => (name.length <= SERVER_COLS ? name : `…${name.slice(1 - SERVER_COLS)}`)
+
+/** Before a server goes off the list of the trusted ones. */
+export function askingWords({ picker, servers }: PanelState): DrawerWords | null {
+  const asking = picker?.asking ?? null
+  if (asking === null) return null
+  const isAll = asking.server === 'all'
+  const name = servers.find(({ id }) => id === asking.server)?.name ?? ''
+  const button = (id: AskingState['choice'], text: string): DrawerButton => ({ id, key: null, text, chosen: asking.choice === id })
+  return {
+    name: isAll ? 'Remove all servers?' : `Remove ${name}?`, prompt: null, caps: null,
+    lines: [isAll ? 'All of them have to ask again.' : `${endOf(name)} has to ask again.`],
+    // The one that has the focus at first stands first.
+    buttons: isAll ? [button('keep', 'KEEP THEM'), button('remove', 'REMOVE ALL')] : [button('remove', 'REMOVE IT'), button('keep', 'KEEP IT')],
   }
 }
 
@@ -88,4 +107,4 @@ export function writingWords({ picker }: PanelState): DrawerWords | null {
   }
 }
 
-export const drawerWords = (state: PanelState): DrawerWords | null => recorderWords(state) ?? restoreWords(state) ?? writingWords(state)
+export const drawerWords = (state: PanelState): DrawerWords | null => recorderWords(state) ?? restoreWords(state) ?? askingWords(state) ?? writingWords(state)

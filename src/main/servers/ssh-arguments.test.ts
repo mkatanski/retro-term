@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readSshArguments } from './ssh-arguments'
+import { readSshArguments, repeatArguments } from './ssh-arguments'
 
 const read = (args: string): unknown => readSshArguments(args)
 const sure = (...list: readonly string[]): object => ({ list, ifThere: [] })
@@ -23,7 +23,13 @@ describe('REMOTE-20 the arguments of an ssh, as ps tells them', () => {
   })
 
   it('leaves out what would write, listen or wait', () => {
-    expect(read('ssh -v -N -f -L 8080:localhost:80 -D 1080 -S none -e none harbour')).toEqual(sure('harbour'))
+    expect(read('ssh -v -N -f -L 8080:localhost:80 -D 1080 -e none harbour')).toEqual(sure('harbour'))
+  })
+
+  it('REMOTE-21 keeps -S, which leads into the connection of another ssh, or with none away from it', () => {
+    expect(read('ssh -v -N -S none -e none harbour')).toEqual(sure('-S', 'none', 'harbour'))
+    expect(read('ssh -S /tmp/shared harbour')).toEqual(sure('-S', '/tmp/shared', 'harbour'))
+    expect(read('ssh -tS~/shared harbour')).toEqual(sure('-S', '~/shared', 'harbour'))
   })
 
   it('is sure of a path in front of a command only when there is such a file, for it may have had a space', () => {
@@ -41,5 +47,17 @@ describe('REMOTE-20 the arguments of an ssh, as ps tells them', () => {
     ['ssh -i keys/id harbour play', 'a path that nobody can look for'], ['my ssh harbour', 'another program'], ['sshfs harbour', 'another program'],
   ])('is not sure of "%s": %s', (args) => {
     expect(read(args)).toBeNull()
+  })
+})
+
+describe('REMOTE-21 the arguments of an ssh, as the kernel has them, for ssh -G', () => {
+  it.each([
+    [['-tp2222', 'harbour', '-l', 'ada', 'play', '-v', '-E', 'x'], ['-t', '-p', '2222', 'harbour', '-l', 'ada', 'play', '-v', '-E', 'x']],
+    [['-qvE', '/log', 'harbour', '-y', '--', '-v', 'x'], ['harbour', '--', '-v', 'x']],
+    // Behind -- everything after the server is the command.
+    [['--', 'harbour', '-v', '-E', 'x'], ['--', 'harbour', '-v', '-E', 'x']],
+    [['-P', 'x ada@harbour.example', '', 'evil.example'], ['-P', 'x ada@harbour.example', '', 'evil.example']],
+  ])('%j', (args, list) => {
+    expect(repeatArguments(args)?.list).toEqual(list)
   })
 })

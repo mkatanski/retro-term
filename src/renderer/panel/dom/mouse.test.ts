@@ -179,6 +179,27 @@ describe('PANEL-05 the mouse elsewhere', () => {
     expect([made.player.state.picker, made.player.settings.buttons[1]]).toEqual([null, { command: 'find-next' }])
   })
 
+  it('REMOTE-25 a double click on a server asks, however slow it is, and takes nothing off', () => {
+    const servers = Array.from({ length: 5 }, (_, index) => ({ id: index + 1, name: `ada@harbour-${index}.example`, since: '2026-12-28' }))
+    let hits = 0
+    for (const [cols, rows] of [[58, 12], [78, 17], [106, 21]] as const) {
+      for (let index = 0; index < servers.length; index += 1) {
+        const made = bench(playerAt(cols, rows).send({ type: 'servers', servers }).press(pageKey('programs')).send({ type: 'focus', row: 'trusted-servers' }).press('Enter'))
+        const entry = made.area((target) => target.kind === 'option' && target.index === index)
+        const [x, y] = [entry.x + entry.width * 0.12, middle(entry)[1]]
+        made.mouse('pointerdown', x, y)
+        const remove = made.area((target) => target.kind === 'button' && target.button === 'remove')
+        if (x >= remove.x && x < remove.x + remove.width && y >= remove.y && y < remove.y + remove.height) hits += 1
+        // Longer than the question itself waits, and still one double click.
+        made.player.wait(0.4)
+        made.mouse('pointerdown', x, y)
+        expect([made.player.state.picker?.asking?.server, made.player.effects], `${cols} columns, server ${index + 1}`).toEqual([index + 1, []])
+      }
+    }
+    // Else this would show nothing.
+    expect(hits).toBeGreaterThan(0)
+  })
+
   it('PANEL-15 opens a list with a double click and takes nothing with its second half', () => {
     for (const [cols, rows] of [[58, 12], [106, 21]] as const) {
       const made = bench(playerAt(cols, rows).press(pageKey('buttons')))

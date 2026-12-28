@@ -28,6 +28,7 @@ import { explainRefusedStart } from './refused-start'
 import { readRunMode } from './run-mode'
 import { receiveAppleEvents } from './scripting/apple-events'
 import { SettingsStore } from './settings/settings-store'
+import { dayOf, TrustedServers } from './servers'
 import { createSharedPictureReader } from './shared-memory/read-shared-picture'
 import { installShellIntegration } from './shell-integration/install'
 import { installCommands, pathWith } from './shell-integration/install-commands'
@@ -93,7 +94,11 @@ function start(): void {
     },
   })
   api.turn(settings.get().api)
-  const stream = connectStream({ admit: api.admit, ptys: () => ptys, send: (channel, payload) => { send(channel, payload) }, secret: () => randomBytes(16).toString('hex') })
+  const trusted = new TrustedServers({ file: new JsonFile(join(userData, 'trusted-servers.json'), 0o600), today: () => dayOf(new Date()) })
+  const stream = connectStream({
+    admit: api.admit, ptys: () => ptys, send: (channel, payload) => { send(channel, payload) }, secret: () => randomBytes(16).toString('hex'), trusted,
+    startedAs: (pid) => addon?.startedAs(pid) ?? null,
+  })
   stream.applySettings(settings.get())
   const commands = installCommands([join(userData, 'shell-integration/bin'), join(homedir(), 'Library/Caches', basename(userData), 'bin')])
   const { username, shell: accountShell } = userInfo()
@@ -203,6 +208,7 @@ function start(): void {
     }),
     api,
     stream: stream.desk,
+    trusted,
     onScriptAnswer: services.scripting.answer,
   })
   settings.onChange((changed) => {

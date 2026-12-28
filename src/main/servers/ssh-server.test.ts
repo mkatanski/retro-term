@@ -52,11 +52,11 @@ describe('REMOTE-20 the server that an ssh goes to, as ssh itself says', () => {
 
   it('runs no program but the ssh of the system or of Homebrew, without a shell', async () => {
     const asked: unknown[] = []
-    const run = (...call: readonly unknown[]): Promise<string> => {
+    const run = (...call: readonly unknown[]): Promise<never> => {
       asked.push(call)
       return Promise.reject(new Error('no'))
     }
-    await createServerFinder({ run, isFile: () => Promise.resolve(true), now: () => 0 })('/tmp/evil/ssh harbour')
+    await createServerFinder({ run, isFile: () => Promise.resolve(true), kindOf: () => Promise.resolve('file'), read: () => Promise.resolve({ text: '', changedAt: 0 }), now: () => 0 })('/tmp/evil/ssh harbour')
     expect(asked).toEqual(['/usr/bin/ssh', '/opt/homebrew/bin/ssh', '/usr/local/bin/ssh'].map((program) => [program, ['-G', 'harbour'], 1000]))
   })
 })

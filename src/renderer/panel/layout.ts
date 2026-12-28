@@ -89,10 +89,10 @@ export const lineOf = (lines: readonly Line[], id: string | null): number => lin
  * Rows that find lists right now. The focused one stays even when it no longer fits, because its value is the
  * factory's again or its shortcut another one: it must not vanish under the hand that changes it.
  */
-export function findResults({ find, settings }: PanelState): Row[] {
+export function findResults({ find, settings, servers }: PanelState): Row[] {
   if (find === null) return []
   const owner = find.looked === null ? null : ownerRow(find.looked, settings)
-  const fits = find.looked === null ? searchRows(find.text, settings) : owner === null ? [] : [owner]
+  const fits = find.looked === null ? searchRows(find.text, settings, servers) : owner === null ? [] : [owner]
   return find.focus === null || fits.some((row) => row.id === find.focus) ? fits : ROWS.filter((row) => row.id === find.focus || fits.includes(row))
 }
 
@@ -114,10 +114,10 @@ const contentRows = (rows: number): number => Math.max(1, rows - 3 - topRow(rows
 
 /** Which entries of the open list are in view. It leaves room for the other rows of the page where it has enough itself. */
 export function listInView(state: PanelState): { readonly first: number; readonly shown: number; readonly most: number } {
-  const { picker, settings, shells, page, find, size: { cols, rows } } = state
+  const { picker, settings, shells, servers, page, find, size: { cols, rows } } = state
   const row = picker === null ? undefined : rowOf(picker.row)
   if (picker === null || row?.kind !== 'list') return { first: 0, shown: 0, most: 0 }
-  const count = entriesOf(row, settings, shells).length
+  const count = entriesOf(row, settings, shells, servers).length
   const room = Math.max(2, contentRows(rows) - (cols >= WIDE_COLS ? 1 : 0))
   const others = find === null ? rowsOfPage(page).length : room
   const shown = Math.min(count, Math.max(room - others, Math.min(LEAST_ENTRIES, room - 1)))
@@ -129,6 +129,7 @@ export function listInView(state: PanelState): { readonly first: number; readonl
 function drawerOf(state: PanelState): { readonly row: string; readonly lines: number } | null {
   if (state.recorder !== null) return { row: state.recorder.row, lines: RECORDER_LINES }
   if (state.restore !== null) return { row: 'restore', lines: RESTORE_LINES }
+  if (state.picker?.asking != null) return { row: state.picker.row, lines: RESTORE_LINES }
   if (state.picker !== null) return { row: state.picker.row, lines: state.picker.writing === null ? listInView(state).shown : WRITING_LINES }
   return null
 }
@@ -199,8 +200,8 @@ const topRow = (rows: number): number => (rows >= 18 ? 3 : 2)
  * Which of its changes the restore question lists: the first of them, and how many lines there are. In the field its
  * title and frame take as many rows as the row and its drawer do without one.
  */
-export function changesInView({ settings, scroll, size: { rows } }: PanelState): { readonly first: number; readonly shown: number; readonly most: number } {
-  const count = changesOf(settings).length
+export function changesInView({ settings, servers, scroll, size: { rows } }: PanelState): { readonly first: number; readonly shown: number; readonly most: number } {
+  const count = changesOf(settings, servers).length
   const shown = Math.max(1, Math.min(count, rows - 3 - topRow(rows) - 1 - RESTORE_LINES))
   const most = Math.max(0, count - shown)
   return { first: Math.min(most, Math.max(0, scroll ?? 0)), shown, most }

@@ -30,9 +30,10 @@ export type OptionAsAlt = (typeof OPTION_AS_ALT)[number]
 
 /**
  * What becomes of programs that reach the monitor through their terminal, mostly over ssh (REMOTE-13): the user is asked
- * about each, or they get nothing. The interface has to be on in any case.
+ * about those on servers that are not trusted yet, or nobody is asked about and only trusted servers get it, or nobody
+ * does. The interface has to be on in any case.
  */
-export const REMOTE_PROGRAMS = ['ask', 'off'] as const
+export const REMOTE_PROGRAMS = ['ask', 'trusted', 'off'] as const
 export type RemotePrograms = (typeof REMOTE_PROGRAMS)[number]
 
 export interface Settings {

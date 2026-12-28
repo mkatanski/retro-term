@@ -4,7 +4,7 @@ import type { Row } from '../catalog/rows'
 import { actionOf, changesOf, choiceIndex, factoryPatch, factoryShortcut, shortcutOf, sliderValue, withAction } from '../catalog/values'
 import { commit, say } from './change'
 import { out, type Out } from './events'
-import { openPicker } from './picker'
+import { askAboutAll, openPicker } from './picker'
 import { openRecorder } from './recorder'
 import type { PanelState } from './state'
 
@@ -48,17 +48,18 @@ export function activate(state: PanelState, row: Row, t: number): Out {
     case 'switch': return commit(state, { [row.key]: !state.settings[row.key] }, row.id, t)
     case 'choice': return setChoice(state, row, (choiceIndex(row, state.settings) + 1) % row.values.length, t)
     case 'shortcut': return out(openRecorder(state, row.id))
-    case 'list': return out(openPicker(state, row))
+    case 'list': return row.key === 'servers' && state.servers.length === 0 ? out(state) : out(openPicker(state, row))
     case 'info': return row.page === 'service' ? out(say(state, 'Copied all the lines.', t), { type: 'copy' }) : out(state)
     case 'action':
       if (row.action === 'degauss') return out(state, { type: 'run', action: 'degauss' })
-      if (row.action === 'restore') return changesOf(state.settings).length === 0 ? out(state) : out({ ...state, scroll: null, restore: { openedAt: t, choice: 'keep' } })
+      if (row.action === 'restore') return changesOf(state.settings, state.servers).length === 0 ? out(state) : out({ ...state, scroll: null, restore: { openedAt: t, choice: 'keep' } })
       return out(state, { type: 'close' }, { type: 'run', action: row.action })
   }
 }
 
 /** R: the factory value of the row. A shortcut that another command holds meanwhile is asked for, not taken. */
 export function reset(state: PanelState, row: Row, t: number): Out {
+  if (row.kind === 'list' && row.key === 'servers') return out(state.servers.length === 0 ? state : askAboutAll(state, row, t))
   if (row.kind !== 'shortcut') {
     const patch = factoryPatch(row, state.settings)
     return patch === null ? out(state) : commit(state, patch, row.id, t)

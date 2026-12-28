@@ -41,6 +41,16 @@ export interface AppleEvent {
 
 export type AppleReply = { readonly value: AppleValue } | { readonly error: { readonly number: number; readonly message: string } }
 
+/** How a process was started. */
+export interface ProcessStart {
+  /** The file, by the path that it was called with. */
+  readonly program: string
+  /** Without the name in front of them. `ps` shows them as one text, in which one with a space looks like two. */
+  readonly args: readonly string[]
+  /** When, in milliseconds on the clock of Date.now(). */
+  readonly at: number
+}
+
 /** The code in native/. It translates and decides nothing. */
 export interface NativeAddon {
   /** From now on events of these kinds, and all others in the dictionary, go to `listener` and wait for `answer`. Once. */
@@ -52,6 +62,8 @@ export interface NativeAddon {
   readSharedMemory(name: string, most: number): Uint8Array | null
   /** Whether there was one to take away. */
   unlinkSharedMemory(name: string): boolean
+  /** Null for a process that is gone, or belongs to somebody else. */
+  startedAs(pid: number): ProcessStart | null
 }
 
 /** Null when the app was built without it: everything else works all the same. */

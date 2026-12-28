@@ -8,8 +8,8 @@ export interface SshArguments {
 /** From the manual of OpenSSH 10. */
 const FLAGS = '1246AaCfGgKkMNnqsTtVvXxYy'
 const WITH_VALUE = 'BbcDEeFIiJLlmOoPpQRSWw'
-/** They say who, where and with which configuration. All others would write a file, listen on a port or wait. */
-const TELLING = '46FJloPp'
+/** They say who, where, with which configuration, and over whose connection (REMOTE-21). All others would write a file, listen on a port or wait. */
+const TELLING = '46FJloPpS'
 const PATHS = 'EFIiS'
 
 /** Values of these are one word, so what `ps` shows of them can be read. `ProxyCommand` and the like are whole commands. */
@@ -65,4 +65,58 @@ export function readSshArguments(args: string): SshArguments | null {
   // Without a command there is no word too many, and so none that was cut out of a path.
   if (!hasCommand) return { list, ifThere: [] }
   return paths.every((path) => path.startsWith('/')) ? { list, ifThere: paths } : null
+}
+
+export interface AskedAgain {
+  readonly list: readonly string[]
+  /** Something in the options is made of variables, which this app may not have. */
+  readonly hasVariables: boolean
+  /** A line feed or the like in an option could stand in the answer as a line of its own. */
+  readonly isPlain: boolean
+}
+
+/** They only say how much ssh tells, and where. */
+const TALKING = 'Gqvy'
+/** Whoever runs one of these is no ssh that somebody plays through. */
+const ELSEWHERE = 'OQV'
+
+/**
+ * The arguments of a running ssh, one by one, as `ssh -G` can take them. All of them, for the configuration may ask for
+ * the command and for the kind of session as well; but no log is to be written twice. Null for what cannot be asked again.
+ */
+export function repeatArguments(args: readonly string[]): AskedAgain | null {
+  const rest = [...args]
+  const list: string[] = []
+  let hasServer = false
+  let hasVariables = false
+  let isPlain = true
+  while (rest.length > 0) {
+    const word = rest.shift() ?? ''
+    if (word === '--' || word === '-' || !word.startsWith('-')) {
+      list.push(word)
+      // The first that is no option is the server, and options may follow it. The second begins the command, and so does
+      // whatever stands behind a server that has a -- before it.
+      const isLast = hasServer || word === '--'
+      hasServer ||= word !== '--' || rest.length > 0
+      if (isLast) list.push(...rest.splice(0))
+      continue
+    }
+    for (let at = 1; at < word.length; at += 1) {
+      const option = word.charAt(at)
+      if (ELSEWHERE.includes(option)) return null
+      if (FLAGS.includes(option)) {
+        if (!TALKING.includes(option)) list.push(`-${option}`)
+        continue
+      }
+      if (!WITH_VALUE.includes(option)) return null
+      const value = at + 1 < word.length ? word.slice(at + 1) : rest.shift()
+      // A path from the folder of that ssh leads somewhere else from here.
+      if (value === undefined || (option === 'F' && value !== 'none' && !value.startsWith('/'))) return null
+      hasVariables ||= value.includes('${')
+      isPlain &&= !/\p{Cc}/u.test(value)
+      if (option !== 'E') list.push(`-${option}`, value)
+      break
+    }
+  }
+  return hasServer ? { list, hasVariables, isPlain } : null
 }

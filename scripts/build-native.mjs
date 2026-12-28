@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 /**
  * Compiles native/ for both architectures into out/native/retro-term.node, or into the file that is named. What it can
- * do (AppleScript, pictures in shared memory) is an extra: without a compiler, or when it does not compile, the app is
+ * do (AppleScript, pictures in shared memory, how an ssh was started) is an extra: without a compiler, or when it does not compile, the app is
  * built and runs without it.
  */
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -36,4 +36,4 @@ function build() {
 }
 
 const problem = build()
-console.log(problem === null ? `Built ${target}` : `Without AppleScript and shared memory: ${problem}`)
+console.log(problem === null ? `Built ${target}` : `Without AppleScript, shared memory and servers that can be trusted: ${problem}`)

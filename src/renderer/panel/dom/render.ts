@@ -79,6 +79,8 @@ export class WidgetTree {
       if (item.children === undefined) {
         if (element.textContent !== (item.text ?? '')) element.textContent = item.text ?? ''
       } else {
+        // It was a text until now, which would be read out in front of them.
+        if (element.childNodes.length > element.childElementCount) element.textContent = ''
         children.forEach((child, index) => {
           if (element.children[index] !== child) element.insertBefore(child, element.children[index] ?? null)
         })

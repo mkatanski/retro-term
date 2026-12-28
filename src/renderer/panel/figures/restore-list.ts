@@ -53,7 +53,7 @@ function draw(plot: Plot, all: readonly Change[], first: number, asked: boolean)
 
 /** Everything a restore would change, from present to factory. */
 export function restoreList({ state, settings }: FigureInput): Figure {
-  const changes = changesOf(settings)
+  const changes = changesOf(settings, state.servers)
   const reading = changes.length === 0 ? 'NOTHING CHANGED' : changes.length === 1 ? '1 CHANGE' : `${changes.length} CHANGES`
   return { title: 'BACK TO THE FACTORY', reading, draw: (plot) => { draw(plot, changes, state.restore === null ? 0 : changesInView(state).first, state.restore !== null) } }
 }

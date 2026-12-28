@@ -6,6 +6,8 @@ import { PAGE_IDS, rowOf, ROWS, rowsOfPage } from './rows'
 import { changesOf, factoryPatch, idleReason, isChanged, restoreSummary, uptimeText, valueText } from './values'
 import { searchRows } from './search'
 
+const SERVERS = [{ id: 1, name: 'ada@harbour.example', since: '2026-12-28' }, { id: 4, name: 'ada@far.example:2222', since: '2027-01-02' }]
+
 const withButton = (index: number, action: ButtonAction): Settings =>
   ({ ...DEFAULT_SETTINGS, buttons: DEFAULT_SETTINGS.buttons.map((other, at) => (at === index ? action : other)) })
 
@@ -23,17 +25,35 @@ describe('the rows of the settings screen', () => {
   })
 
   it('PANEL-16 has a page for the shell, closing, the clipboard and the interface', () => {
-    expect(rowsOfPage('programs').map((row) => row.id)).toEqual(['shell', 'confirmClose', 'clipboardWrite', 'pictureFiles', 'api', 'remotePrograms', 'scripting'])
+    expect(rowsOfPage('programs').map((row) => row.id)).toEqual(['shell', 'confirmClose', 'clipboardWrite', 'pictureFiles', 'api', 'remotePrograms', 'trusted-servers', 'scripting'])
   })
 
   it('REMOTE-13 has a row for programs on other machines, which can do nothing while the interface is off', () => {
     const row = rowOf('remotePrograms')
     if (row?.kind !== 'choice') throw new Error('No choice')
-    expect([row.values, row.stops, row.stopNames]).toEqual([['ask', 'off'], ['ASK', 'OFF'], ['Ask', 'Off']])
+    expect([row.values, row.stops, row.stopNames]).toEqual([['ask', 'trusted', 'off'], ['ASK', 'TRUSTED', 'OFF'], ['Ask', 'Trusted', 'Off']])
     expect(valueText(row, DEFAULT_SETTINGS)).toBe('ASK')
     expect(isChanged(row, { ...DEFAULT_SETTINGS, remotePrograms: 'off' })).toBe(true)
     expect([idleReason(row, DEFAULT_SETTINGS), idleReason(row, { ...DEFAULT_SETTINGS, remotePrograms: 'off' }), idleReason(row, { ...DEFAULT_SETTINGS, api: false })]).toEqual([null, null, 'api'])
     for (const word of ['ssh', 'server', 'telnet', 'remote']) expect(searchRows(word, DEFAULT_SETTINGS).map(({ id }) => id), word).toContain('remotePrograms')
+  })
+
+  it('REMOTE-25 has a row for the servers that are trusted, which counts as changed while there is one', () => {
+    const row = rowOf('trusted-servers')
+    if (row?.kind !== 'list') throw new Error('No list')
+    expect([valueText(row, DEFAULT_SETTINGS), valueText(row, DEFAULT_SETTINGS, SERVERS.slice(0, 1)), valueText(row, DEFAULT_SETTINGS, SERVERS)]).toEqual(['NONE', '1 SERVER', '2 SERVERS'])
+    expect([isChanged(row, DEFAULT_SETTINGS), isChanged(row, DEFAULT_SETTINGS, SERVERS)]).toEqual([false, true])
+    // Main alone says who is trusted, so there is no patch that would.
+    expect(factoryPatch(row, DEFAULT_SETTINGS)).toBeNull()
+    for (const word of ['ssh', 'always', 'trusted', 'far.example']) expect(searchRows(word, DEFAULT_SETTINGS, SERVERS).map(({ id }) => id), word).toContain('trusted-servers')
+    expect(searchRows('far.example', DEFAULT_SETTINGS)).toEqual([])
+  })
+
+  it('REMOTE-25 FACTORY SETTINGS counts them: afterwards nobody is trusted', () => {
+    expect(changesOf(DEFAULT_SETTINGS, SERVERS).map(({ row, from, to }) => `${row.label}  ${from} > ${to}`)).toEqual(['TRUSTED SERVERS  2 SERVERS > NONE'])
+    expect(restoreSummary(DEFAULT_SETTINGS, SERVERS)).toBe('2 servers go.')
+    expect(restoreSummary({ ...DEFAULT_SETTINGS, glow: 0.1 }, SERVERS.slice(0, 1))).toBe('Puts 1 setting back. 1 server goes.')
+    expect(restoreSummary({ ...DEFAULT_SETTINGS, glow: 0.1, sound: true, shortcuts: { degauss: null } }, SERVERS)).toBe('Puts 2 settings, 1 shortcut back. 2 servers go.')
   })
 
   it('PANEL-18 has a page for selecting, pasting and typing', () => {

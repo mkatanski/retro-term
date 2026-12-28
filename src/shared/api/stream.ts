@@ -74,6 +74,28 @@ export interface RemoteQuestion {
   readonly session: string
   /** The server that the ssh in front goes to, as ssh says; null when it is no ssh, or there is any doubt. */
   readonly server: string | null
+  /** Whether the user may answer ALWAYS: only where nobody can doubt which server it is (REMOTE-21). */
+  readonly mayTrust: boolean
 }
-export const REMOTE_VERDICTS = ['once', 'no'] as const
+/** ALWAYS counts for the server, ONCE for the program in front. */
+export const REMOTE_VERDICTS = ['once', 'always', 'no'] as const
 export type RemoteVerdict = (typeof REMOTE_VERDICTS)[number]
+
+/** A server that is not asked about, as the settings show it. */
+export interface TrustedServer {
+  /** Given out by main. It is another one after a restart. */
+  readonly id: number
+  /** user@address:port. No two have the same. */
+  readonly name: string
+  /** The day of the ALWAYS, e.g. 2026-12-28. */
+  readonly since: string
+}
+
+/** A program on a trusted server has the monitor, and nobody was asked (REMOTE-24). */
+export interface RemoteHolder {
+  /** PtySession.id of the shell of its channel. */
+  readonly session: string
+  readonly server: string
+  /** The same for each light of one ssh, and never of two. The page names each once. */
+  readonly program: number
+}

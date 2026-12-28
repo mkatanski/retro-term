@@ -5,7 +5,7 @@ typedef struct {
   napi_callback run;
 } RTExport;
 
-/** What the main process can ask of macOS beyond Electron and Node (SCRIPT-01, IMG-12). It decides nothing. */
+/** What the main process can ask of macOS beyond Electron and Node (SCRIPT-01, IMG-12, REMOTE-21). It decides nothing. */
 NAPI_MODULE_INIT() {
   const RTExport all[] = {
     {"listen", RTListen},
@@ -13,6 +13,7 @@ NAPI_MODULE_INIT() {
     {"originOf", RTOriginOfProcess},
     {"readSharedMemory", RTReadSharedMemory},
     {"unlinkSharedMemory", RTUnlinkSharedMemory},
+    {"startedAs", RTStartedAs},
   };
   for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) {
     napi_value function;

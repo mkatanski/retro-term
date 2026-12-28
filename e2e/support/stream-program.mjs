@@ -1,16 +1,32 @@
 // The conversation of docs/PRD-remote.md, 4.1, by hand and without the client: for what a good program never does.
 //   node stream-program.mjs attack METHOD...   calls these methods and dies before it has read an answer
 //   node stream-program.mjs flood              sends as much as it can until ! is pressed
-import { setImmediate, setInterval } from 'node:timers'
+//   node stream-program.mjs record FILE        works the monitor, and leaves all that it has said in a file
+import { appendFileSync } from 'node:fs'
+import { setImmediate, setInterval, setTimeout } from 'node:timers'
 
 const ANSWER = /say:[\w-]+[^\w-]/
-const say = (text) => process.stdout.write(`\x1b]1979;${text}\x1b\\`)
 const [, , deed, ...methods] = process.argv
+const say = (text) => {
+  const sequence = `\x1b]1979;${text}\x1b\\`
+  if (deed === 'record') appendFileSync(methods[0], sequence)
+  process.stdout.write(sequence)
+}
 const call = (secret, id, method, params) => say(`call;${secret};${JSON.stringify({ jsonrpc: '2.0', id, method, params })}`)
 
 function attack(secret) {
   methods.forEach((method, id) => { call(secret, id, method) })
   process.kill(process.pid, 'SIGKILL')
+}
+
+/** Good calls with a good secret. Afterwards both are worth nothing. */
+function record(secret) {
+  call(secret, 1, 'monitor.set', { phosphor: 'green' })
+  setTimeout(() => {
+    say(`bye;${secret}`)
+    process.stdout.write('recorded\r\n')
+    process.exit(0)
+  }, 500)
 }
 
 function flood(secret) {
@@ -46,6 +62,7 @@ process.stdin.setRawMode(true).setEncoding('utf8').on('data', (text) => {
   if (!ANSWER.test(heard)) return
   heard = null
   if (deed === 'attack') attack(secret)
+  else if (deed === 'record') record(secret)
   else flood(secret)
 })
 say('hello;1')

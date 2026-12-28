@@ -4,7 +4,7 @@ import { commandInfo } from '@shared/commands'
 import { ariaShortcut, isModifier, spokenShortcut } from '../catalog/caps'
 import { chosenEntry, entriesOf } from '../catalog/lists'
 import { PAGE_IDS, pageName, rowOf, type ListRow, type Row } from '../catalog/rows'
-import { actionOf, changesOf, choiceIndex, factText, factoryText, idleReason, isChanged, shortcutOf, sliderValue } from '../catalog/values'
+import { actionOf, changesOf, choiceIndex, factText, factoryText, idleReason, isChanged, serversText, shortcutOf, sliderValue } from '../catalog/values'
 import { IDLE_HELP } from '../catalog/words'
 import type { Picture } from '../draw/draw'
 import type { HitArea, Target } from '../draw/surface'
@@ -67,7 +67,7 @@ function rowAttrs(row: Row, view: PanelView): Record<string, string> {
   return {
     id: rowElementId(row.id),
     'data-row': row.id,
-    ...(isChanged(row, settings) ? { 'data-changed': 'true' } : {}),
+    ...(isChanged(row, settings, view.state.servers) ? { 'data-changed': 'true' } : {}),
     ...(idle === null ? {} : { 'aria-description': IDLE_HELP[idle] }),
   }
 }
@@ -109,7 +109,7 @@ function rowWidget(row: Row, view: PanelView, find: Find, focused: boolean): Wid
       attrs: { ...attrs, role: 'switch', 'aria-label': row.name, 'aria-checked': String(settings[row.key]) },
     }
     case 'action': {
-      if (row.action === 'restore' && changesOf(settings).length === 0) return infoWidget(row, 'Nothing changed', attrs, box, focus)
+      if (row.action === 'restore' && changesOf(settings, state.servers).length === 0) return infoWidget(row, 'Nothing changed', attrs, box, focus)
       return { key: base.key, tag: 'button', box, focus, click: { type: 'activate', row: row.id }, attrs: { ...attrs, type: 'button', 'aria-label': row.name } }
     }
     case 'shortcut': {
@@ -124,6 +124,7 @@ function rowWidget(row: Row, view: PanelView, find: Find, focused: boolean): Wid
       }
     }
     case 'list': {
+      if (row.key === 'servers' && state.servers.length === 0) return infoWidget(row, sentence(serversText([])), attrs, box, focus)
       const open = state.picker?.row === row.id && state.picker.writing === null
       return {
         key: base.key, tag: 'div', box, focus, click: { type: 'activate', row: row.id }, text: listText(row, state),
@@ -135,7 +136,8 @@ function rowWidget(row: Row, view: PanelView, find: Find, focused: boolean): Wid
 }
 
 /** What the row is set to now, as read out: `Types git status`, `System (zsh)`, `fish, gone, /opt/fish`. */
-function listText(row: ListRow, { settings, shells }: PanelState): string {
+function listText(row: ListRow, { settings, shells, servers }: PanelState): string {
+  if (row.key === 'servers') return sentence(serversText(servers))
   if (row.key === 'buttons') return nameOf(actionOf(row, settings))
   return entriesOf(row, settings, shells)[chosenEntry(row, settings, shells)]?.name ?? ''
 }
@@ -187,26 +189,26 @@ function keyboardWidget(view: PanelView, find: Find): Widget[] {
 /** What a restore would change, line by line: drawn in the field, or in place of the facts. */
 const changeList = ({ state }: PanelView): Widget => ({
   key: 'changes', tag: 'div', box: null, attrs: { role: 'list', 'aria-label': 'Changes' },
-  children: changesOf(state.settings).map(({ row, from, to }): Widget => ({
+  children: changesOf(state.settings, state.servers).map(({ row, from, to }): Widget => ({
     key: `change:${row.id}`, tag: 'div', box: null, attrs: { role: 'listitem' }, text: `${row.name}: ${from}, factory ${to}`,
   })),
 })
 
 /** The open list of a row. The marked option has the keyboard, the selected one is what the row is set to. */
 function listbox({ state }: PanelView, find: Find): Widget[] {
-  const { picker, settings, shells } = state
+  const { picker, settings, shells, servers } = state
   const row = picker === null ? undefined : rowOf(picker.row)
-  if (row?.kind !== 'list' || picker?.writing !== null) return []
+  if (row?.kind !== 'list' || picker?.writing !== null || picker.asking !== null) return []
   const chosen = chosenEntry(row, settings, shells)
   return [{
     key: 'list', tag: 'div', box: find((target) => target.kind === 'drawer'),
     attrs: { role: 'listbox', id: LIST_ID, 'aria-label': row.name, 'data-list': row.id },
-    children: entriesOf(row, settings, shells).map(({ name, detail, group, help }, index): Widget => ({
+    children: entriesOf(row, settings, shells, servers).map(({ name, detail, group, help }, index): Widget => ({
       key: `option:${index}`, tag: 'div', box: find((target) => target.kind === 'option' && target.index === index), text: name,
       focus: index === picker.marked, click: { type: 'choose', index },
       attrs: {
         role: 'option', id: optionId(index), 'aria-selected': String(index === chosen), tabindex: index === picker.marked ? '0' : '-1',
-        'aria-description': row.key === 'shell' ? help : [group, detail === '' ? '' : `legend ${detail}`].filter((part) => part !== '').join(', '),
+        'aria-description': row.key !== 'buttons' ? help : [group, detail === '' ? '' : `legend ${detail}`].filter((part) => part !== '').join(', '),
       },
     })),
   }]

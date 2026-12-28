@@ -24,7 +24,7 @@ function boxOf(row: number, from: number, to: number, geometry: ScreenGeometry):
 }
 
 export function createQuestionDialog({ dialog, text, answers }: QuestionElements, onAnswer: (verdict: RemoteVerdict) => void): QuestionDialog {
-  const buttons = [['once', answers.once], ['no', answers.no]] as const
+  const buttons = [['once', answers.once], ['always', answers.always], ['no', answers.no]] as const
   for (const [verdict, button] of buttons) {
     // The keyboard stays with the program (REMOTE-11).
     button.addEventListener('mousedown', (event) => { event.preventDefault() })
@@ -41,7 +41,10 @@ export function createQuestionDialog({ dialog, text, answers }: QuestionElements
         const place = line.answers.find((answer) => answer.verdict === verdict)
         const box = place === undefined ? '' : boxOf(row, place.from, place.to, geometry)
         if (button.style.cssText !== box) button.style.cssText = box
-        if (button.disabled === isReady) button.disabled = !isReady
+        const isOffered = place !== undefined
+        if (button.hidden === isOffered) button.hidden = !isOffered
+        const isReadyFor = isReady && isOffered
+        if (button.disabled === isReadyFor) button.disabled = !isReadyFor
       }
       dialog.hidden = false
     },

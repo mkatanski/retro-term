@@ -39,7 +39,8 @@ export const HELP: Readonly<Record<string, string>> = {
   clipboardWrite: 'Programs may fill the clipboard, but never read it.',
   pictureFiles: 'Programs may show a picture by naming its file.',
   api: 'Programs may work the monitor and draw on it.',
-  remotePrograms: 'Programs on servers ask you first. OFF refuses all.',
+  remotePrograms: 'Servers ask you first. TRUSTED lets in only the list.',
+  'trusted-servers': 'All programs on these servers may work the monitor.',
   scripting: 'Scripts of apps may open, show and close channels.',
   button: 'What this key of the chassis does when it is pressed.',
   service: 'For a bug report. RETURN copies all the lines.',
@@ -57,6 +58,14 @@ export const SHELL_HELP = {
   gone: "This shell is gone, so channels start the system's.",
   /** Of a shell that gets no marks (SHELL-12). */
   plain: 'It runs, but the monitor does not see its commands.',
+} as const
+
+/** The list of trusted servers, and what its entries do. */
+export const SERVERS_HELP = {
+  empty: 'ALWAYS, the answer to a question, puts one here.',
+  entry: 'No program on this server asks. RETURN takes it off.',
+  all: 'Takes all of them off this list.',
+  asking: 'A light that comes from there goes out at once.',
 } as const
 
 /** Where no script can reach the app. */
@@ -88,6 +97,7 @@ export const WORDS: Readonly<Record<string, readonly string[]>> = {
   ligatures: ['font', 'arrows'],
   api: ['socket', 'game', 'sonar', 'sdk'],
   remotePrograms: ['ssh', 'server', 'telnet', 'game'],
+  'trusted-servers': ['ssh', 'always', 'host', 'game'],
   scripting: ['automation', 'osascript', 'script'],
   clipboardWrite: ['clipboard', 'osc 52'],
   confirmClose: ['quit', 'job'],

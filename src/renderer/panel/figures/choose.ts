@@ -26,7 +26,7 @@ import { plug } from './plug'
 import { prompt } from './prompt'
 import { question } from './question'
 import { raster } from './raster'
-import { remote } from './remote'
+import { remote, trustedServer } from './remote'
 import { restoreList } from './restore-list'
 import { scan } from './scan'
 import { script } from './script'
@@ -46,7 +46,7 @@ const BY_ROW: Readonly<Record<string, Maker>> = {
   callAfter: timeline, callPrograms: timeline, callDock: timeline,
   'drop-down-key': dropDown, 'key-state': dropDown, dropDownHides: dropDown,
   chassisSize: housing, compact: housing,
-  shell: prompt, confirmClose: question, clipboardWrite: clipboard, pictureFiles: pictureFile, api: plug, remotePrograms: remote, scripting: script,
+  shell: prompt, confirmClose: question, clipboardWrite: clipboard, pictureFiles: pictureFile, api: plug, remotePrograms: remote, 'trusted-servers': trustedServer, scripting: script,
   restore: restoreList,
 }
 

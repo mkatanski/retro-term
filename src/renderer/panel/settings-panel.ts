@@ -1,3 +1,4 @@
+import type { TrustedServer } from '@shared/api'
 import type { DropDownState, ShellList } from '@shared/ipc'
 import type { ChassisLayout } from '../chassis/layout'
 import type { CursorState } from '../contracts/cell-grid'
@@ -130,6 +131,7 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
         case 'copy-text': options.copy(effect.text); break
         case 'paste': paste(); break
         case 'close': options.onClose(); break
+        case 'forget': options.forget(effect.server); break
       }
     }
     syncCapture()
@@ -278,6 +280,9 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
     },
     setShells(shells: ShellList) {
       dispatch({ type: 'shells', shells, t: now() })
+    },
+    setServers(servers: readonly TrustedServer[]) {
+      dispatch({ type: 'servers', servers, t: now() })
     },
     settingsChanged(t) {
       heard(t)

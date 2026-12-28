@@ -1,6 +1,9 @@
+import { CHASSIS_SIZES, FONT_SIZES } from '@shared/settings'
 import { describe, expect, it } from 'vitest'
+import { CHASSIS_MODES, computeLayout, smallestWindow } from '../chassis/layout'
 import { CellFlag, createCellGrid } from '../contracts/cell-grid'
-import { composeQuestion, drawQuestion } from './question-line'
+import { computeGridMetrics } from '../gpu/text'
+import { composeQuestion, drawQuestion, holderLines } from './question-line'
 
 const rows = [106, 80, 74, 55, 40, 30, 20]
 
@@ -20,6 +23,46 @@ describe('REMOTE-10, REMOTE-12 the line of the question', () => {
       if (cols >= 40 && server !== null) expect(text).toContain(server.slice(-7))
       if (cols >= 55) expect(text).toContain('ASKS')
     }
+  })
+})
+
+describe('REMOTE-10 the line with ALWAYS', () => {
+  const answersOf = (server: string | null, cols: number): readonly string[] => {
+    const { text, answers } = composeQuestion(server, cols, true)
+    expect(answers.map(({ verdict }) => verdict)).toEqual(['once', 'always', 'no'])
+    return answers.map(({ from, to }) => text.slice(from, to))
+  }
+
+  it('has it between the two others, on key 2', () => {
+    expect(composeQuestion('ada@harbour.example', 80, true).text).toBe(' ada@harbour.example ASKS FOR THE MONITOR     1 ONCE   2 ALWAYS   3 NO ')
+    expect(answersOf('ada@harbour.example', 80)).toEqual([' 1 ONCE ', ' 2 ALWAYS ', ' 3 NO '])
+  })
+
+  it('gives up blanks, and then the numbers, before the name of the server is no name any more', () => {
+    expect(composeQuestion('ada@harbour.example', 58, true).text).toBe(' ada@harbour.example ASKS  1 ONCE   2 ALWAYS   3 NO ')
+    expect(composeQuestion('ada@harbour.example', 40, true).text).toBe(' …a@harbour.example 1 ONCE 2 ALWAYS 3 NO')
+    expect(composeQuestion('ada@harbour.example', 29, true).text).toBe(' …bour.example ONCE ALWAYS NO')
+  })
+
+  it('has room for all three and for the end of the name in the smallest window of every form, in every text size', () => {
+    const windows = CHASSIS_MODES.flatMap((mode) => CHASSIS_SIZES.map((size) => computeLayout(smallestWindow({ mode, size }), { mode, size })))
+    const widths = new Set(windows.flatMap(({ screen, scale }) => FONT_SIZES.flatMap((font) => [1, 2].map((dpr) => computeGridMetrics(screen, font, dpr, scale).cols))))
+    expect(Math.min(...widths)).toBeLessThan(35)
+    for (const cols of widths) {
+      const line = composeQuestion('somebody@a-server-with-a-long-name.example:2222', cols, true)
+      expect(line.text.length, String(cols)).toBeLessThanOrEqual(cols)
+      expect(answersOf('somebody@a-server-with-a-long-name.example:2222', cols).map((words) => words.replace(/[ \d]/g, ''))).toEqual(['ONCE', 'ALWAYS', 'NO'])
+      expect(line.text, String(cols)).toContain('ample:2222')
+    }
+  })
+})
+
+describe('REMOTE-24 whose light it is', () => {
+  it('names the server in one line, or in two where it is narrow, and never cuts what it says', () => {
+    expect(holderLines('ada@harbour.example', 60)).toEqual(['ada@harbour.example HAS THE MONITOR'])
+    expect(holderLines('ada@harbour.example', 25)).toEqual(['ada@harbour.example', 'HAS THE MONITOR'])
+    expect(holderLines('somebody@far.harbour.example:2222', 25)).toEqual(['…far.harbour.example:2222', 'HAS THE MONITOR'])
+    for (const cols of [25, 40, 100]) for (const line of holderLines('x'.repeat(300), cols)) expect(line.length).toBeLessThanOrEqual(cols)
   })
 })
 

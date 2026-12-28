@@ -2,11 +2,21 @@ import type { RemoteVerdict } from '@shared/api'
 import { CellFlag, type CellGrid } from '../contracts/cell-grid'
 import { put, write } from '../copy'
 
-/** The keys that answer, by their number on the chassis. 2 waits for ALWAYS (R2). */
-export const ANSWERS: readonly { readonly key: number; readonly verdict: RemoteVerdict; readonly legend: string }[] = [
+interface Answer {
+  /** Its number on the chassis. */
+  readonly key: number
+  readonly verdict: RemoteVerdict
+  readonly legend: string
+}
+
+const ANSWERS: readonly Answer[] = [
   { key: 1, verdict: 'once', legend: 'ONCE' },
+  { key: 2, verdict: 'always', legend: 'ALWAYS' },
   { key: 3, verdict: 'no', legend: 'NO' },
 ]
+
+/** What the user may answer: ALWAYS only where main has said so (REMOTE-21). */
+export const answersTo = (mayTrust: boolean): readonly Answer[] => ANSWERS.filter(({ verdict }) => mayTrust || verdict !== 'always')
 
 export interface QuestionLine {
   readonly text: string
@@ -25,22 +35,44 @@ const LEAST_NAME = 16
 /** The end of an address says whose it is, so what is too long loses its beginning. */
 const shorten = (name: string, room: number): string => (name.length <= room ? name : room < 2 ? '' : `…${name.slice(1 - room)}`)
 
+/** The answers, from the widest to the narrowest. */
+const CHIPS: readonly ((answer: Answer) => string)[] = [({ key, legend }) => ` ${key} ${legend} `, ({ key, legend }) => `${key} ${legend}`, ({ legend }) => legend]
+
+/** The first way to write the answers that leaves room for a name; whoever says ALWAYS has to see to whom. */
+function chipsFor(mayTrust: boolean, name: string, cols: number): readonly string[] {
+  const ways = CHIPS.map((write) => answersTo(mayTrust).map(write))
+  const [widest = []] = ways
+  if (!mayTrust) return widest
+  return ways.find((chips) => cols - chips.join(' ').length - 2 >= Math.min(name.length, LEAST_NAME)) ?? ways.at(-1) ?? widest
+}
+
 /** What the line says in so many columns (REMOTE-12): the answers always, and as much of the rest as there is room for. */
-export function composeQuestion(server: string | null, cols: number): QuestionLine {
-  const chips = ANSWERS.map(({ key, legend }) => ` ${key} ${legend} `)
-  const answersWidth = chips.join(' ').length
+export function composeQuestion(server: string | null, cols: number, mayTrust = false): QuestionLine {
   const name = server ?? NOBODY
+  const chips = chipsFor(mayTrust, name, cols)
+  const answersWidth = chips.join(' ').length
   const roomFor = ([words, gap]: (typeof WORDS)[number]): number => cols - answersWidth - words.length - gap - 1
   const best = WORDS.find((words) => roomFor(words) >= Math.min(name.length, LEAST_NAME) && (roomFor(words) >= name.length || words[1] === 1)) ?? WORDS[WORDS.length - 1] ?? ['', 0]
-  const who = ` ${shorten(name, Math.max(0, roomFor(best)))}`
-  let text = `${who}${best[0]}${' '.repeat(best[1])}`.slice(0, Math.max(0, cols - answersWidth))
+  // Answers without blanks of their own need one before them.
+  const isTight = chips[0]?.startsWith(' ') === false && best[1] === 0
+  const who = ` ${shorten(name, Math.max(0, roomFor(best) - (isTight ? 1 : 0)))}`
+  let text = `${who}${best[0]}${' '.repeat(isTight ? 1 : best[1])}`.slice(0, Math.max(0, cols - answersWidth))
   const answers = chips.map((chip, index) => {
     if (index > 0) text += ' '
     const from = text.length
     text += chip
-    return { verdict: ANSWERS[index]?.verdict ?? 'no', from, to: text.length }
+    return { verdict: answersTo(mayTrust)[index]?.verdict ?? 'no', from, to: text.length }
   })
   return { text, who: who.length, answers }
+}
+
+const HOLDS = 'HAS THE MONITOR'
+/** Whose light it is, when nobody was asked (REMOTE-24). */
+export const holderText = (server: string): string => `${server} ${HOLDS}`
+/** The same in so many columns: what does not fit into one line gets a second one, and loses its beginning. */
+export function holderLines(server: string, cols: number): readonly string[] {
+  const whole = holderText(server)
+  return whole.length <= cols ? [whole] : [shorten(server, cols), HOLDS]
 }
 
 /** Draws it over one row of the grid. */

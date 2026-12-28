@@ -1,3 +1,4 @@
+import type { TrustedServer } from '@shared/api'
 import type { DropDownState, ShellList } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
 import type { ChassisLayout } from '../chassis/layout'
@@ -32,6 +33,8 @@ export interface SettingsPanelOptions {
   /** False where no script can reach the app; its row says so. */
   readonly hasScripting?: boolean
   run(action: PanelAction): void
+  /** The user takes a server off the list of the trusted ones, by its number, or all of them (REMOTE-25). */
+  forget(server: number | 'all'): void
   captureShortcut(on: boolean): void
   copy(text: string): void
   /** What is on the clipboard, for the text of a key. Without it Cmd+V does nothing there. */
@@ -74,6 +77,8 @@ export interface SettingsPanel {
   setDropDownState(state: DropDownState): void
   /** The shells of this machine, asked for whenever the screen opens. */
   setShells(shells: ShellList): void
+  /** The servers that are trusted, whenever main tells them. */
+  setServers(servers: readonly TrustedServer[]): void
   /** From anywhere, itself included. */
   settingsChanged(t: number): void
   frame(t: number): PanelFrame

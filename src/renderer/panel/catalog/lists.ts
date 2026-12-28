@@ -1,11 +1,12 @@
+import type { TrustedServer } from '@shared/api'
 import { BUTTON_COMMANDS, isSameAction, type ButtonAction } from '@shared/buttons'
 import { legendOf } from '@shared/button-legend'
 import { COMMAND_GROUPS, COMMANDS } from '@shared/commands'
 import type { ShellList } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
 import type { ButtonRow, ListRow } from './rows'
-import { actionOf, baseName } from './values'
-import { BUTTON_HELP, HELP, SHELL_HELP } from './words'
+import { actionOf, baseName, dayText } from './values'
+import { BUTTON_HELP, HELP, SERVERS_HELP, SHELL_HELP } from './words'
 
 /** What choosing an entry does. */
 export type EntryValue =
@@ -13,6 +14,8 @@ export type EntryValue =
   /** The text has to be written first. */
   | { readonly kind: 'text' }
   | { readonly kind: 'shell'; readonly path: string }
+  /** Takes this server off the list, or all of them, after a question. */
+  | { readonly kind: 'forget'; readonly server: number | 'all' }
 
 /** One line of the list a row opens. */
 export interface Entry {
@@ -74,12 +77,27 @@ function buttonEntries(row: ButtonRow, settings: Settings): Entry[] {
   ]
 }
 
-/** Everything the list of a row offers, from the top down. */
-export const entriesOf = (row: ListRow, settings: Settings, shells: ShellList | null): readonly Entry[] =>
-  (row.key === 'shell' ? shellEntries(settings, shells) : buttonEntries(row, settings))
+/** The servers with their days; behind them, apart, all at once. */
+function serverEntries(servers: readonly TrustedServer[]): Entry[] {
+  if (servers.length === 0) return []
+  return [
+    ...servers.map(({ id, name, since }): Entry => ({ value: { kind: 'forget', server: id }, label: name, name: `${name}, since ${dayText(since)}`, detail: dayText(since), group: '', help: SERVERS_HELP.entry })),
+    { value: { kind: 'forget', server: 'all' }, label: 'ALL OF THEM', name: 'All of them', detail: '', group: '', help: SERVERS_HELP.all },
+  ]
+}
 
-/** The entry that says what the row is set to now. */
+/** Everything the list of a row offers, from the top down. */
+export function entriesOf(row: ListRow, settings: Settings, shells: ShellList | null, servers: readonly TrustedServer[] = []): readonly Entry[] {
+  switch (row.key) {
+    case 'shell': return shellEntries(settings, shells)
+    case 'buttons': return buttonEntries(row, settings)
+    case 'servers': return serverEntries(servers)
+  }
+}
+
+/** The entry that says what the row is set to now; -1 for a list of which nothing is chosen. */
 export function chosenEntry(row: ListRow, settings: Settings, shells: ShellList | null): number {
+  if (row.key === 'servers') return -1
   const entries = entriesOf(row, settings, shells)
   if (row.key === 'shell') return entries.findIndex(({ value }) => value.kind === 'shell' && value.path === settings.shell)
   const action = actionOf(row, settings)

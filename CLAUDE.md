@@ -2,8 +2,8 @@
 
 A platform for terminal and retro games: a real macOS terminal (Electron) whose whole window is a worn 1979-style CRT monitor that a game can work through an interface. It holds the user's own login zsh/bash in a real PTY, drawn with raw WebGPU. vim, htop, tmux, ssh, less and Claude Code must work.
 
-- Requirements: `docs/PRD.md` (IDs are stable; P0 = prototype, V2 to V5 = later versions, all done; P1 = later). What V5 has postponed, and which checks need a person: `docs/PRD-V5.md`. Programs on other machines work the monitor through their terminal (`docs/PRD-remote.md`): R1, over ssh, is built; trusted servers (R2), tmux (R3) and the documents for users (R4) are to come.
-- Plans and DOM contracts: `docs/superpowers/plans/2026-12-24-prototype.md`, then `2026-12-24-monitor-v2.md`, `2026-12-25-monitor-v3.md`, `2026-12-26-monitor-v5.md` (with measurements) and `2026-12-27-remote-r1.md`. Forms of the chassis: `docs/superpowers/specs/2026-12-25-chassis-forms-design.md`. Settings screen: `docs/design/settings-screen.md`.
+- Requirements: `docs/PRD.md` (IDs are stable; P0 = prototype, V2 to V5 = later versions, all done; P1 = later). What V5 has postponed, and which checks need a person: `docs/PRD-V5.md`. Programs on other machines work the monitor through their terminal (`docs/PRD-remote.md`): over ssh (R1) and with servers that are trusted (R2) it is built; tmux (R3) and the documents for users (R4) are to come.
+- Plans and DOM contracts: `docs/superpowers/plans/2026-12-24-prototype.md`, then `2026-12-24-monitor-v2.md`, `2026-12-25-monitor-v3.md`, `2026-12-26-monitor-v5.md` (with measurements), `2026-12-27-remote-r1.md` and `2026-12-28-remote-r2.md`. Forms of the chassis: `docs/superpowers/specs/2026-12-25-chassis-forms-design.md`. Settings screen: `docs/design/settings-screen.md`.
 - For users: `README.md` (front door) and `docs/manual.md` (every control, shortcut and setting). Their style, the licence and the reasons: `docs/superpowers/specs/2026-12-26-public-docs-design.md`.
 - Licence: PolyForm Shield 1.0.0, source-available, never called open source; `sdk/` is MIT, because people copy it into their programs. Nothing from `src/` may move into `sdk/` without the owner's word.
 - Interface for programs: `docs/api.md` (a test keeps it in step with the schema), client library and examples in `sdk/`.
@@ -30,7 +30,7 @@ pnpm dist:zip                 # the same as a zip, as a release has it
 pnpm check:app release/*.zip  # unpacks it, checks signature and parts, starts it hidden (APP-19)
 pnpm check:sdk                # packs the client as npm gets it, installs it into an empty project, reads its types
 pnpm try:remote               # the app with an sshd of its own on 127.0.0.1, and a game there (shows a window: for the owner)
-node scripts/build-native.mjs # after pnpm build: the addon alone, or e2e skips shared memory (IMG-12)
+node scripts/build-native.mjs # after pnpm build: the addon alone, or e2e skips shared memory (IMG-12) and fails where a server is trusted (REMOTE-21)
 ```
 
 macOS arm64/x64 only. pnpm 12, Electron 45 (Chrome 156, Node 24).
@@ -40,8 +40,8 @@ macOS arm64/x64 only. pnpm 12, Electron 45 (Chrome 156, Node 24).
 | Path | Owns |
 |---|---|
 | `src/shared/` | IPC contract (`ipc.ts`), settings schema and sanitising (`settings.ts`), every command and its default shortcut (`commands.ts`), `accelerator.ts`; `api/`: schema of the interface for programs |
-| `src/main/` | window, PTY sessions (batching, backpressure), shell integration, settings store, menu; `drop-down/`, `dock/`, `shortcuts/` (global key), `system/` (CPU load, processes); `api/` (socket, tokens, budgets; `stream-*.ts`: programs that come through their terminal, their secrets, permission and silence), `servers/` (which program is in front, and which server an ssh goes to), `window/` (bounds, minimum, full screen), `shell/` (which shells there are, launch, whether a folder is there), `close/` (asks before a job is ended), `links/` (what may be opened), `channels/` (which channels come back after a restart), `secure-input/` (whether a password is read, the switch of macOS), `look-up/` (dictionary, Quick Look), `files/` (`follow-path.ts`), `pictures/` and `shared-memory/` (pictures that programs name), `scripting/` (AppleScript: event to order, who may give one), `native/` (loads the addon, null without it); `connect-window.ts` wires them to the page |
-| `native/` | addon in Objective-C and C: Apple events and who sends them, shared memory; `testing/`: helpers of the tests. The dictionary is `build/Retro-Term.sdef` |
+| `src/main/` | window, PTY sessions (batching, backpressure), shell integration, settings store, menu; `drop-down/`, `dock/`, `shortcuts/` (global key), `system/` (CPU load, processes); `api/` (socket, tokens, budgets; `stream-*.ts`: programs that come through their terminal, their secrets, permission and silence), `servers/` (which program is in front, which server an ssh goes to and whether that is beyond doubt, the list of those that are trusted), `window/` (bounds, minimum, full screen), `shell/` (which shells there are, launch, whether a folder is there), `close/` (asks before a job is ended), `links/` (what may be opened), `channels/` (which channels come back after a restart), `secure-input/` (whether a password is read, the switch of macOS), `look-up/` (dictionary, Quick Look), `files/` (`follow-path.ts`), `pictures/` and `shared-memory/` (pictures that programs name), `scripting/` (AppleScript: event to order, who may give one), `native/` (loads the addon, null without it); `connect-window.ts` wires them to the page |
+| `native/` | addon in Objective-C and C: Apple events and who sends them, shared memory, how a process was started (`started-as.m`); `testing/`: helpers of the tests. The dictionary is `build/Retro-Term.sdef` |
 | `src/preload/` | typed `window.retroTerm` bridge, the renderer's only way out |
 | `src/renderer/contracts/` | `CellGrid`, signal/LED state, pass interfaces |
 | `src/renderer/terminal/` | `@xterm/headless` wrapper -> `CellGrid`, selection, text mirror |
@@ -94,6 +94,7 @@ macOS arm64/x64 only. pnpm 12, Electron 45 (Chrome 156, Node 24).
 - What a program sets through the interface is held, never stored, and gone when the program is, however it ends. The user's hand wins. The settings screen shows and changes only what the user has set (`store.current`); everything else reads `settings.current`.
 - No call of the interface may read the screen, the clipboard or other channels, or type into a shell (API-06).
 - A program without a token gets the monitor only through a yes of the user, given to the program in front, and main alone decides that (`stream-channel.ts`). Before the yes nothing is answered but `hi`.
+- Trust is given to a server, never to a name: user, address and port as `ssh -G` says them, and only where ssh has compared the key of the host (`host-check.ts`, 4.3 of `PRD-remote.md`). What `ps` shows of its arguments is good for a name at best: beyond doubt are only those that the addon reads. It stands in `trusted-servers.json` alone and is looked up each time; the page can take a server off, never put one there.
 - Nothing of ours may be typed into a shell that a shell could run (REMOTE-04), and nothing at all from the third second of silence on (REMOTE-32): whatever main writes to a PTY for programs goes through `encodeHi`, `encodeSay` or `encodeEnd`.
 - A script can do no more: it never types, reads text or uses the clipboard (SCRIPT-02, SCRIPT-04). Orders from programs in our own channels, or of unclear origin, are refused, and a channel that may be busy is never closed without asking (SCRIPT-03).
 - Links open with Cmd+click only, through main; what would run is shown in the Finder (LINK-04).

@@ -1,16 +1,17 @@
+import type { RemoteHolder } from '@shared/api'
 import type { RetroTermBridge } from '@shared/ipc'
 import type { KeyClaim } from '../contracts/buttons'
 import type { CursorState } from '../contracts/cell-grid'
 import type { ScreenGeometry } from '../input'
 import type { StreamListener } from '../terminal'
 import { createQuestionDialog, type QuestionElements } from './question-dialog'
-import { ANSWERS, composeQuestion } from './question-line'
+import { answersTo, composeQuestion } from './question-line'
 import { createQuestionOverlay, type QuestionPicture } from './question-overlay'
 import { createQuestions, type QuestionPlace } from './questions'
 import { createStreamGate } from './stream-gate'
 
 export interface RemoteOptions {
-  readonly bridge: RetroTermBridge['remote']
+  readonly bridge: Omit<RetroTermBridge['remote'], 'trusted' | 'onTrusted' | 'forget'>
   readonly elements: QuestionElements
   readonly now: () => number
   readonly later: (run: () => void, seconds: number) => () => void
@@ -20,6 +21,8 @@ export interface RemoteOptions {
   readonly setKeys: (keys: ReadonlyMap<number, KeyClaim>) => void
   /** A question waits in the channel of this shell. */
   readonly onCall: (session: string) => void
+  /** A light that nobody was asked about can be seen for the first time: it comes from this server (REMOTE-24). */
+  readonly onHolder: (server: string) => void
   readonly onChange: () => void
 }
 
@@ -42,8 +45,11 @@ const NOBODY = 'A program in this channel'
 const KEYS = [1, 2, 3] as const
 const NO_KEYS: ReadonlyMap<number, KeyClaim> = new Map()
 
-export function createRemote({ bridge, elements, now, later, geometry, place, setKeys, onCall, onChange }: RemoteOptions): Remote {
+export function createRemote({ bridge, elements, now, later, geometry, place, setKeys, onCall, onHolder, onChange }: RemoteOptions): Remote {
   let lights: readonly string[] = []
+  /** Whose light is on without a question, by its shell, and which of them the glass has named last. */
+  const holders = new Map<string, RemoteHolder>()
+  const named = new Map<string, number>()
   /** Which question the line is for, and where it stands: it does not move while it is there. */
   let line: { readonly number: number; readonly row: number } | null = null
   const gate = createStreamGate({ now, later, hear: (session, heard) => bridge.hear(session, heard), isLive: (session) => lights.includes(session) })
@@ -57,8 +63,8 @@ export function createRemote({ bridge, elements, now, later, geometry, place, se
   const dialog = createQuestionDialog(elements, questions.answer)
   const overlay = createQuestionOverlay()
 
-  const keys: ReadonlyMap<number, KeyClaim> = new Map(KEYS.map((number) => {
-    const answer = ANSWERS.find(({ key }) => key === number)
+  const keysFor = (mayTrust: boolean): ReadonlyMap<number, KeyClaim> => new Map(KEYS.map((number) => {
+    const answer = answersTo(mayTrust).find(({ key }) => key === number)
     const legend = answer?.legend ?? ''
     return [number, {
       legend, light: answer === undefined ? 0 : 1, name: answer === undefined ? 'Nothing' : `${legend.charAt(0)}${legend.slice(1).toLowerCase()}`,
@@ -78,6 +84,11 @@ export function createRemote({ bridge, elements, now, later, geometry, place, se
   })
   bridge.onLights((sessions) => {
     lights = sessions
+    for (const session of holders.keys()) if (!sessions.includes(session)) holders.delete(session)
+    onChange()
+  })
+  bridge.onBegun((holder) => {
+    holders.set(holder.session, holder)
     onChange()
   })
 
@@ -86,9 +97,19 @@ export function createRemote({ bridge, elements, now, later, geometry, place, se
 
   const hasLight = (): boolean => lights.some((session) => session === place().session)
 
+  /** Tells whose light it is as soon as it can be seen, not before, and once for each ssh however often its line is cut. */
+  const nameHolder = (): void => {
+    const { session, isFree } = place()
+    const holder = session === null ? undefined : holders.get(session)
+    if (holder === undefined || !isFree || named.get(holder.session) === holder.program) return
+    named.set(holder.session, holder.program)
+    onHolder(holder.server)
+  }
+
   return {
     stream: (channel) => gate.channel(() => channel.id),
     apply(picture, t) {
+      nameHolder()
       const shown = questions.look(t, place())
       if (shown === null) {
         if (line === null) return picture
@@ -98,15 +119,15 @@ export function createRemote({ bridge, elements, now, later, geometry, place, se
         overlay.leave(picture.grid)
         return picture
       }
-      const { question: { number, server }, isReady } = shown
+      const { question: { number, server, mayTrust }, isReady } = shown
       const { cols, rows } = picture.grid
       if (line?.number !== number) {
         line = { number, row: rowFor(picture.cursor, rows) }
-        setKeys(keys)
+        setKeys(keysFor(mayTrust))
       }
       // The window may have become smaller.
       const row = Math.min(line.row, rows - 1)
-      const words = composeQuestion(server, cols)
+      const words = composeQuestion(server, cols, mayTrust)
       dialog.show({ who: server ?? NOBODY, line: words, row, isReady, geometry: geometry() })
       return overlay.draw(picture, words, row)
     },

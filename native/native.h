@@ -41,3 +41,5 @@ napi_value RTAnswer(napi_env env, napi_callback_info info);
 
 napi_value RTReadSharedMemory(napi_env env, napi_callback_info info);
 napi_value RTUnlinkSharedMemory(napi_env env, napi_callback_info info);
+
+napi_value RTStartedAs(napi_env env, napi_callback_info info);

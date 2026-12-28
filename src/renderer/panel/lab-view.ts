@@ -1,3 +1,4 @@
+import type { TrustedServer } from '@shared/api'
 import type { ShellList } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
 import type { GridMetrics } from '../contracts/render'
@@ -19,6 +20,10 @@ const SHELLS: ShellList = {
     { path: '/opt/homebrew/bin/fish', name: 'fish', integrated: true }, { path: '/opt/homebrew/Cellar/bash/5.3.9/bin/bash', name: 'bash', integrated: true },
   ],
 }
+const SERVERS: readonly TrustedServer[] = [
+  { id: 1, name: 'ada@harbour.example', since: '2026-12-28' }, { id: 2, name: 'grace@games.far-away.example:2222', since: '2027-01-02' },
+  { id: 3, name: 'somebody-with-a-long-name@a-server-with-a-long-name.somewhere.example:22022', since: '2027-03-14' },
+]
 const NAMED: Readonly<Record<string, string>> = { Space: ' ', Slash: '/' }
 
 /** A key as the browser reports it, from a spelling such as `Cmd+Shift+KeyE`. */
@@ -61,13 +66,14 @@ const STEPS: Readonly<Record<string, Step>> = {
 
 /**
  * The view a lab scene shows: the screen opened on `page`, then the events of `do` applied, as a user would have
- * made them. Changes of settings that the events make count, as in the app.
+ * made them. Changes of settings that the events make count, as in the app. `servers`: how many are trusted, 0 to 3.
  */
 export function labView(params: URLSearchParams, settings: Settings, metrics: GridMetrics): PanelView {
   let t = 10
   const size = { cols: metrics.cols, rows: metrics.rows }
   let state = reduce({ ...initialState(settings), size }, { type: 'open', settings, t }).state
   state = reduce(state, { type: 'shells', shells: SHELLS, t }).state
+  state = reduce(state, { type: 'servers', servers: SERVERS.slice(0, Number(params.get('servers') ?? 0)), t }).state
   const send = (event: PanelEvent): void => {
     state = reduce(state, event).state
   }

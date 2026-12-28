@@ -34,8 +34,18 @@ describe('PANEL-18 figures of the settings of the fifth version', () => {
   it('REMOTE-13 shows whether a program far away is asked about, and that it gets nothing without the interface', () => {
     const title = 'A PROGRAM FAR AWAY'
     expect(fieldOf('remotePrograms')).toEqual([title, 'ASKS FIRST'])
+    expect(fieldOf('remotePrograms', { remotePrograms: 'trusted' })).toEqual([title, 'FROM THE LIST ONLY'])
     expect(fieldOf('remotePrograms', { remotePrograms: 'off' })).toEqual([title, 'REFUSED'])
     expect(fieldOf('remotePrograms', { api: false })).toEqual([title, 'REFUSED'])
+  })
+
+  it('REMOTE-25 shows whether a server on the list gets in', () => {
+    const servers = [{ id: 1, name: 'ada@harbour.example', since: '2026-12-28' }]
+    const reading = (settings: Partial<Settings>, trusted = servers): string => {
+      const { state, machine, load } = viewOf(playerAt(110, 20, settings).send({ type: 'servers', servers: trusted }))
+      return figureFor({ state, settings: state.settings, machine, load, row: 'trusted-servers' }).reading
+    }
+    expect([reading({}, []), reading({}), reading({ remotePrograms: 'trusted' }), reading({ remotePrograms: 'off' }), reading({ api: false })]).toEqual(['NOBODY IS TRUSTED', 'COMES IN', 'COMES IN', 'REFUSED', 'REFUSED'])
   })
 
   it('names the Option keys that are Alt', () => {

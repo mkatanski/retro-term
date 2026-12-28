@@ -17,7 +17,10 @@ function answer(state: PanelState, restore: RestoreState, choice: RestoreState['
   if (t - restore.openedAt < RESTORE_GUARD_SECONDS) return out(state)
   if (choice === 'keep') return out(closed(state))
   const done = commit(closed(state), { ...DEFAULT_SETTINGS }, 'restore', t)
-  return { ...done, state: say(done.state, 'Restored. U brings your settings back.', t) }
+  if (state.servers.length === 0) return { ...done, state: say(done.state, 'Restored. U brings your settings back.', t) }
+  // Whom to trust only main can say, and only after an answer of the user: undo cannot bring that back.
+  const words = done.effects.length === 0 ? 'Nobody is trusted now.' : 'Restored. U brings your settings back, not the servers.'
+  return { state: say(done.state, words, t), effects: [...done.effects, { type: 'forget', server: 'all' }] }
 }
 
 export function restoreKey(state: PanelState, restore: RestoreState, key: KeyInput, t: number): Out {

@@ -53,6 +53,21 @@ describe('OSD (FX-06)', () => {
     expect(osd.text(21.9)).toBe('')
   })
 
+  it('REMOTE-24 says a thing in several lines where one has no room for it, and in one for a screen reader', () => {
+    const osd = createOsd()
+    osd.tell('ada@harbour.example HAS THE MONITOR', (cols) => (cols < 40 ? ['ada@harbour.example', 'HAS THE MONITOR'] : ['ada@harbour.example HAS THE MONITOR']), 10, 4)
+    expect(osd.text(13.9)).toBe('ada@harbour.example HAS THE MONITOR')
+    expect(osd.text(14)).toBe('')
+    expect(screen(osd.apply(filled(60, 10), BELOW, 11)).slice(0, 4).map((line) => line.replace(/^x+/, ''))).toEqual([
+      '┌─────────────────────────────────────┐', '│ ada@harbour.example HAS THE MONITOR │', '└─────────────────────────────────────┘', '',
+    ])
+    expect(screen(osd.apply(filled(29, 8), BELOW, 11)).slice(0, 5).map((line) => line.replace(/^x+/, ''))).toEqual([
+      '┌─────────────────────┐', '│ ada@harbour.example │', '│ HAS THE MONITOR     │', '└─────────────────────┘', '',
+    ])
+    // The smallest tube has six rows. A frame would leave two of them.
+    expect(screen(osd.apply(filled(29, 6), BELOW, 11)).slice(0, 2).map((line) => line.replace(/^x+/, ''))).toEqual(['ada@harbour.example', 'HAS THE MONITOR'])
+  })
+
   it('INPUT-14 takes back a question that has been answered, and shows the text under it again', () => {
     const osd = createOsd()
     const grid = filled(40, 10)

@@ -1,4 +1,4 @@
-import { readFileSync, renameSync } from 'node:fs'
+import { readFileSync, renameSync, rmSync, truncateSync } from 'node:fs'
 import { isRecord } from '../is-record'
 import { ORDINARY_MODE, writeFileAtomic } from './write-file-atomic'
 
@@ -37,14 +37,38 @@ export class JsonFile {
   }
 
   flush(): void {
-    if (this.#timer === null) return
-    clearTimeout(this.#timer)
-    this.#timer = null
+    if (this.#timer !== null) this.write(this.#unsaved)
+  }
+
+  /** At once, for what must not come back when the app dies. False when the disk does not take it. */
+  write(value: unknown): boolean {
+    this.#forgetUnsaved()
     try {
-      writeFileAtomic(this.#path, `${JSON.stringify(this.#unsaved, null, 2)}\n`, this.#mode)
+      writeFileAtomic(this.#path, `${JSON.stringify(value, null, 2)}\n`, this.#mode)
+      return true
     } catch (error) {
       console.warn(`Could not save ${this.#path}:`, error)
+      return false
     }
+  }
+
+  /** Or empties it, where the folder takes no changes: what is in it must not count any more. */
+  remove(): void {
+    this.#forgetUnsaved()
+    try {
+      rmSync(this.#path, { force: true })
+    } catch {
+      try {
+        truncateSync(this.#path)
+      } catch (error) {
+        console.warn(`Could not remove ${this.#path}:`, error)
+      }
+    }
+  }
+
+  #forgetUnsaved(): void {
+    if (this.#timer !== null) clearTimeout(this.#timer)
+    this.#timer = null
   }
 
   #setAside(reason: unknown): void {

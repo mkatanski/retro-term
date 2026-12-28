@@ -1,3 +1,4 @@
+import type { TrustedServer } from '@shared/api'
 import { isSameAction, type ButtonAction } from '@shared/buttons'
 import { COMMANDS, resolveShortcuts, type CommandId } from '@shared/commands'
 import type { DropDownState } from '@shared/ipc'
@@ -23,13 +24,19 @@ export function idleReason(row: Row, settings: Settings): IdleReason | null {
   return null
 }
 
-export function isChanged(row: Row, settings: Settings): boolean {
+/** Main tells them; nobody who only knows the settings does. */
+type Servers = readonly TrustedServer[]
+
+/** `servers`: those that are trusted. The factory trusts nobody. */
+export function isChanged(row: Row, settings: Settings, servers: Servers = []): boolean {
   switch (row.kind) {
     case 'slider': return sliderValue(row, settings) !== sliderValue(row, DEFAULT_SETTINGS)
     case 'choice':
     case 'switch': return settings[row.key] !== DEFAULT_SETTINGS[row.key]
     case 'shortcut': return shortcutOf(row.command, settings) !== factoryShortcut(row.command)
-    case 'list': return row.key === 'shell' ? settings.shell !== DEFAULT_SETTINGS.shell : !isSameAction(actionOf(row, settings), actionOf(row, DEFAULT_SETTINGS))
+    case 'list':
+      if (row.key === 'servers') return servers.length > 0
+      return row.key === 'shell' ? settings.shell !== DEFAULT_SETTINGS.shell : !isSameAction(actionOf(row, settings), actionOf(row, DEFAULT_SETTINGS))
     default: return false
   }
 }
@@ -50,14 +57,21 @@ export function actionText(action: ButtonAction, room = QUOTED): string {
 /** The last part of a path, spelled as it is: capitals would name another file. */
 export const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 
+const count = (amount: number, word: string): string => `${amount} ${word}${amount === 1 ? '' : 's'}`
+
+/** `2 SERVERS`, `NONE`. */
+export const serversText = (servers: Servers): string => (servers.length === 0 ? 'NONE' : count(servers.length, 'server').toUpperCase())
+
 /** The value as the screen words it: `72`, `AMBER`, `ON`, `CMD SHIFT D`. */
-export function valueText(row: Row, settings: Settings): string {
+export function valueText(row: Row, settings: Settings, servers: Servers = []): string {
   switch (row.kind) {
     case 'slider': return String(sliderValue(row, settings))
     case 'choice': return row.stops[choiceIndex(row, settings)] ?? ''
     case 'switch': return onOff(settings[row.key])
     case 'shortcut': return capsText(shortcutOf(row.command, settings))
-    case 'list': return row.key === 'buttons' ? actionText(actionOf(row, settings)) : settings.shell === '' ? 'SYSTEM' : baseName(settings.shell)
+    case 'list':
+      if (row.key === 'servers') return serversText(servers)
+      return row.key === 'buttons' ? actionText(actionOf(row, settings)) : settings.shell === '' ? 'SYSTEM' : baseName(settings.shell)
     default: return ''
   }
 }
@@ -75,7 +89,9 @@ export function factoryPatch(row: Row, settings: Settings): Partial<Settings> | 
     case 'slider':
     case 'choice':
     case 'switch': return { [row.key]: DEFAULT_SETTINGS[row.key] }
-    case 'list': return row.key === 'shell' ? { shell: DEFAULT_SETTINGS.shell } : withAction(settings, row, actionOf(row, DEFAULT_SETTINGS))
+    case 'list':
+      if (row.key === 'servers') return null
+      return row.key === 'shell' ? { shell: DEFAULT_SETTINGS.shell } : withAction(settings, row, actionOf(row, DEFAULT_SETTINGS))
     default: return null
   }
 }
@@ -89,20 +105,27 @@ export interface Change {
 const isCommandRow = (row: Row): row is ShortcutRow => row.kind === 'shortcut' && row.page === 'keys'
 
 /** Everything that differs from the factory, in the order of the pages. Each shortcut counts once, as its command. */
-export function changesOf(settings: Settings): Change[] {
+export function changesOf(settings: Settings, servers: Servers = []): Change[] {
   return ROWS
-    .filter((row) => (row.kind === 'shortcut' ? isCommandRow(row) : true) && isChanged(row, settings))
-    .map((row) => ({ row, from: valueText(row, settings), to: factoryText(row) }))
+    .filter((row) => (row.kind === 'shortcut' ? isCommandRow(row) : true) && isChanged(row, settings, servers))
+    .map((row) => ({ row, from: valueText(row, settings, servers), to: factoryText(row) }))
 }
 
-const count = (amount: number, word: string): string => `${amount} ${word}${amount === 1 ? '' : 's'}`
-
-/** `Puts 4 settings and 1 shortcut back.` */
-export function restoreSummary(settings: Settings): string {
+/** `Puts 4 settings and 1 shortcut back.`, `Puts 4 settings, 1 shortcut back. 2 servers go.` */
+export function restoreSummary(settings: Settings, servers: Servers = []): string {
   const changes = changesOf(settings)
   const shortcuts = changes.filter(({ row }) => row.kind === 'shortcut').length
   const parts = [changes.length - shortcuts > 0 ? count(changes.length - shortcuts, 'setting') : '', shortcuts > 0 ? count(shortcuts, 'shortcut') : ''].filter((part) => part !== '')
-  return `Puts ${parts.join(' and ')} back.`
+  if (servers.length === 0) return `Puts ${parts.join(' and ')} back.`
+  const gone = `${count(servers.length, 'server')} ${servers.length === 1 ? 'goes' : 'go'}.`
+  return parts.length === 0 ? gone : `Puts ${parts.join(', ')} back. ${gone}`
+}
+
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'] as const
+/** `28 DEC 2026` for 2026-12-28. */
+export function dayText(day: string): string {
+  const [year = '', month = '', date = ''] = day.split('-')
+  return `${Number(date)} ${MONTHS[Number(month) - 1] ?? month} ${year}`
 }
 
 export function uptimeText(seconds: number): string {

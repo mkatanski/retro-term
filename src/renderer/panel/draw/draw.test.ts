@@ -324,6 +324,25 @@ describe.each(WINDOWS)('PANEL-15 PANEL-16 the lists in a window of %i x %i cells
     inside(found.press('Enter'), 'list in find')
   })
 
+  it('REMOTE-25 keeps the trusted servers inside the screen, with their days and the ends of their names', () => {
+    const servers = Array.from({ length: 12 }, (_, index) => ({ id: index + 1, name: `${'somebody'.repeat(index)}@${'a-long-name.'.repeat(index)}harbour-${index}.example:2222`, since: '2026-12-28' }))
+    const player = playerAt(cols, rows).send({ type: 'servers', servers }).press(pageKey('programs')).send({ type: 'focus', row: 'trusted-servers' })
+    inside(player, 'the row')
+    player.press('Enter')
+    for (let step = 0; step < 13; step += 1) {
+      inside(player, `server ${step + 1}`)
+      if (step < 12) expect(textOf(pictureOf(player).grid).join('\n'), `server ${step + 1}`).toMatch(new RegExp(`harbour-${step}\\.example:2222 +28 DEC 2026`))
+      player.press('ArrowDown')
+    }
+    player.press('Home', 'ArrowDown', 'ArrowDown', 'Enter')
+    inside(player, 'the question')
+    const text = textOf(pictureOf(player).grid).join('\n')
+    expect(text).toMatch(/…\S*harbour-2\.example:2222 has to ask again\./)
+    expect(text).toMatch(/REMOVE IT +KEEP IT/)
+    inside(player.press('Escape', 'End', 'Enter'), 'the question about all')
+    inside(player.press('Escape', 'Escape').press(pageKey('service'), 'End', 'Enter'), 'the restore question')
+  })
+
   it('shows the marked entry filled, the chosen one framed, and says which group begins', () => {
     const player = playerAt(cols, rows).press(pageKey('buttons'), 'Enter')
     const lines = (): string[] => textOf(pictureOf(player).grid, true)

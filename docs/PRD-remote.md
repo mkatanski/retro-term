@@ -1,6 +1,6 @@
 # The monitor for programs on other machines: requirements
 
-Status, 2026-12-27: **R1 is built** on the branch `remote-monitor`: a game on a server asks through ordinary ssh, and works the monitor after ONCE. Trusted servers (R2) and tmux (R3) are not built yet; the manual, the README and `api.md` come with R4. What was tried before stands in section 5, what R1 has measured in 5.3. The interface itself is described in [`api.md`](api.md), its requirements in [`PRD.md`](PRD.md) (4.28 and 4.29).
+Status, 2026-12-28: **R1 and R2 are built.** A game on a server asks through ordinary ssh, and works the monitor after ONCE or ALWAYS; with ALWAYS its server is not asked about again, and the settings have the list. R2 is on the branch `remote-trusted`. tmux (R3) is not built yet; the manual, the README and `api.md` come with R4. What was tried before stands in section 5, what R1 has measured in 5.3. The interface itself is described in [`api.md`](api.md), its requirements in [`PRD.md`](PRD.md) (4.28 and 4.29).
 Priorities: **P0** = part of it from the start, **P1** = later. IDs are stable: never renumber or reuse one.
 
 ## 1. Why
@@ -117,12 +117,30 @@ ALWAYS stores a server, so that it is not asked about again. Which one it is com
 
 The app looks at the program in front in the channel. If that is `ssh`, it hands the same arguments to `ssh -G`, which connects to nothing and says what they mean with the user's configuration: user, address, port. That ssh reaches this server and no other is what ssh itself checks by the key of the host.
 
-ALWAYS is offered only if all of this holds. Otherwise the line has ONCE and NO:
+ALWAYS is offered only if all of this holds. Otherwise the line has ONCE and NO, and a server that is on the list is asked about like any other:
 
 - The program in front is `ssh`, not telnet, a container, or a program on this Mac.
-- Its arguments can be read without doubt. `ps` gives them as one text, so one with a space inside cannot be told from two.
-- ssh checks the host: `StrictHostKeyChecking` is not off, and the file of known hosts is not `/dev/null`.
+- It runs as the user. One behind `sudo` reads the configuration and the known hosts of somebody else.
+- Nobody shares the terminal with it but the shells that have started it and what it has started itself. In a script with a tunnel, a `telnet` beside the ssh may be the one that asks.
+- Its arguments are known one by one, and none of its options has a line feed in it, which could pass for a line of the answer. `ps` gives them as one text, in which one with a space cannot be told from two: `ssh -P 'x ada@harbour.example' elsewhere` would look like an ssh to the harbour. So the addon of the app asks macOS itself (`native/started-as.m`). Without the addon a server has at best a name, and is never trusted.
+- It is the ssh of macOS or of Homebrew, and that very one is asked. Any other may have a configuration of its own for the whole system.
+- The configuration says now what it said when ssh began: none of its files has changed since, nor has a link on the way to one, and it depends on nothing that may be different here (`Match exec`, `Match localnetwork`, variables of the shell). `ssh -G -vvv` names the files, and gets all arguments, for `Match` also asks for the command.
+- User and address can be stored as they are: they are text without control characters, of at most 255 letters.
 - ssh does not run in tmux on this Mac, where nobody can say which half of the window it is.
+- ssh compares the key of the host with the one that it knows for this very address. `ssh -G` shows each setting with which it does not:
+
+| Setting | What it would mean |
+|---|---|
+| `StrictHostKeyChecking` is neither `yes` nor `ask` | `no` and `off` take any key, `accept-new` takes each new one without a word |
+| `UserKnownHostsFile` is `none`, `/dev/null` or anything else that is no file, or none of its files is there | Nothing is known, or nothing is remembered |
+| `NoHostAuthenticationForLocalhost` | Any key is taken from an address of this Mac, and a tunnel begins at one |
+| `NoHostAuthenticationForProxyCommand` | Any key is taken behind a `ProxyCommand` |
+| `KnownHostsCommand` | A program says which keys are right |
+| `VerifyHostKeyDNS` is `yes` | The DNS says which keys are right |
+| `HostKeyAlias`, also with `none`, which is a name like any other | The key is looked up under another name, so it proves another server |
+| `ControlPath`, or `-S` | An ssh that shares the connection of another one compares no key, and goes wherever that one has gone |
+| `CanonicalizeHostname` | The name depends on the network, and may be another one now than when ssh began |
+| `GSSAPIKeyExchange` (in some builds) | The key of the host is not asked for at all |
 
 Stored are user, address and port, and the day, in a file that belongs to the user alone (0600). No password, no secret, no name of a game. The settings show the list and remove each of them.
 
@@ -260,7 +278,7 @@ How each is checked: **U** unit test, **E** e2e test in the real app, **M** by h
 | REMOTE-20 | P0 | Which server it is comes from the ssh in front, through `ssh -G` with its arguments, without a shell and for at most a second. Never from the program, the title or OSC 7 | Aliases, `-p`, `-l`, `user@`, `-J` and `ssh://` give the same as ssh says; text of the program changes nothing | U |
 | REMOTE-21 | P0 | In doubt ALWAYS is not offered (the list in 4.3), and a stored server is not recognised | One test for each point of the list | U E |
 | REMOTE-22 | P0 | ALWAYS stores user, address, port and day, in a file of its own with mode 0600, written atomically. A damaged one means that nobody is trusted | As stated; nothing else is in the file | U |
-| REMOTE-23 | P0 | A trusted server is not asked about, and still needs a new secret for every connection | A file with an old secret does nothing, also from a trusted server | U E |
+| REMOTE-23 | P0 | A trusted server is not asked about, and still needs a new secret for every connection, one that was given to this very ssh | A file with an old secret does nothing, also from a trusted server | U E |
 | REMOTE-24 | P0 | When it begins the glass names the server for a moment, so that nobody wonders | `ada@harbour.example HAS THE MONITOR` | E |
 | REMOTE-25 | P0 | TRUSTED SERVERS on page 7 lists them with their day, removes one or all, and says that all programs on a server are meant. Removing takes effect at once, also on what is running | As stated, by keyboard and by mouse | U E |
 
@@ -305,7 +323,7 @@ The hub of the interface does not know what carries its lines (`ApiWire` in `src
 | `src/main/api/stream-wire.ts` | main | An `ApiWire` over the terminal of a channel: secrets, silence, quiet, budgets |
 | `src/main/servers/` | main | Which server is in front (`ps`, `ssh -G`), and the file of those that are trusted |
 | `src/renderer/remote/` | page | The question, its line and its keys; the frame in tmux from the marks and the cursor |
-| Settings, commands | `src/shared/`, `src/renderer/panel/` | `remotePrograms`, the list of servers, `take-back`, `allow-program` |
+| Settings, commands | `src/shared/`, `src/renderer/panel/` | `remotePrograms`, the list of servers (kept by main, `trusted-servers.json`), `take-back`, `allow-program` |
 | `sdk/` | client | `followMonitor`, the reader of the input, tmux |
 
 ## 8. Milestones
@@ -314,7 +332,7 @@ The hub of the interface does not know what carries its lines (`ApiWire` in `src
 |---|---|---|
 | R0, **done** | **A trial, thrown away afterwards.** The smallest version of 4.1 in the app, over a real ssh to another machine, with and without tmux on both sides; and `hello` in the terminals of REMOTE-52 | We know whether the question is invisible elsewhere, how long an answer takes, and that nothing of section 5 was an accident of one Mac. It is not seen, so its form stays. The form of the answers has changed (5.2) |
 | R1, **done** | 6.1, 6.2 without REMOTE-17, 6.4, REMOTE-20, and REMOTE-50 and 51: ssh without tmux, with ONCE and NO. `remotePrograms` has ASK and OFF. `pnpm try:remote` shows it | A game on a server lights the monitor, and nothing is left when the line is cut |
-| R2 | 6.3: ALWAYS, and the list in the settings | |
+| R2, **done** | 6.3: ALWAYS, and the list in the settings; TRUSTED in REMOTE-13 | A server that was answered with ALWAYS does not ask again, not after a restart either, and does when it is taken off the list |
 | R3 | 6.5: tmux | |
 | R4 | REMOTE-52 to 54, manual, README, the lines in section 11; then app 0.2.0 and client 0.2.0 | Somebody who does not know the code brings a small game of their own to the monitor over ssh, with `api.md` alone |
 
@@ -382,8 +400,31 @@ The owner decided on 2026-12-27: by itself and not by a command, servers may be 
 - **A program in tmux is refused** even if it asks. The client does not ask there until R3.
 - **The client**: when the socket leads nowhere, or refuses the token, it asks through the terminal; when Retro-Term is only busy it tries the socket again. A monitor that the program closes itself is not replaced, and the listener hears nothing of that. `input` holds an Esc for 50 ms and longer beginnings for a second; after the conversation it goes on for 10 s, for late answers. Where an answer lies between two keys they come as two pieces, or Esc and a letter would read as Alt. The keyboard is left alone until it is raw, so a program that only prints can end; when it is gone, so is the monitor.
 
+**Decided while R2 was built:**
+
+- **Trust is looked up, never remembered.** What the user has said about one ssh, ONCE or NO, is kept with that ssh. That its server is trusted stands in the list alone, and is asked there at every `open` and at every change of the list. So nothing is left of a server that was taken off.
+- **A no goes before the list.** NO and Take Monitor Back count for this ssh as long as it runs, also when its server is trusted, and leave the list alone. The next ssh is let in.
+- **In doubt means: not a word less than sure.** 4.3 has the whole list. It costs ALWAYS for those who share connections (`ControlPath`), rename hosts (`HostKeyAlias`, `CanonicalizeHostname`) or take new keys unseen (`accept-new`). They can still say ONCE, each time, and `ssh -S none` does without a shared connection.
+- **`NoHostAuthenticationForLocalhost` counts for every address**, not only for `localhost`: a name can lead to this Mac, and nobody looks that up.
+- **Which server it is, is looked up once for each ssh**, at the first question or light; again only when nobody could tell in time. It stays where it is, whatever its configuration says later. A configuration that was changed since that ssh began is a doubt. What nobody sees is a file of it that has been deleted since.
+- **An answer that was not on offer is a no.** When the page says ALWAYS to a question that main has asked without it, nothing is stored, and the program is refused.
+- **ALWAYS counts for the server at once**: also when the game has fallen silent meanwhile, and for the same question in another channel.
+- **TRUSTED ends what ONCE has begun**, and withdraws a question that waits. Back at ASK, whoever had it once has to ask again.
+- **Taking a server off the list ends every light of that server**, also one that was given with ONCE: nothing that is still alight should have to be explained. The next game asks, in the same ssh as well.
+- **Taking off cannot be undone** with U. Main alone says who is trusted, and only after an answer of the user to a question; an undo would be a second way there, open to the page. Therefore the settings ask before a server goes.
+- **FACTORY SETTINGS empties the list.** As it left the factory the monitor trusts nobody, and REMOTE PROGRAMS goes back to ASK, which would let in all servers of the list without a word. The question says how many go, and the message that U does not bring them back.
+- **The file is written at once**, not 0.3 s later like the settings, so that a server that was taken off is not back after a crash. If the disk does not take the shorter list, the whole file is removed: then nobody is trusted.
+- **One wrong entry makes the whole file wrong**, and so does anything in it that we would not have written. A file that is not even JSON is kept beside it as `*.damaged`.
+- **HAS THE MONITOR stands once for each ssh**, four seconds, as soon as its channel can be seen, also when the line was cut before that. Not when the line comes back, not for the next game in the same ssh, and not after a question, where the user has just read the name. In a narrow tube it takes two lines.
+- **In a narrow tube the answers give way to the name**: first their blanks, then their numbers. In 29 columns, the fewest there are, 13 letters of the end of the name are left; VoiceOver reads all of it.
+- **The question shows letters beyond ASCII as `?`, the list by their number** (`\u{17c}`), so that no two servers look alike there. What is compared is neither.
+- **An ssh behind `sudo` has no name any more**, and none that shares its terminal with another program. A wrong name is worse than none (REMOTE-12).
+- **macOS is asked how ssh was started, and not only `ps`** (`native/started-as.m`). It is the only way to know the arguments beyond doubt, and it tells which ssh runs and when it began, to the microsecond. The addon gives out the arguments and never the environment. A copy that was built without it asks as in R1 and trusts nobody.
+- **A secret belongs to the program that was in front when it was given out**, for a minute at most and only until a command ends. In R1 one that was left over could at worst lead to a question. Now it would open the monitor: a program on one server could have kept it, and a file on the next, trusted one could say it.
+- **A file that cannot be removed is emptied**: in a folder that takes no changes a server that was taken off would be back after a restart. Where not even that works, nothing of this app can be stored, and the log says so.
+
 What changes elsewhere when it is built: the decision "a socket, not escape sequences" in section 10 of `PRD.md` and NFR-09 get a sentence that leads here; `api.md` loses "There is no way for remote programs yet" and "That is why there are none"; the README loses its line about ssh under "Good to know"; section 9 of `PRD-slack-water.md` has the wish fulfilled, and that no light comes in tmux changes with REMOTE-46.
 
 ## 12. Checks by hand
 
-REMOTE-18 with VoiceOver, REMOTE-52 in each terminal (in iTerm2 for the first time), and once a whole watch of Slack Water on a server far away: with a Mac that sleeps and wakes in between, with Wi-Fi turned off for five and for twenty seconds, and in tmux on either side.
+REMOTE-18 with VoiceOver, with three answers now, REMOTE-24 and the list of REMOTE-25 as well, REMOTE-52 in each terminal (in iTerm2 for the first time), and once a whole watch of Slack Water on a server far away: with a Mac that sleeps and wakes in between, with Wi-Fi turned off for five and for twenty seconds, and in tmux on either side.

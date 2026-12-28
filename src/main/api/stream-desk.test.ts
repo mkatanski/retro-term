@@ -1,130 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { API_ERRORS, API_LIMITS, parseStreamMessage, type RemoteQuestion } from '@shared/api'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { API_ERRORS, API_LIMITS } from '@shared/api'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { FrontProgram } from '../servers'
-import { createApiService, type ApiService } from './api-service'
-import { FAKE_STATE, FakePage } from './fake-page'
+import { FAKE_STATE } from './fake-page'
 import { FakeWire } from './fake-wire'
-import { StreamDesk } from './stream-desk'
-
-const SSH: FrontProgram = { pid: 200, startedAt: 'one', ssh: 'ssh harbour' }
-const OTHER: FrontProgram = { pid: 201, startedAt: 'two', ssh: null }
-
-/** The other end of a terminal, by hand, and everything around it as the test wants it. */
-class Rig {
-  readonly page = new FakePage()
-  readonly service: ApiService
-  readonly desk: StreamDesk
-  readonly written: string[] = []
-  readonly questions: RemoteQuestion[] = []
-  readonly withdrawn: number[] = []
-  lights: readonly string[] = []
-  front: FrontProgram | null = SSH
-  isRaw = true
-  /** Whether ps answers. */
-  isKnown = true
-  waiting = 0
-  /** When false the page keeps its answers. */
-  answers = true
-  time = 0
-  #secrets = 0
-  #timers: { readonly at: number; readonly run: () => void }[] = []
-  readonly #folder = mkdtempSync(join(tmpdir(), 'rt-stream-'))
-
-  constructor() {
-    this.service = createApiService({
-      folders: [this.#folder],
-      onRequest: (request) => {
-        const answer = this.page.receive(request)
-        if (this.answers) this.service.answer(answer)
-      },
-      onGone: (client) => { this.page.gone.push(client) },
-    })
-    this.desk = new StreamDesk({
-      admit: this.service.admit,
-      write: (_, text) => { this.written.push(text) },
-      waiting: () => this.waiting,
-      canRead: () => Promise.resolve(this.isRaw && this.front !== null),
-      inFront: () => (this.isKnown ? Promise.resolve(this.front) : Promise.reject(new Error('ps does not answer'))),
-      serverOf: ({ ssh }) => Promise.resolve(ssh === null ? null : 'ada@harbour.example'),
-      onQuestion: (question) => { this.questions.push(question) },
-      onWithdrawn: (number) => { this.withdrawn.push(number) },
-      onLights: (sessions) => { this.lights = sessions },
-      now: () => this.time,
-      after: (seconds, run) => {
-        const timer = { at: this.time + seconds, run }
-        this.#timers.push(timer)
-        return () => { this.#timers = this.#timers.filter((one) => one !== timer) }
-      },
-      secret: () => (this.#secrets += 1).toString(16).padStart(32, '0'),
-    })
-    this.desk.turn(true)
-  }
-
-  /** What stands in the text of a channel. Resolves when what is behind it may follow. */
-  async say(text: string, session = 'one'): Promise<void> {
-    const message = parseStreamMessage(text)
-    if (message !== null) await this.desk.hear(session, message)
-    await this.settle()
-  }
-
-  async settle(): Promise<void> {
-    for (let turn = 0; turn < 10; turn += 1) await Promise.resolve()
-  }
-
-  /** Lets time pass, with every timer at its own moment. */
-  async pass(seconds: number): Promise<void> {
-    const until = this.time + seconds
-    for (;;) {
-      const next = this.#timers.filter(({ at }) => at <= until + 1e-9).sort((one, other) => one.at - other.at)[0]
-      if (next === undefined) break
-      this.#timers = this.#timers.filter((one) => one !== next)
-      this.time = Math.max(this.time, next.at)
-      next.run()
-      await this.settle()
-    }
-    this.time = until
-  }
-
-  /** What was typed into the terminal since the last time: the words, and lines of the protocol as they were. */
-  take(): unknown[] {
-    return this.written.splice(0).join('').split('\x1b\\').slice(0, -1).map((text) => {
-      const inner = text.slice('\x1b]1979;'.length)
-      return inner.startsWith('say:') ? JSON.parse(Buffer.from(inner.slice(4), 'base64url').toString()) as unknown : inner
-    })
-  }
-
-  async hello(session = 'one'): Promise<string> {
-    await this.say('hello;1', session)
-    return String(this.take().at(-1)).replace('hi:1:', '')
-  }
-
-  async open(session = 'one', params: object = { name: 'game' }): Promise<string> {
-    const secret = await this.hello(session)
-    await this.say(`open;${secret};${JSON.stringify(params)}`, session)
-    return secret
-  }
-
-  /** As far as the light. */
-  async light(session = 'one'): Promise<string> {
-    const secret = await this.open(session)
-    this.desk.answer(this.questions.at(-1)?.number ?? 0, 'once')
-    await this.settle()
-    this.take()
-    return secret
-  }
-
-  call(secret: string, method: string, params?: unknown, id: unknown = 1): Promise<void> {
-    return this.say(`call;${secret};${JSON.stringify({ jsonrpc: '2.0', id, method, params })}`)
-  }
-
-  stop(): void {
-    this.service.dispose()
-    rmSync(this.#folder, { recursive: true, force: true })
-  }
-}
+import { OTHER, Rig, SSH } from './stream-rig'
 
 let rig: Rig
 beforeEach(() => { rig = new Rig() })
@@ -135,7 +15,7 @@ describe('REMOTE-01 the conversation', () => {
     await rig.say('hello;1')
     expect(rig.take()).toEqual([`hi:1:${'1'.padStart(32, '0')}`])
     const secret = await rig.open()
-    expect(rig.questions).toEqual([{ number: 1, session: 'one', server: 'ada@harbour.example' }])
+    expect(rig.questions).toEqual([{ number: 1, session: 'one', server: 'ada@harbour.example', mayTrust: true }])
     expect(rig.take()).toEqual([])
     rig.desk.answer(1, 'once')
     await rig.settle()

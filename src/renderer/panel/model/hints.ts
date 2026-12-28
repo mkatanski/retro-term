@@ -28,13 +28,14 @@ function arrowsOn(row: Row, state: PanelState): string | null {
 }
 
 function returnOn(row: Row, state: PanelState): string | null {
-  if (row.kind === 'action' && row.action === 'restore' && changesOf(state.settings).length === 0) return null
+  if (row.kind === 'action' && row.action === 'restore' && changesOf(state.settings, state.servers).length === 0) return null
   if (row.kind === 'info' && row.page !== 'service') return null
+  if (row.kind === 'list' && row.key === 'servers') return state.servers.length === 0 ? null : 'show them'
   return RETURN_DOES[row.kind]
 }
 
 const listHints = ({ row }: PickerState): Hint[] => [
-  ...(row === 'shell' ? [] : [hint('left', ARROWS, 'group')]), hint('return', 'RETURN', 'take it'), hint(null, 'A-Z', 'go to'), hint('esc', 'ESC', 'leave it'),
+  ...(row === 'shell' || row === 'trusted-servers' ? [] : [hint('left', ARROWS, 'group')]), hint('return', 'RETURN', row === 'trusted-servers' ? 'take off' : 'take it'), hint(null, 'A-Z', 'go to'), hint('esc', 'ESC', 'leave it'),
 ]
 
 /** Return and Esc stand in the drawer, beside what they are about. */
@@ -54,6 +55,7 @@ export function hintsOf(state: PanelState): Hint[] {
   }
   if (state.recorder !== null) return [hint(null, 'ANY SHORTCUT', state.recorder.mode === 'refused' ? 'try another' : 'record it')]
   if (state.restore !== null) return [hint('left', ARROWS, 'choose'), hint('return', 'RETURN', 'do it'), hint('esc', 'ESC', 'keep mine')]
+  if (state.picker?.asking != null) return [hint('left', ARROWS, 'choose'), hint('return', 'RETURN', 'do it'), hint('esc', 'ESC', 'keep it')]
   if (state.picker !== null) return state.picker.writing === null ? listHints(state.picker) : writingHints(state.picker.writing)
   if (state.typed !== null) return [hint(null, '0-9', 'type'), hint('return', 'RETURN', 'set'), hint('esc', 'ESC', 'cancel')]
   const row = focusedRow(state)
@@ -66,7 +68,7 @@ export function hintsOf(state: PanelState): Hint[] {
     if (does !== null) hints.push(hint('return', 'RETURN', does))
     const cleared = state.find === null ? clears(row, state) : null
     if (cleared !== null) hints.push(hint('delete', 'DELETE', cleared))
-    if (isChanged(row, state.settings) && state.find === null) hints.push(hint('reset', 'R', `back to ${factoryText(row)}`))
+    if (isChanged(row, state.settings, state.servers) && state.find === null) hints.push(hint('reset', 'R', `back to ${factoryText(row)}`))
   }
   // Every letter goes to the find line, so no key that is a letter is offered there.
   if (state.find !== null) return [...hints, ...(row === null ? [] : [hint('tab', 'TAB', 'its page')]), hint('esc', 'ESC', 'back')]

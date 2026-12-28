@@ -106,6 +106,9 @@ export function parseStreamHeard(value: unknown): StreamHeard | null {
 
 export const parseVerdict = (value: unknown): RemoteVerdict | null => REMOTE_VERDICTS.find((verdict) => verdict === value) ?? null
 
+/** One entry of the list of trusted servers, or all of them. */
+export const parseForgotten = (value: unknown): number | 'all' | null => (value === 'all' || isNumber(value) ? value : null)
+
 export const parseWindowCommand = (value: unknown): WindowCommand | null => WINDOW_COMMANDS.find((command) => command === value) ?? null
 
 export const isId = (value: unknown): value is string => typeof value === 'string' && value !== '' && value.length <= MAX_ID_LENGTH

@@ -73,7 +73,7 @@ Checked sizes: the smallest window, 802x631, at 1x (58 x 12) and 2x (78 x 17), 8
 | 4 SOUND | SOUND switch · VOLUME, MAINS HUM sliders · KEY CLICKS switch |
 | 5 CALLS | CALL AFTER choice (NEVER 5S 10S 30S 1M 5M) · PROGRAMS MAY CALL, SHOW IN THE DOCK switches |
 | 6 WINDOW | DROP-DOWN KEY shortcut · STATE OF THE KEY information (READY, TAKEN, OFF) · HIDE ON APP SWITCH switch · CHASSIS, PERCENT choice (60 to 150) · COMPACT MONITOR switch |
-| 7 PROGRAMS | SHELL list · ASK BEFORE CLOSING, PROGRAMS MAY COPY, PICTURES FROM FILES, PROGRAM INTERFACE switches · REMOTE PROGRAMS choice (ASK OFF) · APPLESCRIPT switch |
+| 7 PROGRAMS | SHELL list · ASK BEFORE CLOSING, PROGRAMS MAY COPY, PICTURES FROM FILES, PROGRAM INTERFACE switches · REMOTE PROGRAMS choice (ASK TRUSTED OFF) · TRUSTED SERVERS list, section 5 · APPLESCRIPT switch |
 | 8 BUTTONS | KEY 1 to KEY 5 lists: the five keys of the chassis, each with its legend, section 5 |
 | 9 KEYS | all commands with their shortcuts, section 4 |
 | 0 SERVICE | VERSION, ELECTRON, CHROME, GPU, SHELL, UPTIME, CHANNELS information · FACTORY SETTINGS `RESTORE` |
@@ -113,7 +113,8 @@ Checked sizes: the smallest window, 802x631, at 1x (58 x 12) and 2x (78 x 17), 8
 | ASK BEFORE CLOSING | a channel with a job in it, and the question that lies over it, or not; `ASKS FIRST`, `CLOSES AT ONCE` |
 | PROGRAMS MAY COPY | a program, the way to the clipboard with its gate open or shut, and none back; `OPEN`, `SHUT` |
 | PROGRAM INTERFACE | plug and socket, together or apart; `PLUGGED IN`, `UNPLUGGED` |
-| REMOTE PROGRAMS | a cabinet with a lit drawer, the dashed line to the tube, and there a question with two answers, or a cross before the tube; `ASKS FIRST`, `REFUSED`, the latter also while PROGRAM INTERFACE is off |
+| REMOTE PROGRAMS | a cabinet with a lit drawer, the dashed line to the tube, and there a question with its answers, a light that is on already, with a list beside its way, or a cross before the tube; `ASKS FIRST`, `FROM THE LIST ONLY`, `REFUSED`, the last also while PROGRAM INTERFACE is off |
+| TRUSTED SERVERS | the same: `COMES IN`, `REFUSED` while REMOTE PROGRAMS or PROGRAM INTERFACE is off, `NOBODY IS TRUSTED` |
 | APPLESCRIPT | a script, the way to the tube with its gate; `OBEYED`, `REFUSED` |
 | BUTTONS (all, the dial too) | the five keys as they stand on the chassis with their legends, the one of the row lit and named below; the marked entry and the text that is being written show there before they count; `A COMMAND`, `TYPED AND RUN`, `ONLY TYPED`, `DOES NOTHING` |
 | SERVICE | the tube in section with its beam; `PHOSPHOR AMBER`. On FACTORY SETTINGS: the list of section 8 |
@@ -153,7 +154,7 @@ The same drawer serves DROP-DOWN KEY on 6 WINDOW.
 
 ## 5. Rows and their states
 
-### Lists: a key, the shell
+### Lists: a key, the shell, the trusted servers
 
 The row shows what is chosen and an arrowhead that points down, a key also its legend in a plate as on the chassis: `KEY 3  [RADAR]  PROCESS RADAR v`. A shell stands by its name, that of the system as `SYSTEM (zsh)`, one that is not on this Mac any more as `fish` with `GONE`.
 
@@ -176,6 +177,10 @@ Return, Space, a click on what is chosen or a double click on the row opens the 
 The second half of a double click takes nothing: the list may have come to lie under the pointer. The shells are asked for at every opening of the screen. Until they are known only `SYSTEM` and the chosen one are listed, and none counts as gone.
 
 **A text.** `A TEXT` changes the drawer: the text, `THEN RETURN` with OFF and ON (ON for a new text), `RETURN set it` and `ESC back`. The text is a real input of the page, so dead keys, Option and input methods write in it as everywhere, and their Return and Esc are theirs. Its letters and its cursor are drawn; a long text moves so that the cursor stays in sight, cut ends are `…`. Tab, Up and Down go between text and switch; Cmd+A, C, X, V mean the text. It is one line of at most 512 letters, control characters are left out; an empty one is `NOTHING`. While it is written no shortcut that needs the terminal acts, and a click beside the drawer does nothing, so that no text is lost by accident.
+
+**The trusted servers** are no setting: main keeps them, only an answer to a question adds one (`docs/PRD-remote.md`, 4.3), and here they can only be taken off. The row says `2 SERVERS` and counts as changed, or `NONE`, and then it is information. The list has each server with the day of the ALWAYS on the right, and `ALL OF THEM` at the end. A long name loses its beginning, letters beyond ASCII stand by their number (`\u{17c}`), so that no two look alike.
+
+Return, Space, Delete or a click on an entry asks in the drawer, for there is no undo: `ada@harbour.example has to ask again.` `[REMOVE IT] [KEEP IT]`, for all of them `[KEEP THEM] [REMOVE ALL]`. The first has the focus: whoever has chosen one server means it, and all at once take one key more, as a restore does. As in section 8, key repeat and whatever comes within 300 ms is ignored, and so is the second half of a double click. Afterwards the list stays open while there is another one, and the mark never moves onto `ALL OF THEM` by itself. R on the row asks about all. What was taken off counts at once, also for a light that is on.
 
 **Legends** have at most 6 letters, A to Z, digits and the hyphen (`legendOf` in `src/shared/button-legend.ts`, for the chassis too). Every command has its word: `NEW FIND RADAR COIL FULL ANSWER SETUP AGAIN BACK CH 1 ...`, no two the same. A text gives its first word that leaves something, `git status` is `GIT`, accents are taken off; `TEXT` when none does. Nothing gives none.
 
@@ -239,6 +244,8 @@ Shortcuts of MONITOR, VIEW, Minimize and Close Window work, and their row follow
 
 `RESTORE` opens the drawer: `Puts 4 settings and 1 shortcut back.` and two buttons `[KEEP MINE] [RESTORE]` with the focus on the first. Left, Right choose, Return does, Esc keeps. Key repeat, and any Return or click within 300 ms of the opening, is ignored, so neither a held key nor a double click restores. The field lists each change from present to factory, `GLOW  72 > 50`, `ANSWER CALL  CMD SHIFT D > CMD J`, and `AND 3 MORE` when it is full, to which Up, Down and the wheel lead while the question is open. The small field puts each value below its name, or names only where that has no room; without a wide field the list takes the place of the information rows while the drawer is open. Afterwards: `Restored. U brings your settings back.` With nothing changed the row is information: `NOTHING CHANGED`, and Return is not offered.
 
+The trusted servers go as well, for as it left the factory the monitor trusts nobody. The question says so (`Puts 4 settings, 1 shortcut back. 2 servers go.`), and so does the message, since undo cannot bring them back: `Restored. U brings your settings back, not the servers.`
+
 ## 9. Words
 
 Help lines have at most 53 characters. In brackets the plain words that find also matches.
@@ -267,7 +274,9 @@ Help lines have at most 53 characters. In brackets the plain words that find als
 | SHELL (zsh, bash, login) / one without marks / one that is gone | `Channels opened from now on start it.` / `It runs, but the monitor does not see its commands.` / `This shell is gone, so channels start the system's.` |
 | ASK BEFORE CLOSING (quit, job) | `Asks first when a command is still running.` |
 | PROGRAMS MAY COPY (clipboard, osc 52) / PROGRAM INTERFACE (socket, game, sonar, sdk) | `Programs may fill the clipboard, but never read it.` / `Programs may work the monitor and draw on it.` |
-| REMOTE PROGRAMS (ssh, server, telnet, game) | `Programs on servers ask you first. OFF refuses all.` |
+| REMOTE PROGRAMS (ssh, server, telnet, game) | `Servers ask you first. TRUSTED lets in only the list.` |
+| TRUSTED SERVERS (ssh, always, host, game, and the names in it) / while there is none | `All programs on these servers may work the monitor.` / `ALWAYS, the answer to a question, puts one here.` |
+| in its list: a server / ALL OF THEM / the question | `No program on this server asks. RETURN takes it off.` / `Takes all of them off this list.` / `A light that comes from there goes out at once.` |
 | PICTURES FROM FILES (kitty, images) | `Programs may show a picture by naming its file.` |
 | APPLESCRIPT (automation, osascript, script) / in a copy without the addon | `Scripts of apps may open, show and close channels.` / `This copy of the app was built without AppleScript.` |
 | KEY 1 to KEY 5 (button, legend, macro) | `What this key of the chassis does when it is pressed.` |
@@ -304,12 +313,13 @@ The layout is a function of window, pixel ratio, page and state. The state holds
 | switch | `switch` |
 | action | `button` "Degauss now", "Show the radar now", "Restore factory settings" |
 | shortcut | `button` "Degauss", `aria-keyshortcuts` and a description "Command Shift D, changed" |
-| list | `combobox` "Key 1" to "Key 5", "Shell", its text what is chosen: "Process Radar", "Runs git status", "Types ssh", "Nothing", "System (zsh)", "fish, gone, /opt/gone/fish" |
+| list | `combobox` "Key 1" to "Key 5", "Shell", "Trusted servers" ("2 servers"), its text what is chosen: "Process Radar", "Runs git status", "Types ssh", "Nothing", "System (zsh)", "fish, gone, /opt/gone/fish" |
 | open list | `listbox` named like its row, all entries as `option`s ("A text", "dash, /bin/dash") with group and legend as description; the one in use is `aria-selected`, the marked one has the focus |
 | text of a key | `dialog` "Text of key 3" with a `textbox` of that name, a `switch` "Return at the end" and the buttons "Set it", "Back" |
 | information | `term` and `definition` |
 | recorder | `alertdialog` "New shortcut for Degauss", its lines a live region; buttons "Move it", "Leave it" |
 | restore | `alertdialog` "Restore factory settings?", buttons "Keep mine", "Restore" |
+| a server that is to go | `alertdialog` "Remove ada@harbour.example?" or "Remove all servers?", buttons "Remove it", "Keep it" or "Keep them", "Remove all" |
 | find | `searchbox` "Find"; the results are the same widgets |
 | help line and messages | one `status` |
 | hints | `button`s without tab stop, named by their words ("Close", "Find", "Undo", "Back to 65") |

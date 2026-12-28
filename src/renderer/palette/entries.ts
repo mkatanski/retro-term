@@ -79,6 +79,8 @@ function valueOf(row: Row, settings: Settings, shortcuts: Shortcuts): Value {
     case 'choice': return { drawn: valueText(row, settings), spoken: row.stopNames[row.values.indexOf(settings[row.key])] ?? '' }
     case 'switch': return { drawn: valueText(row, settings), spoken: settings[row.key] ? 'On' : 'Off' }
     case 'list': {
+      // Main tells which servers are trusted, and only to the settings screen.
+      if (row.key === 'servers') return { drawn: '', spoken: '' }
       const drawn = valueText(row, settings)
       return { drawn, spoken: row.key === 'buttons' ? nameOf(settings.buttons[row.index] ?? null) : drawn }
     }

@@ -1,3 +1,4 @@
+import type { TrustedServer } from '@shared/api'
 import type { KeyPress } from '@shared/accelerator'
 import type { DropDownState, ShellList } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
@@ -11,7 +12,7 @@ export interface KeyInput extends KeyPress {
 /** A hint of the key line: a click on it does what its key does. */
 export type HintId = 'left' | 'right' | 'return' | 'delete' | 'reset' | 'undo' | 'find' | 'tab' | 'esc'
 /** Buttons of the drawers. */
-export type ButtonId = 'move' | 'leave' | 'clear' | 'cancel' | 'keep' | 'restore' | 'set' | 'run'
+export type ButtonId = 'move' | 'leave' | 'clear' | 'cancel' | 'keep' | 'restore' | 'set' | 'run' | 'remove'
 
 export type Happening =
   | { readonly type: 'open'; readonly settings: Settings }
@@ -21,6 +22,7 @@ export type Happening =
   | { readonly type: 'settings'; readonly settings: Settings }
   | { readonly type: 'drop-down'; readonly state: DropDownState }
   | { readonly type: 'shells'; readonly shells: ShellList }
+  | { readonly type: 'servers'; readonly servers: readonly TrustedServer[] }
   | { readonly type: 'key'; readonly key: KeyInput }
   | { readonly type: 'keyup'; readonly key: KeyInput }
   /** The window lost the keyboard. */
@@ -72,6 +74,8 @@ export type Effect =
   /** Ask for the clipboard; the answer is a `paste`. */
   | { readonly type: 'paste' }
   | { readonly type: 'close' }
+  /** Main is to take this server off the list of the trusted ones, or all of them. */
+  | { readonly type: 'forget'; readonly server: number | 'all' }
 
 export interface Out {
   readonly state: PanelState
