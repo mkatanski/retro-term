@@ -435,8 +435,7 @@ export class StreamChannel {
   async #openAgain(secret: string): Promise<void> {
     if (this.#light !== null && isOf(secret)(this.#light)) {
       const { party, wire } = this.#light
-      this.#listen(party)
-      wire.heard()
+      if (!this.#isReached(this.#light)) return
       // The answer has gone to somebody else, and by now it is an old one.
       if (wire.greetedAt !== null && this.#options.now() - wire.greetedAt >= GREET_SECONDS + (party.pane?.wait ?? 0)) party.hasGap = true
       this.#tellGap(party)
@@ -578,19 +577,26 @@ export class StreamChannel {
     else this.#lose(party)
   }
 
-  async #obey({ party, wire, connection }: Light, heard: Exclude<StreamHeard, { kind: 'hello' | 'open' | 'ended' | 'reset' }>): Promise<void> {
-    if (heard.kind === 'bye') {
-      this.#endLight()
-      return
-    }
-    this.#listen(party, typedOf(heard))
+  /** It is heard, whatever it says, and gets what it has missed. False when nothing of what we say gets there: it is let go. */
+  #isReached({ party, wire, connection }: Light, typed: Typed | null = null): boolean {
+    this.#listen(party, typed)
     if (party.pane === null && party.receipts.isOverdue(UNCONFIRMED_SECONDS)) {
       // It cannot have got what it might begin anew with either.
       this.#issued = []
       connection.cut()
-      return
+      return false
     }
     wire.heard()
+    return true
+  }
+
+  async #obey(light: Light, heard: Exclude<StreamHeard, { kind: 'hello' | 'open' | 'ended' | 'reset' }>): Promise<void> {
+    const { party, wire, connection } = light
+    if (heard.kind === 'bye') {
+      this.#endLight()
+      return
+    }
+    if (!this.#isReached(light, typedOf(heard))) return
     if (heard.kind === 'gap') party.hasGap = true
     this.#tellGap(party)
     const refuse = (ids: readonly (string | number | null)[]): void => {

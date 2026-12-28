@@ -307,6 +307,19 @@ describe('REMOTE-30 silence', () => {
     expect([rig.lights, answers < 120]).toEqual([[], true])
   })
 
+  it('nor of one that says nothing but open, over and over', async () => {
+    const secret = await rig.light()
+    const client = rig.page.requests[0]?.client ?? 0
+    let said = 0
+    for (let second = 0; second < 40; second += 1) {
+      rig.service.notify({ client, event: { name: 'resize', cols: 100 + second, rows: 40 } })
+      await rig.say(`open;${secret};${KEY};{"name":"game"}`)
+      said += rig.take().filter((one) => one !== 'end:gone').length
+      await rig.pass(1)
+    }
+    expect([rig.lights, said < 15]).toEqual([[], true])
+  })
+
   it('nor by speaking seldom, nor with answers to hello that it has kept', async () => {
     const kept: string[] = []
     for (let count = 0; count < 6; count += 1) kept.push(await rig.hello())
