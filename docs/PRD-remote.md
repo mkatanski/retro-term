@@ -1,6 +1,6 @@
 # The monitor for programs on other machines: requirements
 
-Status, 2026-12-28: **all of it is built; R1 to R3 are in `main`, and R4 is on the branch of release 0.2.0.** A game on a server asks through ordinary ssh, and works the monitor after ONCE or ALWAYS; with ALWAYS its server is not asked about again, and the settings have the list. tmux works on the server, on this Mac, and on both. For authors all of it is described in [`api.md`](api.md) ("Through the terminal"), for players in [the manual](manual.md#programs-on-servers). What was tried before stands in section 5, what R1 has measured in 5.3, R3 in 5.4, and other terminals in 5.5. Later: REMOTE-17. What needs a person: section 12. The requirements of the interface itself are in [`PRD.md`](PRD.md) (4.28 and 4.29).
+Status, 2026-12-29: **all of it is built and released, with version 0.2.0 of the app and of the client.** A game on a server asks through ordinary ssh, and works the monitor after ONCE or ALWAYS; with ALWAYS its server is not asked about again, and the settings have the list. tmux works on the server, on this Mac, and on both. For authors all of it is described in [`api.md`](api.md) ("Through the terminal"), for players in [the manual](manual.md#programs-on-servers). What was tried before stands in section 5, what R1 has measured in 5.3, R3 in 5.4, and other terminals in 5.5. Later: REMOTE-17. What needs a person: section 12. The requirements of the interface itself are in [`PRD.md`](PRD.md) (4.28 and 4.29).
 Priorities: **P0** = part of it from the start, **P1** = later. IDs are stable: never renumber or reuse one.
 
 ## 1. Why
@@ -394,7 +394,7 @@ The hub of the interface does not know what carries its lines (`ApiWire` in `src
 | R1, **done** | 6.1, 6.2 without REMOTE-17, 6.4, REMOTE-20, and REMOTE-50 and 51: ssh without tmux, with ONCE and NO. `remotePrograms` has ASK and OFF. `pnpm try:remote` shows it | A game on a server lights the monitor, and nothing is left when the line is cut |
 | R2, **done** | 6.3: ALWAYS, and the list in the settings; TRUSTED in REMOTE-13 | A server that was answered with ALWAYS does not ask again, not after a restart either, and does when it is taken off the list |
 | R3, **done** | 6.5: tmux, and Slack Water in it over the socket. `pnpm try:remote` shows it on each side | A game in tmux has its light on its pane, wherever tmux runs, and its neighbours get nothing |
-| R4, **done** but for the tags | REMOTE-52 to 54, manual, README, the lines in section 11; then app 0.2.0 and client 0.2.0 | Somebody who does not know the code brings a small game of their own to the monitor over ssh, with `api.md` alone |
+| R4, **done** | REMOTE-52 to 54, manual, README, the lines in section 11; then app 0.2.0 and client 0.2.0 | Somebody who does not know the code brings a small game of their own to the monitor over ssh, with `api.md` alone |
 
 ## 9. Approaches considered
 
