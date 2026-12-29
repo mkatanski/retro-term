@@ -21,9 +21,9 @@ export interface StreamGate {
 /** No text waits longer for main. */
 const LONGEST_WAIT = 1
 /** A second and at once: whoever prints a thousand of them gets a few answers. */
-const HELLOS = { most: 3, perSecond: 1 }
+export const HELLOS = { most: 3, perSecond: 1 }
 /** The client says one a second. They must not go under in a flood of calls. */
-const SIGNS = { most: 10, perSecond: 5 }
+export const SIGNS = { most: 10, perSecond: 5 }
 /** Until what was dropped is reported, and the ids in one report. */
 const REPORT_SECONDS = 0.05
 const MOST_IDS = 1000

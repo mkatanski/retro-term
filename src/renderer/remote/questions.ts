@@ -1,7 +1,7 @@
 import type { RemoteQuestion, RemoteVerdict } from '@shared/api'
 
 /** On the tube without an answer for this long is a no. */
-const LONGEST_SECONDS = 30
+export const LONGEST_SECONDS = 30
 /** Whoever was about to press a key for something else must not have said yes. */
 const READ_SECONDS = 0.5
 /** From one line to the next, so that nothing flashes (NFR-08). */

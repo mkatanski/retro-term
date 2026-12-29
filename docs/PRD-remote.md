@@ -1,11 +1,11 @@
 # The monitor for programs on other machines: requirements
 
-Status, 2026-12-28: **R1, R2 and R3 are built and in `main`** (R1 `2bd49af`, R2 `ab49319`). A game on a server asks through ordinary ssh, and works the monitor after ONCE or ALWAYS; with ALWAYS its server is not asked about again, and the settings have the list. **tmux (R3)** works on the server, on this Mac, and on both; of `api.md` it changes only what programs in tmux need. The manual, the README and the rest of `api.md` come with R4. What was tried before stands in section 5, what R1 has measured in 5.3, and R3 in 5.4. The interface itself is described in [`api.md`](api.md), its requirements in [`PRD.md`](PRD.md) (4.28 and 4.29).
+Status, 2026-12-28: **all of it is built; R1 to R3 are in `main`, and R4 is on the branch of release 0.2.0.** A game on a server asks through ordinary ssh, and works the monitor after ONCE or ALWAYS; with ALWAYS its server is not asked about again, and the settings have the list. tmux works on the server, on this Mac, and on both. For authors all of it is described in [`api.md`](api.md) ("Through the terminal"), for players in [the manual](manual.md#programs-on-servers). What was tried before stands in section 5, what R1 has measured in 5.3, R3 in 5.4, and other terminals in 5.5. Later: REMOTE-17. What needs a person: section 12. The requirements of the interface itself are in [`PRD.md`](PRD.md) (4.28 and 4.29).
 Priorities: **P0** = part of it from the start, **P1** = later. IDs are stable: never renumber or reuse one.
 
 ## 1. Why
 
-Retro-Term is a platform for terminal and retro games. Many of these are played on another machine: one types `ssh somebody@a-game`, or runs the game in a shell on a server. Just there the platform ends today. A program reaches the monitor through a socket on this Mac, so a game on a server is text, and the author can do nothing about it.
+Retro-Term is a platform for terminal and retro games. Many of these are played on another machine: one types `ssh somebody@a-game`, or runs the game in a shell on a server. Just there the platform ended with 0.1.0. A program reaches the monitor through a socket on this Mac, so a game on a server was text, and the author could do nothing about it.
 
 The first plan was a command of our own, `retro ssh`, that takes the socket along. The owner did not want a command that players have to know: it should work by itself with `ssh`, for servers that are made for it, and in tmux as well.
 
@@ -78,7 +78,7 @@ sequenceDiagram
 
 | From the program | Meaning |
 |---|---|
-| `OSC 1979 ; hello ; 1 ; SEAL ST` | Is this Retro-Term? With the newest version of this conversation that the program knows, and its seal. In tmux `;tmux` follows |
+| `OSC 1979 ; hello ; 1 ; SEAL ST` | Is this Retro-Term? With the newest version of this conversation that the program knows, and its seal. In tmux `;tmux` follows. Other words behind the seal are for later versions and passed over: up to 8, each of up to 32 of `a-z 0-9 . = -` |
 | `OSC 1979 ; open ; SECRET ; KEY ; JSON ST` | I want to work the monitor. The JSON has the parameters of `hello` in `api.md` without `token` and `keep`, and `part`: what the program has of the screen when there is a tmux on the way (4.5), else `null` |
 | `OSC 1979 ; call ; SECRET ; N ; JSON ST` | One line of the protocol in `api.md`. `N` counts them from 1 |
 | `OSC 1979 ; here ; SECRET ; N ; KEYS ; ORDERS ; RECEIPT ST` | I am still there, so many calls I have made, so much has been typed into me since `open`, and this is the last receipt that I have got (4.5). The two counts are 0 without tmux, the receipt is `0` before the first |
@@ -91,12 +91,13 @@ sequenceDiagram
 | `OSC 1979 ; end:TAG:REASON ST` | `refused`, `gone` (nothing was heard for too long) or `off` (the user has taken the monitor back) |
 
 - **Key, seal and secret.** The program makes a key once, 32 hexadecimal digits by chance. Its seal is the first 32 digits of the SHA-256 of the key, and the tag the first 8 of the seal. The secret of a conversation is the first 32 digits of the SHA-256 of key and `GIVEN`, one behind the other. So `hi` alone is worth nothing to whoever else gets it, which in tmux may be another program. The key is only ever said to the terminal, and the secret is another one each time.
+- **The version** in `hi` is the newest that both know, and never higher than what the program has said. From then on both use its forms. So a monitor of any later version answers `hello;1` with `hi:1`, and speaks as it stands here.
 - **The two directions are written differently, and not for beauty.** What the terminal says can end up at the prompt of a shell (4.2), so it has nothing in it that means anything to one.
 - **JSON of the program is written in ASCII**, everything else as `\u....`. Some characters beyond it, such as U+009C, would end the sequence.
 - **The answer to `open`** is that to `hello` in `api.md`: the state of the monitor, as a `say` with the id `"open"`. An `open` that cannot be read gets an error with that id, and then `end:refused`.
 - **A new `hello` ends nothing.** What runs goes on until somebody says `open` with a secret of their own. The client drops every `hi` it has not asked for, and whatever has not its tag. So nobody who writes into the terminal of a player can put the light out.
 - **Who comes back is told.** When something arrives with a secret whose light was given back for silence, the terminal answers `end:gone`, once, and the client begins again with `hello`. All other wrong secrets stay without an answer.
-- **Whoever knows no answer waits for none.** Behind `hello` the program sends the question that every terminal answers (`CSI c`). If that answer comes first, there is no Retro-Term. In tmux, which answers that question itself, it is not asked: there the client waits for five seconds, since on a bad line `hi` took more than one. The game does not wait with it.
+- **Without a `hi` within five seconds there is no Retro-Term**, and nobody asks again. That may be a line with more than a second there and back, or a busy Mac that has to look three times who is in front. The game does not wait with it. In tmux, where words get lost, it is asked up to five times.
 - **Calls and text stay in order**, since they come the same way: a light can change together with the text beside it.
 
 ### 4.2 Why nobody else can do it
@@ -200,7 +201,7 @@ The marks need a tmux that runs in UTF-8. ssh usually takes the language of this
 
 `followMonitor(options, listener)` is new in version 0.2.0 of `retro-term-sdk`. `connect` stays as it is and never writes to the terminal: a program that uses it today must not begin to.
 
-- It takes the socket when there is one, and otherwise asks through the terminal. If neither input nor output is a terminal it does nothing.
+- It takes the socket when there is one, and otherwise asks through the terminal. Unless both input and output are terminals it does nothing there.
 - It calls the listener with a monitor each time there is one, and with `undefined` when it has gone. A new one holds nothing, so the program shows its scenes again. The example game does so already: it says what should be there, and `changes` sends what is new.
 - `input` gives what the player types, without the answers of the monitor, also when these arrive in pieces. A program that reads the keyboard elsewhere as well would find them there, so there is one reader.
 - It needs the keyboard in raw mode, as every game of this kind has it, and asks nothing before that is so.
@@ -245,7 +246,7 @@ On the same day, with the smallest version of 4.1 in the app (a hidden window, e
 | Do the marks show the pane? | Yes, to the cell, as tmux says: alone, halved, divided again, zoomed, with the status line above; gone in another window. **Not when tmux on the server does not run in UTF-8** |
 | Is the question seen elsewhere? | No, neither `hello` nor `open` nor a call of 34 KB, and nothing moves the cursor: Terminal.app 2.15, Ghostty 1.4.0, and on Linux kitty 0.41.1, WezTerm 20240203, Alacritty 0.15.1. The same in tmux without the option |
 | iTerm2 | Not tried, read: its parser drops numbers it does not know (`VT100_NOTSUPPORT`). An OSC of more than 1 MB would be cut there and the rest shown, but nothing long is sent before `hi` |
-| screen, a non-goal | Shows nothing of `hello`, but the rest of whatever is longer than its buffer. Only `hello` is ever sent there |
+| screen, a non-goal | Shows nothing of `hello`, but the rest of whatever is longer than its buffer. Only `hello` is ever sent there. Wrapped for tmux it does show something (5.5) |
 | Does somebody else use OSC 1979? | Nothing found, neither on the web nor in the code of Ghostty, kitty, WezTerm, Alacritty, xterm.js, iTerm2, Windows Terminal and tmux |
 
 ### 5.3 R1
@@ -281,6 +282,24 @@ On 2026-12-28, with tmux 3.8 in the app as it is now, over a real ssh to `/usr/s
 | 1000 `hello` in a file, in tmux on this Mac | No answer and no question, whether they are wrapped for tmux or not |
 
 What tmux does by itself stands in the [plan](superpowers/plans/2026-12-28-remote-r3.md).
+
+### 5.5 Other terminals (REMOTE-52)
+
+On 2026-12-28 and 29, with a small game that draws a full page at once and then calls `followMonitor`, against the same game without that call. Terminal.app 2.15 and Ghostty 1.4.0 on this Mac (macOS 27.2, tmux 3.8); kitty 0.41.1, WezTerm 20240203 and Alacritty 0.15.1 on Debian 13.8 in a container (tmux 3.5a). Compared are pictures of the window, more than 6 s after the page: on the alternate screen, and on the main one with text before and behind the question. One stray letter, put there on purpose, made 54 to 1288 pixels of difference.
+
+| Terminal | Alone | In tmux | Behind a tmux of the player, with `allow-passthrough` off and on | tmux on both sides |
+|---|---|---|---|---|
+| Terminal.app | nothing | nothing | nothing | nothing |
+| Ghostty | nothing | nothing (60 pixels are its own handle at the upper edge) | nothing | nothing |
+| kitty | nothing | nothing | nothing | nothing |
+| WezTerm | nothing | nothing | nothing | nothing |
+| Alacritty | nothing | nothing | nothing | nothing |
+
+- The client was that of R3, which asked `CSI c` behind `hello`. The present one, which only says `hello`, was tried once in each, alone: nothing.
+- The cursor stands where it stood (`CSI 6n`) in every run. What was typed arrived in order, and nothing of ours with it. The option of the pane is afterwards as it was.
+- **The first page does not come later**, since it is written before the question: medians with and without 234 and 209 ms in Terminal.app, 125 and 122 in Ghostty, 119 and 116 in kitty, 183 and 138 in WezTerm, 118 and 111 in Alacritty, each within the spread of 20 to 60 runs on a busy Mac. On film, at 60 pictures a second, the differences are below one picture to one. A game that calls `followMonitor` first has its page 1 to 3 ms later, in tmux 3 to 9.
+- Not tried: iTerm2, which the owner does, and real keys in Terminal.app and Ghostty, where the letters came from a script. On the Mac there are only some pictures between the first page and the sixth second, so a flash in between is not ruled out there; in the container a film shows none.
+- **GNU screen on the side of the player shows `tmux;`**, five letters, after the first key. `STY` does not come along with ssh, and `TERM` is `screen`, as it is in many a tmux. The bare `hello` it does not show.
 
 ## 6. Requirements
 
@@ -375,7 +394,7 @@ The hub of the interface does not know what carries its lines (`ApiWire` in `src
 | R1, **done** | 6.1, 6.2 without REMOTE-17, 6.4, REMOTE-20, and REMOTE-50 and 51: ssh without tmux, with ONCE and NO. `remotePrograms` has ASK and OFF. `pnpm try:remote` shows it | A game on a server lights the monitor, and nothing is left when the line is cut |
 | R2, **done** | 6.3: ALWAYS, and the list in the settings; TRUSTED in REMOTE-13 | A server that was answered with ALWAYS does not ask again, not after a restart either, and does when it is taken off the list |
 | R3, **done** | 6.5: tmux, and Slack Water in it over the socket. `pnpm try:remote` shows it on each side | A game in tmux has its light on its pane, wherever tmux runs, and its neighbours get nothing |
-| R4 | REMOTE-52 to 54, manual, README, the lines in section 11; then app 0.2.0 and client 0.2.0 | Somebody who does not know the code brings a small game of their own to the monitor over ssh, with `api.md` alone |
+| R4, **done** but for the tags | REMOTE-52 to 54, manual, README, the lines in section 11; then app 0.2.0 and client 0.2.0 | Somebody who does not know the code brings a small game of their own to the monitor over ssh, with `api.md` alone |
 
 ## 9. Approaches considered
 
@@ -394,10 +413,11 @@ That way was turned down on 2026-12-25, for good reasons: `cat` could send it, a
 | Risk | What we do about it |
 |---|---|
 | Some terminal shows the question as text | None of those in 5.2 does. The question is short, and everything longer is only sent after `hi` |
+| A player has GNU screen on their Mac, and ssh in it | They see `tmux;` once (5.5). It cannot be told from an old tmux by its `TERM`. screen is a non-goal, and the documents say so |
 | Somebody else uses OSC 1979 | Nobody was found. The number stands in one place |
 | Players say yes without reading | The line is short and names the server. What a yes allows is what every local program may do, and it can be taken back |
 | In the first three seconds after a crash an event can still reach the shell behind the game | It has no line feed, and nothing in it that a shell would carry out if the player pressed Enter (REMOTE-04). It takes the player's hand, too: a key of the monitor, a knob, the size of the text. `hello`, `values` and all the rest are answers, and a dead game asks nothing |
-| The Mac is so busy that `ps` takes more than a second | It is asked again, three times at most, each with a limit of its own, so that an answer is never old. After that nobody can tell who is in front, so `hello` stays without an answer and the game is text; starting it again asks anew. With one try only this was seen in 2 of 4 runs of all e2e tests, with more load than cores |
+| The Mac is so busy that `ps` takes more than a second | It is asked again, three times at most, each with a limit of its own, so that an answer is never old. A `hi` that comes that late still counts (section 11). After that nobody can tell who is in front, so `hello` stays without an answer and the game is text; starting it again asks anew. With one try only this was seen in 2 of 4 runs of all e2e tests, with more load than cores |
 | A slow line: `here` comes late | 3 and 6 seconds were enough on lines worse than most (5.2), and coming back costs no question |
 | A program draws something over the text that looks like the shell | It can print the same as text today, without us. Its light goes when it does |
 | xterm changes how it reads long sequences | `CLAUDE.md` lists what to look at on an upgrade |
@@ -427,10 +447,10 @@ The owner decided on 2026-12-27: by itself and not by a command, servers may be 
 
 **Decided while R1 was built:**
 
-- **Text waits for a call.** The parser stands still at `hello`, and at a call of a program that has the monitor, until main is through with it: about a millisecond. So calls and text stay in order (REMOTE-06), and `hi` comes before the answer to `CSI c`. Never longer than a second. What is beyond the budget does not wait, it is dropped with `tooFast`.
+- **Text waits for a call.** The parser stands still at `hello`, and at a call of a program that has the monitor, until main is through with it: about a millisecond. So calls and text stay in order (REMOTE-06). Never longer than a second. What is beyond the budget does not wait, it is dropped with `tooFast`.
 - **`hello` is answered three times at once, and then once a second** in each channel. The client asks again when it knows that this is Retro-Term. That keeps what `cat` can cause at a few letters.
 - **`hello` needs a program in front**, not only a terminal that gives single keys: the prompt of a shell gives them, too, and would get the answer when `cat` is done before we have looked.
-- **Which program is in front** is found with `ps`: its number and its start. An ssh counts for itself, also in a script, so a yes for one server is none for the next. A script counts as a whole, and not each `sleep` in it. In tmux on this Mac there is nobody in front, and neither where two ssh run side by side, as in a script with a tunnel: nobody can say which of them is asking.
+- **Which program is in front** is found with `ps`: its number and its start. An ssh counts for itself, also in a script, so a yes for one server is none for the next. A script counts as a whole, and not each `sleep` in it. In tmux on this Mac there is nobody in front (until R3), and neither where two ssh run side by side, as in a script with a tunnel: nobody can say which of them is asking.
 - **Looked at twice a second** while a program asks or has the monitor. Marks of a shell are faster, also those of a shell on the server.
 - **A yes stays with its program** when that is stopped with Ctrl+Z, when its channel is closed and comes back, and after a reset: the light goes, and the client gets it back without a question.
 - **`end:gone` also after these**, not only after silence. It is only said while a program is in front that reads keys.
@@ -501,8 +521,21 @@ The owner decided on 2026-12-27: by itself and not by a command, servers may be 
 - **Killed with SIGKILL, a game leaves its two marks behind**, blanks in Retro-Term, until something is written over them, and its option stays set. Nobody is there who could take them away. After every other end, Ctrl+C and signals included, there are none.
 - **`part.set` is a call of the interface, not a field of `hello`**: version 0.1.0 refuses fields that it does not know. The client looks at `protocol` in the answer. In tmux an older Retro-Term gives a program no scenes at the right place, so there `followMonitor` and Slack Water do without it, as before.
 
-What changes elsewhere when it is built: the decision "a socket, not escape sequences" in section 10 of `PRD.md` and NFR-09 get a sentence that leads here; `api.md` loses "There is no way for remote programs yet" and "That is why there are none"; the README loses its line about ssh under "Good to know"; section 9 of `PRD-slack-water.md` has the wish fulfilled. (That no light comes in tmux has changed with REMOTE-46 there already.)
+**Decided while R4 was built:**
+
+- **The conversation is a promise from 0.2.0 on.** Before it was written into `api.md` each word was looked at once more, whether it can grow. One could not: a `hello` with anything new in it was not answered at all, and at that moment neither side knows the version of the other. So words behind the seal that are not known are passed over, and are short, since GNU screen would show the end of a long one. Everything behind `hi` may stay strict, because both know the version by then.
+- **`open` refuses fields that it does not know**, like `hello` on the socket: a typing mistake should not go unnoticed. New fields come with a new version of the conversation, new calls and events with one of the interface.
+- **`hello` stands alone now.** Until R4 the client asked `CSI c` behind it, which every terminal answers, and took that answer for a no when it came first. On a busy Mac that was wrong: `ps` took longer than the second for which text waits, the answer to `CSI c` went ahead of `hi`, and the game was text for good. It failed two e2e tests now and then (REMOTE-13, REMOTE-15), and it would have failed players. To hold up the text for longer was tried and turned down. Now a `hi` counts for five seconds, so the second question told nothing any more. Without it there is less to write in other languages, and a program that asks its terminal the same gets its answer.
+- **No way to ask what the user has answered.** The program hears `refused` for a no, for silence, and where nobody may ask. Whoever could tell these apart could ask the user again in other words.
+- **Slack Water shows what is right for a game, not what is shortest.** It reads its keys from `input`, and gives the screen back before it leaves the monitor but the keyboard after that: with raw mode off an answer on its way would be written at the prompt. Its text is the same as before; elsewhere it asks one question that nobody sees.
+- **The example in Python asks through the terminal only**, and not at the socket, which `hello.py` shows. So each of the two can be read by itself, and this one can be tried without a server.
+- **`api.md` explains the count of keys and orders, though a game that says 0 and 0 works.** Without it such a game would hear nothing after an Esc, and nobody would find out why.
+- **The picture of the question** is a real game over a real ssh to this Mac. Only the name of the server is another one in it, for the real one would tell who has taken the picture.
+- **iTerm2 is not in 5.5.** The owner tries it by hand (section 12).
+- **Tests that failed on a busy Mac** were made to wait for what they are about, and none was made to ask for less. Two had found real faults: the late `hi` above, and a channel that lost its folder (APP-17 in `PRD.md`).
+
+What had to change elsewhere has changed: the decision "a socket, not escape sequences" in section 10 of `PRD.md` and NFR-09 lead here; `api.md` has lost "There is no way for remote programs yet" and "That is why there are none"; the README has lost its line about ssh under "Good to know"; section 9 of `PRD-slack-water.md` has the wish fulfilled. (That no light comes in tmux had changed with REMOTE-46 there already.)
 
 ## 12. Checks by hand
 
-REMOTE-18 with VoiceOver, with three answers now, REMOTE-24 and the list of REMOTE-25 as well, REMOTE-52 in each terminal (in iTerm2 for the first time), and once a whole watch of Slack Water on a server far away: with a Mac that sleeps and wakes in between, with Wi-Fi turned off for five and for twenty seconds, and in tmux on either side.
+REMOTE-18 with VoiceOver, with three answers now, REMOTE-24 and the list of REMOTE-25 as well, REMOTE-52 in iTerm2 (the others stand in 5.5), and once a whole watch of Slack Water on a server far away: with a Mac that sleeps and wakes in between, with Wi-Fi turned off for five and for twenty seconds, and in tmux on either side.

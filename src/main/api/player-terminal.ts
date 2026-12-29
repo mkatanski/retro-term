@@ -128,7 +128,6 @@ export class Clock implements System {
   }
 }
 
-const DA_ANSWER = '\x1b[?62;22c'
 export const givenOf = (number: number): string => String(number).padStart(32, '0')
 /** As main makes them, in src/main/api/stream-secrets.ts. */
 export const digest = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 32)
@@ -189,17 +188,12 @@ export class FarMonitor {
     for (;;) {
       const start = this.#unread.indexOf('\x1b]1979;')
       const end = this.#unread.indexOf('\x1b\\', start)
-      const question = this.#unread.indexOf('\x1b[c')
-      if (question !== -1 && (start === -1 || question < start)) {
-        this.#unread = this.#unread.slice(question + 3)
-        this.type(DA_ANSWER)
-      } else if (start !== -1 && end !== -1) {
-        const message = parseStreamMessage(this.#unread.slice(start + 7, end))
-        this.#unread = this.#unread.slice(end + 2)
-        if (message === null) throw new Error('The terminal does not understand the client')
-        this.heard.push(message)
-        if (this.isRetroTerm) this.#answer(message)
-      } else return
+      if (start === -1 || end === -1) return
+      const message = parseStreamMessage(this.#unread.slice(start + 7, end))
+      this.#unread = this.#unread.slice(end + 2)
+      if (message === null) throw new Error('The terminal does not understand the client')
+      this.heard.push(message)
+      if (this.isRetroTerm) this.#answer(message)
     }
   }
 

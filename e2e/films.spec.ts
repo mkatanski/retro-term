@@ -22,11 +22,14 @@ function blinker(cols: number, rows: number, colors: readonly [Rgb, Rgb], gap: n
   return `${pixels(size, colors[0], `a=T,i=1,c=${cols},r=${rows}`)}${pixels(size, colors[1], `a=f,i=1,z=${gap}`)}${kittyCommand(`q=2,a=a,i=1,r=1,z=${gap},s=3`)}`
 }
 
-/** Drawn frames in a second that passes. */
+/** Drawn frames in a second. By the clock of the page: on a busy Mac a second of the test may be three there. */
 async function framesInASecond(term: Terminal): Promise<number> {
-  const before = (await term.stats()).frames
+  const look = (): Promise<{ frames: number; at: number }> =>
+    term.page.evaluate(() => ({ frames: window.retroTermTest?.stats().frames ?? Number.NaN, at: performance.now() / 1_000 }))
+  const before = await look()
   await term.page.waitForTimeout(1_000)
-  return (await term.stats()).frames - before
+  const after = await look()
+  return (after.frames - before.frames) / (after.at - before.at)
 }
 
 test('IMG-07 a program sends what changes, shows any frame, puts parts of one into another, and lets it run to its end', async ({ launch }) => {
@@ -77,6 +80,8 @@ test('IMG-07 a small film plays at its own pace, whatever it shows', async ({ la
 
 for (const effects of ['off', 'full'] as const) {
   test(`IMG-07 NFR-08 a large film of black and white never flashes more than three times a second, with effects ${effects}`, async ({ launch }) => {
+    // The film alone runs for six seconds, and all of it takes 15 to 25 on a Mac with a load of 38.
+    test.slow()
     const term = await launch({ settings: { ...FLAT, effects, slowScan: false } })
     const { cols, rows } = (await term.stats()).metrics
     await term.writeHome('film', blinker(cols, rows - 1, [BLACK, WHITE], 40))
@@ -90,8 +95,9 @@ for (const effects of ['off', 'full'] as const) {
     const times = flashTimes(watch.frames)
     expect(mostPerSecond(times)).toBeLessThanOrEqual(3)
     expect(times.length).toBeGreaterThan(5)
-    // What was held back still comes: the last picture is white.
+    // What was held back still comes: the last picture is white. Until the film has been told so it goes on, and is white now and then, too.
     await term.press('x')
+    await term.waitForText('done')
     const light = async (): Promise<number> => luminance((await framesFor(watch, 0.1)).at(-1)?.colors[0] ?? BLACK)
     await expect.poll(light).toBeGreaterThan(0.3)
     const settled = (await framesFor(watch, 1)).map(({ colors: [color = BLACK] }) => luminance(color))

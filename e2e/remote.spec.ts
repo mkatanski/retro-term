@@ -1,7 +1,9 @@
-import { allow, ALL_HELD, answerButton, expect, FAR, GAME, held, logIn, question, startGame, test, waitForFar } from './support/remote'
+import { allow, ALL_HELD, answerButton, expect, FAR, GAME, GAME_THAT_TELLS, held, logIn, question, startGame, test, waitForFar } from './support/remote'
 import { resolve } from 'node:path'
 import { nearFiles } from '../scripts/remote/stage.mjs'
+import { slowDown } from './support/busy'
 import { openChannel, showChannel } from './support/channels'
+import { openPalette, paletteField } from './support/palette'
 
 // Programs on another machine, through a real ssh to an sshd on this Mac (docs/PRD-remote.md).
 
@@ -34,21 +36,28 @@ test('REMOTE-10 REMOTE-12 a game on a server asks, changes nothing before the an
   expect(await term.screenText()).not.toContain('1979')
 })
 
+test('REMOTE-03 on a Mac so busy that ps misses its second the game is asked about all the same', async ({ term, far }) => {
+  await logIn(term, far)
+  await slowDown(term.app, '/bin/ps', 1.5, 1)
+  await startGame(term)
+  await allow(term)
+  expect(await held(term)).toEqual(ALL_HELD)
+})
+
 test('REMOTE-14 after NO it is text, and nobody is asked again as long as this ssh runs', async ({ term, far }) => {
   await logIn(term, far)
-  await startGame(term)
+  await startGame(term, GAME_THAT_TELLS)
   await expect(answerButton(term, 'No')).toBeEnabled()
   await term.shortcut('Ctrl+Alt+3')
   await expect(question(term)).toBeHidden()
-  // The no is on its way. Whoever quits at this very moment leaves it to the shell, where it is a harmless word.
-  await term.page.waitForTimeout(700)
+  await term.waitForText('beacon: told refused')
   await term.typeText('a')
   await term.waitForText('typed "a"')
   expect(await held(term)).toEqual([])
   await term.typeText('q')
   await waitForFar(term)
-  await startGame(term)
-  await term.page.waitForTimeout(1_500)
+  await startGame(term, GAME_THAT_TELLS)
+  await term.waitForText('beacon: told refused')
   await expect(question(term)).toBeHidden()
   await term.typeText('b')
   await term.waitForText('typed "b"')
@@ -132,9 +141,11 @@ test('REMOTE-15 in another channel it waits and calls, and the settings come fir
   await term.shortcut('Cmd+,')
   await expect(question(term)).toBeHidden()
   await term.shortcut('Cmd+,')
-  await term.shortcut('Cmd+Shift+P')
+  await expect(question(term)).toBeVisible()
+  await openPalette(term)
   await expect(question(term)).toBeHidden()
   await term.press('Escape')
+  await expect(paletteField(term)).toBeHidden()
   await allow(term)
 })
 
@@ -156,14 +167,15 @@ test('REMOTE-16 the user takes the monitor back, from the menu and from the pale
   await logIn(term, far)
   await startGame(term)
   await allow(term)
-  await term.shortcut('Cmd+Shift+P')
-  await term.typeText('take monitor')
+  await openPalette(term, 'take monitor')
   await term.press('Enter')
   await term.waitForText('beacon: light off')
   expect(await held(term)).toEqual([])
 })
 
 test('REMOTE-13 OFF: nobody is asked, and whoever has the monitor is let go; the same with the interface off', async ({ launch, far }) => {
+  // Four games over ssh: 20 to 35 s on a Mac with a load of 38.
+  test.setTimeout(60_000)
   const term = await launch()
   const set = (patch: object): Promise<unknown> => term.page.evaluate((next) => window.retroTerm.settings.set(next), patch)
   await logIn(term, far)

@@ -12,7 +12,7 @@ export interface Start {
   readonly options?: string
   /** How long a sweep takes; the game's own four seconds are too long for a test. */
   readonly sweepMs?: number
-  /** Without anything of Retro-Term. */
+  /** Without anything of Retro-Term: neither the variables, nor an answer when it asks through the terminal. */
   readonly isElsewhere?: boolean
   readonly program?: string
   /** The way to another monitor than that of the channel. */
@@ -21,6 +21,7 @@ export interface Start {
 
 /** Starts the game and leaves its first page, which explains it. */
 export async function begin(term: Terminal, { options = '', sweepMs = 1500, isElsewhere = false, program = `'${process.execPath}' '${join(FOLDER, 'main.mjs')}'`, socket }: Start = {}): Promise<void> {
+  if (isElsewhere) await term.page.evaluate(() => window.retroTerm.settings.set({ remotePrograms: 'off' }))
   const without = isElsewhere ? '-u RETRO_TERM_SOCKET -u RETRO_TERM_TOKEN ' : ''
   const other = socket === undefined ? '' : `RETRO_TERM_SOCKET='${socket}' `
   await term.start(`env ${without}${other}SLACK_WATER_SWEEP_MS=${sweepMs} ${program} ${options}`.trimEnd())

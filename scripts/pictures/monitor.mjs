@@ -72,6 +72,12 @@ export async function withMonitor({ size, settings = {}, files = {}, boot = fals
       const [window] = BrowserWindow.getAllWindows()
       item.click({}, window, window.webContents)
     }, label),
+    /** The page gets to see another name of a server than the real one, which would tell whose Mac this is. */
+    rename: (from, to) => app.evaluate(({ BrowserWindow }, [real, other]) => {
+      const { webContents } = BrowserWindow.getAllWindows()[0]
+      const send = webContents.send.bind(webContents)
+      webContents.send = (channel, ...values) => { send(channel, ...JSON.parse(JSON.stringify(values).replaceAll(real, other))) }
+    }, [from, to]),
     /** Starts one of the programs in programs/, which draws on the tube, and waits until the picture is steady. */
     async draw(program, options = {}) {
       await page.keyboard.type(`clear; node scripts/pictures/programs/${program}.mjs '${JSON.stringify(options)}'`)

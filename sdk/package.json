@@ -1,6 +1,6 @@
 {
   "name": "retro-term-sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lets a terminal game or any other program work the monitor of Retro-Term: tube, lamps, knobs and keys. In every other terminal it goes on without.",
   "keywords": [
     "terminal",

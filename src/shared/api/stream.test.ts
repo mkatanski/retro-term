@@ -19,8 +19,18 @@ describe('REMOTE-01 what a program says through its terminal', () => {
     expect(parseStreamMessage(`bye;${SECRET}`)).toEqual({ kind: 'bye', secret: SECRET })
   })
 
+  it('passes over what a later program adds to hello, when nobody knows yet which version both speak', () => {
+    const hello = (version: number, isTmux: boolean): object => ({ kind: 'hello', version, seal: KEY, isTmux })
+    expect(parseStreamMessage(`hello;2;${KEY};later`)).toEqual(hello(2, false))
+    expect(parseStreamMessage(`hello;2;${KEY};later;tmux;size=80x24`)).toEqual(hello(2, true))
+    expect(parseStreamMessage(`hello;2;${KEY};tmux-3.8;not-tmux`)).toEqual(hello(2, false))
+    expect(parseStreamMessage(`hello;2;${KEY}${`;${'x'.repeat(32)}`.repeat(8)}`)).toEqual(hello(2, false))
+    // Not without end: GNU screen shows what is longer than its room for it.
+    for (const more of [';', ';;tmux', ';tmux;', ';Later', ';a b', ';ż', `;${'x'.repeat(33)}`, ';x'.repeat(9)]) expect(parseStreamMessage(`hello;2;${KEY}${more}`), more).toBeNull()
+  })
+
   it('is nothing when anything about it is wrong', () => {
-    const wrong = ['', 'hello', 'hello;1', `hello;;${KEY}`, `hello;0;${KEY}`, `hello;1;${KEY};2`, `hello;1234567;${KEY}`, `hello;1;${KEY.slice(1)}`, 'open', `open;${SECRET};${KEY}`, `open;${SECRET};{}`,
+    const wrong = ['', 'hello', 'hello;1', `hello;;${KEY}`, `hello;0;${KEY}`, `hello;1234567;${KEY}`, `hello;1;${KEY.slice(1)}`, 'open', `open;${SECRET};${KEY}`, `open;${SECRET};{}`,
       `open;${SECRET.slice(1)};${KEY};{}`, `call;${SECRET.toUpperCase()};1;{}`, `call;${SECRET};{}`, `call;${SECRET};0;{}`, `call;${SECRET};01;{}`, `here;${SECRET}`, `here;${SECRET};x`, `here;${SECRET};1`, `here;${SECRET};1;x`, `here;${SECRET};1;2`, `here;${SECRET};1;2;3`, `here;${SECRET};1;2;3;4`, `here;${SECRET};1;2;3;${RECEIPT}0`, `here;${SECRET};1;active`,
       'here;', `bye;${SECRET}0`, `bye;${SECRET};1`, `fly;${SECRET}`, `xopen;${SECRET};${KEY};{}`]
     for (const data of wrong) expect(parseStreamMessage(data), data).toBeNull()

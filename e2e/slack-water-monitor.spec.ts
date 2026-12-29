@@ -260,7 +260,12 @@ test('SW-41 a whole watch writes the same bytes with the monitor and without it'
     await term.waitForPrompt()
     return readFile(join(term.dirs.home, file))
   }
-  const [lit, alone] = [await record('lit', false), await record('alone', true)]
+  const [lit, recorded] = [await record('lit', false), await record('alone', true)]
+  // Elsewhere it asks once whether there is a monitor, which no terminal shows.
+  const ESC = '\x1b'
+  const asked = new RegExp(`${ESC}\\]1979;hello;1;[0-9a-f]{32}${ESC}\\\\`, 'g')
+  expect(recorded.toString('latin1').match(asked)).toHaveLength(1)
+  const alone = Buffer.from(recorded.toString('latin1').replaceAll(asked, ''), 'latin1')
   expect(lit.length).toBeGreaterThan(20_000)
   expect(lit.equals(alone), `${lit.length} and ${alone.length} bytes are the same`).toBe(true)
   test.info().annotations.push({ type: 'bytes', description: String(lit.length) })

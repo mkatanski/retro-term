@@ -39,7 +39,7 @@ function play({ seed, calm }) {
     monitor.show(view, placesOf(view))
   }
 
-  /** Every way out but a crash. The terminal comes first: it is needed in any case. */
+  /** Every way out but a crash. The screen comes first: it is needed in any case. The keyboard comes last: a monitor far away answers there. */
   async function leave(code) {
     terminal.close()
     await monitor.close()
@@ -54,6 +54,7 @@ function play({ seed, calm }) {
   })
   const terminal = openTerminal({
     stdin,
+    input: monitor.input,
     stdout,
     onKey(key) {
       if (key.ctrl && key.name === 'c') leave(SIGNALS.SIGINT)
@@ -84,10 +85,10 @@ function play({ seed, calm }) {
 
 /** However the game ends, the terminal is given back first. */
 function giveBackAtTheEnd(terminal, leave) {
-  process.on('exit', terminal.close)
+  process.on('exit', terminal.leave)
   for (const [signal, code] of Object.entries(SIGNALS)) process.on(signal, () => leave(code))
   process.on('uncaughtException', (error) => {
-    terminal.close()
+    terminal.leave()
     console.error(error)
     process.exit(1)
   })

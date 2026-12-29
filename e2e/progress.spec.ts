@@ -6,6 +6,7 @@ import { dock, setInFront } from './support/dock'
 import { expect, test } from './support/fixtures'
 import { flashTimes, mostPerSecond, watchLight } from './support/light'
 import { luminance, meanColor, type Region } from './support/pixels'
+import { PYTHON } from './support/python'
 import { framesFor, STILL, warm } from './support/stage'
 import type { Terminal } from './support/terminal'
 
@@ -101,7 +102,7 @@ test('TERM-13 NFR-08 NFR-09 a program that flips ten thousand times a second nei
     'import sys, time', 'end = time.time() + 4', 'step = 0', 'error, none = "\\x1b]9;4;2;100\\x07", "\\x1b]9;4;0\\x07"', 'print("at-42")',
     'while time.time() < end:', '  step += 1', '  sys.stdout.write((error + none) * 50 + (error if step % 2 else ""))', '  sys.stdout.flush()', '  time.sleep(0.01)', 'print("over")',
   ].join('\n'))
-  await term.start('python3 flood.py')
+  await term.start(`'${PYTHON}' flood.py`)
   await term.waitForText(/^at-42$/m)
   const frames = await framesFor(watch, 3)
   const flashes = flashTimes(frames, 0.01)

@@ -5,14 +5,12 @@ import * as sdk from '../../../sdk/retro-term.mjs'
 /** The part of the client that takes our answers out of what is typed. It is no part of the interface, so the types do not have it. */
 interface AnswerReader {
   turn(on: boolean): void
-  expectReport(): void
   read(bytes: Buffer): void
   end(): void
 }
 interface ReaderOptions {
   readonly typed: (bytes: Buffer) => void
   readonly said: (words: string) => void
-  readonly reported: () => void
   readonly clock: Clock
 }
 const { AnswerReader } = sdk as unknown as { readonly AnswerReader: new (options: ReaderOptions) => AnswerReader }
@@ -56,17 +54,14 @@ function chance(seed: number): () => number {
   }
 }
 
-function setUp({ reports = 0 } = {}) {
+function setUp() {
   const clock = new Clock()
   const typed: Buffer[] = []
   const said: string[] = []
-  let reported = 0
-  const reader = new AnswerReader({ clock, typed: (bytes) => { typed.push(bytes) }, said: (words) => { said.push(words) }, reported: () => { reported += 1 } })
+  const reader = new AnswerReader({ clock, typed: (bytes) => { typed.push(bytes) }, said: (words) => { said.push(words) } })
   reader.turn(true)
-  for (let count = 0; count < reports; count += 1) reader.expectReport()
   return {
     clock, reader, said,
-    get reported() { return reported },
     get text() { return Buffer.concat(typed).toString() },
     get pieces() { return typed.map(String) },
     get bytes() { return Buffer.concat(typed) },
@@ -79,9 +74,6 @@ const SAID = [
   encodeHi(TAG, SECRET), encodeEnd(TAG, 'refused'), encodeEnd(TAG, 'gone'), encodeEnd(TAG, 'off'),
   encodeSay(TAG, '0a1b2c3d', '{"jsonrpc":"2.0","method":"key","params":{"key":2,"action":"press"}}'), encodeSay(TAG, '0a1b2c3d', '{"jsonrpc":"2.0","id":7,"result":null}'), encodeSay(TAG, '0a1b2c3d', '{"a":"ążź 🙂???>>>"}'),
 ]
-/** What terminals say when they are asked who they are. */
-const REPORTS = ['\x1b[?1;2c', '\x1b[?62;4;22c', '\x1b[?6c']
-
 const KEYS = [
   'a', 'Z', '7', ' ', '\r', '\t', '\x7f', '\x03', '\x04', ';', ']', '[', '\\', '1979', ']1979;', 'ą', 'ę', 'łóżko', '🙂', '👩‍🚀',
   // Esc alone, and with Option as Alt.
@@ -91,7 +83,7 @@ const KEYS = [
   // Focus, mouse, paste.
   '\x1b[I', '\x1b[O', '\x1b[<0;12;30M', '\x1b[<35;100;7m', '\x1b[200~ls -l\rrm 1979;\x1b[201~', '\x1b[200~zażółć 🙂\x1b[201~',
   // Answers to questions of the program itself.
-  '\x1b]11;rgb:1111/2222/3333\x1b\\', '\x1b]10;rgb:ffff/b000/0000\x07', '\x1b[24;80R', '\x1bP1$r0m\x1b\\', '\x1b]19;x\x1b\\', '\x1b]1337;y\x07',
+  '\x1b]11;rgb:1111/2222/3333\x1b\\', '\x1b]10;rgb:ffff/b000/0000\x07', '\x1b[24;80R', '\x1bP1$r0m\x1b\\', '\x1b]19;x\x1b\\', '\x1b]1337;y\x07', '\x1b[?1;2c', '\x1b[?62;4;22c', '\x1b[?6c',
 ].map((keys) => Buffer.from(keys))
 /** X10 mouse reports hold plain bytes, up to 255. */
 const oldMouse = (random: () => number): Buffer => Buffer.from([0x1b, 0x5b, 0x4d, 32 + Math.floor(random() * 4), 33 + Math.floor(random() * 223), 33 + Math.floor(random() * 223)])
@@ -100,7 +92,6 @@ interface Mixture {
   readonly all: Buffer
   readonly typed: Buffer
   readonly said: readonly string[]
-  readonly reports: number
 }
 
 /** Keys and answers one behind the other, as they lie in the terminal. */
@@ -110,7 +101,6 @@ function mix(random: () => number): Mixture {
     return list[Math.floor(random() * list.length)] ?? (first as T)
   }
   const [all, typed, said]: [Buffer[], Buffer[], string[]] = [[], [], []]
-  let reports = 0
   const count = 4 + Math.floor(random() * 8)
   for (let index = 0; index < count; index += 1) {
     const kind = random()
@@ -118,28 +108,25 @@ function mix(random: () => number): Mixture {
       const answer = pick(SAID)
       all.push(Buffer.from(answer))
       said.push(answer.slice('\x1b]1979;'.length, -2))
-    } else if (kind < 0.43) {
-      all.push(Buffer.from(pick(REPORTS)))
-      reports += 1
     } else {
-      const keys = kind < 0.5 ? oldMouse(random) : pick(KEYS)
+      const keys = kind < 0.42 ? oldMouse(random) : pick(KEYS)
       all.push(keys)
       typed.push(keys)
     }
   }
-  return { all: Buffer.concat(all), typed: Buffer.concat(typed), said, reports }
+  return { all: Buffer.concat(all), typed: Buffer.concat(typed), said }
 }
 
 const MIXTURES = 400
 const LEAST_CUTS = 50_000
 
 describe('REMOTE-51 what is typed comes out as it went in, without ours', () => {
-  const run = ({ reports }: Mixture, pieces: readonly Buffer[]): readonly [string, readonly string[], number] => {
-    const test = setUp({ reports })
+  const run = (pieces: readonly Buffer[]): readonly [string, readonly string[]] => {
+    const test = setUp()
     for (const piece of pieces) test.reader.read(piece)
     // Whatever is still held comes out by itself.
     test.clock.pass(1_000)
-    return [test.bytes.toString('hex'), test.said, test.reported]
+    return [test.bytes.toString('hex'), test.said]
   }
 
   it(`in ${MIXTURES} mixtures of keys, pastes, mouse and answers, each cut at every place`, () => {
@@ -147,10 +134,10 @@ describe('REMOTE-51 what is typed comes out as it went in, without ours', () => 
     for (let seed = 1; seed <= MIXTURES; seed += 1) {
       const mixture = mix(chance(seed))
       const { all } = mixture
-      const wanted = [mixture.typed.toString('hex'), mixture.said, mixture.reports]
+      const wanted = [mixture.typed.toString('hex'), mixture.said]
       // Compared by hand, since expect() would take longer than all the rest.
       const check = (pieces: readonly Buffer[], how: string): void => {
-        const found = run(mixture, pieces)
+        const found = run(pieces)
         if (JSON.stringify(found) !== JSON.stringify(wanted)) expect(found, `mixture ${seed}, ${how}: ${JSON.stringify(all.toString('latin1'))}`).toEqual(wanted)
       }
       for (let cut = 0; cut <= all.length; cut += 1) {
@@ -262,12 +249,6 @@ describe('REMOTE-51 what is typed comes out as it went in, without ours', () => 
     expect(test.bytes.length).toBe(11 + 20 * piece.length)
     test.reader.read(Buffer.from('q'))
     expect(test.text.endsWith('Aq')).toBe(true)
-  })
-
-  it('takes out as many reports about the terminal as were asked for, and leaves the others to the program', () => {
-    const test = setUp({ reports: 1 })
-    test.reader.read(Buffer.from('\x1b[?62;4ca\x1b[?62;4cb'))
-    expect([test.text, test.reported]).toEqual(['a\x1b[?62;4cb', 1])
   })
 
   it('holds nothing back once it is off', () => {

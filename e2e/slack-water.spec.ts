@@ -67,13 +67,13 @@ for (const [where, isElsewhere] of [['in Retro-Term', false], ['in any other ter
     await begin(term, { options: '--seed 4711', sweepMs: 300, isElsewhere })
     const { letter, name } = await firstShip(term)
     await term.press('Space')
-    await term.waitForText('PAUSED')
     if (!isElsewhere) {
-      // The lighthouse is over the text of the pause, and takes one key for itself.
+      // The lighthouse is over the text of the pause, and takes one key for itself. The text can only be read when it has gone.
       await term.expectScreen('radar')
       await term.press('x')
       await term.expectScreen('terminal')
     }
+    await term.waitForText('PAUSED')
     const time = await clock(term)
     await order(term, `${letter} 270`)
     await term.waitForText('NO ORDERS IN A PAUSE')

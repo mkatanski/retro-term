@@ -141,6 +141,24 @@ describe('SW-42 the connection may end at any time', () => {
   })
 })
 
+describe('REMOTE-54 a monitor that comes back', () => {
+  it('is a new one, which holds nothing, so all of it is shown again', async () => {
+    const { monitor, press, sweeps } = open(api.shell().env)
+    await isConnected()
+    press('return')
+    await sweeps(3)
+    api.service.turn(false)
+    await expect.poll(() => api.page.gone.length).toBe(1)
+    await sweeps(2)
+    api.page.calls.splice(0)
+    api.service.turn(true)
+    await expect.poll(methods, { timeout: 10_000 }).toContain('scene.show')
+    await monitor.close()
+    expect(new Set(api.page.calls.filter(({ method }) => method === 'scene.show').map(({ scene }) => scene.id))).toEqual(new Set(['dial', 'lighthouse', 'radar']))
+    expect(methods()).toEqual(expect.arrayContaining(['monitor.set', 'keys.set', 'lamps.set']))
+  }, 20_000)
+})
+
 describe('SW-43 a monitor that answers late', () => {
   it('gets what is to be seen now, and hears of each call in a form that it takes', async () => {
     const { monitor, press } = open(api.shell().env)

@@ -47,6 +47,8 @@ mean something. And it is open to the program that runs in it, so that the machi
 
 - **For any game, tied to none.** The interface speaks of phosphor, lamps, keys and scenes. What they mean is up to the game.
 - **An extra, never a condition.** A game stays text that runs in every terminal. Where it finds the monitor, it uses it.
+- **Wherever the game runs.** Many of these games are played on another machine. Over plain `ssh` such a game can ask for the
+  monitor, and you say yes or no.
 - **Games that know nothing of it work as well.** Roguelikes, text adventures, MUDs: what runs in a terminal runs here. The
   light of the tube is computed, not painted, so their letters flash up, fade, and in time burn in.
 - **It is a real terminal.** Your own login shell runs in it, with your configuration, in a real PTY. Effects never hold up
@@ -73,10 +75,21 @@ know as well.
 What a game sets is gone when the game is, however it ends, and the player's hand on a knob always wins. Sound is heard only
 if the player has turned it on. No call can read the screen or the clipboard, or type into a shell.
 
+### Games behind ssh
+
+<p align="center">
+  <img src="docs/screenshots/question.webp" alt="The monitor in amber. A game that runs on a server is played there, a radar in letters. In the first row of the tube stands: ada@harbour.example asks for the monitor, 1 once, 2 always, 3 no. The first three keys below the tube have the legends ONCE, ALWAYS and NO" width="80%">
+</p>
+
+You type `ssh` as always, and start the game there. If it can work the monitor, one line asks you, and the game goes on
+meanwhile. Say ONCE or ALWAYS, and it has the same monitor as a game on your Mac; say NO, and it stays text. There is nothing to
+install, neither here nor there. It works in tmux on the server, and in a tmux on your Mac with
+[one line in its configuration](docs/manual.md#in-tmux).
+
 ### A whole game to read
 
-The picture above is Slack Water, a night at the radar of a harbour in fog. It is a game of text for any terminal, and in
-Retro-Term the monitor becomes the radar station. All that it takes for that is in one folder of about 400 lines, with a
+Both pictures above are Slack Water, a night at the radar of a harbour in fog. It is a game of text for any terminal, and in
+Retro-Term the monitor becomes the radar station, over ssh as well. All that it takes for that is in one folder of about 400 lines, with a
 small file for each question: how do I draw something that moves, what if the player turns a knob that I hold?
 [Its guide](sdk/examples/slack-water/README.md) says where to begin.
 
@@ -98,19 +111,22 @@ For a game in Node there is a [client](sdk/README.md), one file without dependen
 This program runs in every terminal, and does more in ours:
 
 ```js
-import { connect, isRetroTerm } from 'retro-term-sdk'
+import { followMonitor } from 'retro-term-sdk'
 
-console.log('SIGNAL FOUND')
+console.log('SIGNAL FOUND. Q ENDS IT')
+process.stdin.setRawMode(true)
 
-const monitor = isRetroTerm() ? await connect({ name: 'game' }).catch(() => undefined) : undefined
-if (monitor) {
-  await monitor.set({ phosphor: 'green' })
-  await monitor.keys({ 1: { legend: 'SCAN' } })
-  monitor.on('key', ({ action }) => { if (action === 'press') void monitor.effect('glitch') })
-}
+const { input } = followMonitor({ name: 'game' }, (monitor) => {
+  if (!monitor) return // it has gone, and the game goes on
+  monitor.tell('monitor.set', { phosphor: 'green' })
+  monitor.tell('keys.set', { 1: { legend: 'SCAN' } })
+  monitor.on('key', ({ action }) => { if (action === 'press') monitor.tell('effect.play', { name: 'glitch' }) })
+})
+input.on('data', (typed) => { if (String(typed) === 'q') process.exit() })
 ```
 
-From any other language it is a line of JSON over a socket. [docs/api.md](docs/api.md) has every call, and
+It finds the monitor on your Mac and at the other end of an ssh. From any other language it is a line of JSON over a socket, or
+an escape sequence from far away. [docs/api.md](docs/api.md) has every call, both ways to it, and
 [recipes for a game](docs/api.md#recipes-for-a-game).
 
 <p align="center">
@@ -189,10 +205,10 @@ pnpm install
 pnpm dist
 ```
 
-That leaves `Retro-Term.app` in `release/mac-arm64/`. AppleScript needs the command line tools of Xcode to be installed when
-you build.
+That leaves `Retro-Term.app` in `release/mac-arm64/`. AppleScript, and the answer ALWAYS for servers, need the command line
+tools of Xcode to be installed when you build.
 
-Only to look at it, `pnpm build && pnpm start` runs it from the folder.
+Only to look at it, `pnpm build && pnpm start` runs it from the folder, without these two.
 
 ## First keys
 
@@ -216,6 +232,8 @@ All of them can be changed. The rest is in [the manual](docs/manual.md#shortcuts
   <img src=".github/assets/signal-path.webp" alt="Diagram, drawn on an ice-blue tube. In the main process your shell writes to a PTY, which batches and paces the output. In the sandboxed page @xterm/headless parses it into cells. WebGPU then draws each frame in passes: text, pictures and scenes, phosphor afterglow, burn-in, glow, glass. Programs connect to a socket with a token for each channel. What they hold while they run, knobs, lamps, keys and scenes, joins in with the pictures. They cannot read the screen, type or use the clipboard" width="100%">
 </p>
 
+A program on a server comes in with the output of `ssh` instead of the socket, and only after your yes.
+
 Retro-Term is an Electron app in strict TypeScript. [xterm.js](https://xtermjs.org) does what it is best at, parsing and
 state, and never draws anything. The picture is made by our own WebGPU passes, metal and rust included: the source has no
 image file in it. A single function says where everything is, for the shaders, the controls and the mouse alike, which is why a click on
@@ -226,12 +244,15 @@ The page runs in a sandbox and loads nothing from the network, and the main proc
 ## Good to know
 
 - The platform is young. The only game so far that uses the monitor is the example that comes with it.
-- A game that runs on another machine, behind ssh, is played as text: it cannot reach the monitor yet. In tmux the way to it
-  needs [a line in the configuration](docs/api.md#where-the-variables-do-not-reach).
+- A game behind ssh gets the monitor through ssh and tmux. In GNU screen it stays text, and may show the
+  letters `tmux;` once. zellij and mosh have not been tried, and
+  nothing is done for them: expect text.
+- This version has been tried over ssh to a server on the same Mac. Slow and lossy lines were tried only with an early version
+  of it. A server that is really far away, a Mac that sleeps in between, and Wi-Fi that goes and comes back have not been tried yet.
 - One window with up to eight channels, no splits. tmux works.
 - Made and tried on one Mac with Apple silicon. Tests cover what a test can reach. What needs a person has not been checked
   by hand yet: HDR, sound, input methods, VoiceOver, the drop-down, the Dock, AppleScript, the way into full screen and back
-  ([the list](docs/PRD-V5.md#4-checks-by-hand-postponed-and-why)).
+  ([the list](docs/PRD-V5.md#4-checks-by-hand-postponed-and-why), and [that for ssh](docs/PRD-remote.md#12-checks-by-hand)).
 - fish and nushell have not been tried on a real one yet. Any shell without integration runs plain.
 
 ## Documentation
@@ -240,7 +261,8 @@ The page runs in a sandbox and loads nothing from the network, and the main proc
   [the guide to the example game](sdk/examples/slack-water/README.md).
 - For whoever uses the monitor: [the operating manual](docs/manual.md), with panel, shortcuts, channels, settings, shells
   and AppleScript.
-- [Requirements](docs/PRD.md): what it does and why, each with an ID that the tests refer to.
+- [Requirements](docs/PRD.md): what it does and why, each with an ID that the tests refer to. For ssh and tmux they have
+  [a document of their own](docs/PRD-remote.md).
 - [Designs and plans](docs/superpowers): how it got here.
 
 ## Contributing

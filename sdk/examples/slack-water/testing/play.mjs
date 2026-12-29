@@ -82,10 +82,12 @@ const CLOCK = `data:text/javascript,${encodeURIComponent("let now = 0; process.u
 
 /**
  * Plays a whole watch in which no time passes while something is typed, so that the same keys always write the same bytes.
- * `keysFor(sweep)` gives what is typed in this sweep, one text after the other. `env` may have a monitor in it.
+ * `keysFor(sweep)` gives what is typed in this sweep, one text after the other. `env` may have a monitor in it. `follow` gets the
+ * pseudo terminal at the beginning, to be a terminal that answers.
  */
-export async function playInSteps({ seed, env, keysFor }) {
+export async function playInSteps({ seed, env, keysFor, follow = () => {} }) {
   const game = openPty(process.execPath, ['--import', CLOCK, GAME, '--seed', String(seed)], { env })
+  follow(game.pty)
   const time = () => /SLACK WATER {3}(\d\d:\d\d)/.exec(game.text())?.[1] ?? ''
   /** A line has been taken when it is gone from the last row. */
   const typed = async (keys) => {

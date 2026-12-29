@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LiveApi } from '../../../../src/main/api/live-api.ts'
+import { FarMonitor } from '../../../../src/main/api/player-terminal.ts'
+import { parseCall } from '../../../../src/shared/api/index.ts'
 import { marksOf } from '../../../../src/shared/api/marks.ts'
 import { createWatch, sweep } from '../harbour/world.mjs'
 import { careful, lineOf, readWorld } from '../testing/operators.mjs'
@@ -40,12 +42,28 @@ function withoutMarks(written) {
   return { text: start + parts.map((part) => part.slice(part.indexOf(LAST) + LAST.length)).join(''), cells }
 }
 
+/** What is said to a monitor through the terminal, which no terminal shows, as it is or wrapped for tmux. */
+const ESC = '\x1b'
+const SAID = new RegExp(`${ESC}\\]1979;([a-z]+)[^${ESC}]*${ESC}\\\\|${ESC}Ptmux;${ESC}${ESC}\\]1979;([a-z]+)[^${ESC}]*${ESC}${ESC}\\\\${ESC}\\\\`, 'g')
+
+/** The text without that, and the words. */
+const apart = (written) => ({ text: written.replaceAll(SAID, ''), words: [...written.matchAll(SAID)].map(([, word, inTmux]) => word ?? inTmux) })
+
+/** Where two long texts are different: the whole of them helps nobody. */
+function expectSame(one, other) {
+  let at = 0
+  while (at < one.length && one[at] === other[at]) at += 1
+  expect(JSON.stringify(one.slice(at, at + 80))).toBe(JSON.stringify(other.slice(at, at + 80)))
+}
+
 describe('SW-41 the monitor gives no advantage', () => {
   it('leaves the text of a whole watch as it is, byte for byte, from the first to the last', async () => {
     const keys = keysOf(4711)
     const [alone, lit] = await Promise.all([{}, api.shell().env].map((env) => playInSteps({ seed: 4711, env, keysFor: (now) => keys[now] })))
     expect(lit.sweeps).toBe(120)
-    expect(lit.written).toBe(alone.written)
+    // Elsewhere it asks once whether there is a monitor, and beside the socket never.
+    expect([apart(alone.written).words, apart(lit.written).words]).toEqual([['hello'], []])
+    expectSame(lit.written, apart(alone.written).text)
     expect(Buffer.byteLength(lit.written)).toBeGreaterThan(50_000)
     expect([alone.exitCode, lit.exitCode]).toEqual([0, 0])
     // And there was a monitor all the time, which was asked for something in every sweep.
@@ -53,11 +71,29 @@ describe('SW-41 the monitor gives no advantage', () => {
     expect(api.page.calls.at(-1)).toEqual({ method: 'effect.play', effect: 'degauss' })
   })
 
+  it('REMOTE-54 writes the same text with a monitor that it reaches through the terminal, as over ssh', async () => {
+    const keys = keysOf(4711)
+    let far
+    const follow = (pty) => {
+      far = new FarMonitor((text) => { pty.write(text) })
+      pty.onData((data) => { far.read(data) })
+    }
+    const [alone, lit] = await Promise.all([{}, { follow }].map((options) => playInSteps({ seed: 4711, env: {}, keysFor: (now) => keys[now], ...options })))
+    const { text, words } = apart(lit.written)
+    expectSame(text, apart(alone.written).text)
+    expect([words.slice(0, 2), words.at(-1)]).toEqual([['hello', 'open'], 'bye'])
+    // There was light in every sweep, and nothing of it that the app would refuse.
+    expect(far.calls.length).toBeGreaterThan(200)
+    expect(far.calls.filter(({ method, params }) => 'problem' in parseCall(method, params))).toEqual([])
+    expect(far.calls.at(-1)).toMatchObject({ method: 'effect.play', params: { name: 'degauss' } })
+    expect([alone.exitCode, lit.exitCode]).toEqual([0, 0])
+  })
+
   it('REMOTE-46 in tmux it is the same but for two cells, which belong to the monitor', async () => {
     const keys = keysOf(4711)
     const [alone, lit] = await Promise.all([TMUX, { ...TMUX, ...api.shell().env }].map((env) => playInSteps({ seed: 4711, env, keysFor: (now) => keys[now] })))
     const { text, cells } = withoutMarks(lit.written)
-    expect(text).toBe(alone.written)
+    expectSame(text, apart(alone.written).text)
     expect(cells.length).toBeGreaterThan(120)
     const [, part] = api.page.calls
     const [first, last] = marksOf(part.part.marks)

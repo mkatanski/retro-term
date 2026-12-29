@@ -23,8 +23,8 @@ today and if they ever change.
 
 ## Setup
 
-You need a Mac, Node.js 22.12 or newer and pnpm. The command line tools of Xcode are needed only for AppleScript and
-pictures in shared memory.
+You need a Mac, Node.js 22.12 or newer and pnpm. The command line tools of Xcode are needed only for AppleScript,
+pictures in shared memory, and servers that can be trusted (ALWAYS).
 
 ```sh
 git clone https://github.com/mkatanski/retro-term.git
@@ -37,12 +37,13 @@ pnpm dev            # the app with hot reload
 
 ```sh
 pnpm check                      # types, lint and unit tests, in parallel
-pnpm build && pnpm test:e2e     # the real app, in hidden windows
+pnpm build && node scripts/build-native.mjs && pnpm test:e2e   # the real app, in hidden windows
 pnpm test:e2e -g INPUT-10       # one test, by its title or the ID of a requirement
 ```
 
 The e2e tests run what is in `out/`, so build after every change. They use a temporary home folder, never show a window, and
-never touch your clipboard. Tests for programs that you have not installed are skipped.
+never touch your clipboard. Those that go through ssh start an sshd of their own on 127.0.0.1, and leave your `~/.ssh` alone. Tests for
+programs that you have not installed, such as tmux, are skipped.
 
 On GitHub every push runs `pnpm check`, packs the app and starts it once. The e2e tests do not run there: its machines are too
 slow for tests that measure time, and their display is too small. Run them on your Mac when code of the app has changed,
@@ -137,9 +138,9 @@ pnpm build && pnpm pictures header demo  # only these
 `slack-water` takes about two minutes, because the game is photographed at its own pace.
 
 It needs Node.js 22.18 or newer, `cwebp` and `img2webp`, ImageMagick and ffmpeg (`brew install webp imagemagick ffmpeg`). What the tube shows is
-drawn by the programs in `scripts/pictures/programs/`, through the same interface that everybody's programs use. Two things
-are not as in daily use: some windows are smaller or flatter than the app would let you make them, and the recording is cut
-out along the edge of the monitor.
+drawn by the programs in `scripts/pictures/programs/`, through the same interface that everybody's programs use. Three things
+are not as in daily use: some windows are smaller or flatter than the app would let you make them, the recording is cut
+out along the edge of the monitor, and the server that asks in `question` has a made-up name in place of your own Mac's.
 
 The style is described in [its design](docs/superpowers/specs/2026-12-26-public-docs-design.md).
 

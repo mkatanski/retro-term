@@ -11,6 +11,11 @@ import type { Terminal } from './terminal'
 /** The prompt of the shell on the far side. */
 export const FAR = 'far>'
 export const GAME = `${process.execPath} ${resolve('scripts/remote/game.mjs')}`
+/**
+ * The same, and it prints `beacon: told refused` or `told off` when the monitor lets it go without a light. Main asks macOS first
+ * whether it is still there, which may take long. A test that quits it before would find the word at the prompt of the shell.
+ */
+export const GAME_THAT_TELLS = `${GAME} told`
 
 interface Fixtures {
   /** A real sshd on this Mac, with a home folder of its own on the far side. */

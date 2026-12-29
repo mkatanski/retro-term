@@ -1,7 +1,7 @@
 {
   "name": "retro-term",
   "productName": "Retro-Term",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "A platform for terminal and retro games: a real terminal in a worn, GPU-rendered 1979 CRT monitor that games can work.",

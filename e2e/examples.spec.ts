@@ -4,12 +4,13 @@ import type { ScenePlace } from '../src/shared/api'
 import { drawTimes, pageClockPasses, passTime } from './support/away'
 import { expect, test } from './support/fixtures'
 import { luminance, meanColor } from './support/pixels'
+import { PYTHON } from './support/python'
 import type { Terminal } from './support/terminal'
 
 // Real programs in the terminal, over the real socket: what sdk/examples shows has to work and to leave no trace.
 
 const example = (name: string): string => {
-  const program = name.endsWith('.py') ? 'python3' : `'${process.execPath}'`
+  const program = name.endsWith('.py') ? `'${PYTHON}'` : `'${process.execPath}'`
   const [file = '', ...options] = name.split(' ')
   return [program, `'${resolve('sdk/examples', file)}'`, ...options].join(' ')
 }

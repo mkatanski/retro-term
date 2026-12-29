@@ -26,7 +26,7 @@ const problem = (promise: Promise<unknown>): Promise<unknown> => promise.then(()
 describe('REMOTE-50 followMonitor through the terminal', () => {
   it('asks, opens with the secret, and hands on a monitor that knows how things are', async () => {
     const { terminal, light } = await lit()
-    expect(terminal.written.startsWith(`\x1b]1979;hello;1;${terminal.seal}\x1b\\\x1b[c`)).toBe(true)
+    expect(terminal.written.startsWith(`\x1b]1979;hello;1;${terminal.seal}\x1b\\`)).toBe(true)
     expect(terminal.heard[0]).toEqual({ kind: 'hello', version: STREAM_VERSION, seal: terminal.seal, isTmux: false })
     const [, opening] = terminal.heard
     const { key, text } = opening?.kind === 'open' ? opening : { key: '', text: '' }
@@ -35,7 +35,7 @@ describe('REMOTE-50 followMonitor through the terminal', () => {
     expect(terminal.seen).toEqual([true])
     expect([light.protocol, light.isOpen]).toEqual([API_PROTOCOL, true])
     expect(light.state).toMatchObject(FAKE_STATE)
-    // Neither `hi` nor the answer to `CSI c` was typed by anybody.
+    // Nobody has typed `hi`.
     expect(terminal.typed).toBe('')
   })
 
@@ -66,7 +66,7 @@ describe('REMOTE-50 followMonitor through the terminal', () => {
     light.tell('osd.show', { label })
     await settle()
     expect(terminal.calls).toMatchObject([{ params: { label } }])
-    const between = terminal.written.replaceAll('\x1b]', '').replaceAll('\x1b\\', '').replaceAll('\x1b[c', '')
+    const between = terminal.written.replaceAll('\x1b]', '').replaceAll('\x1b\\', '')
     expect([...between].every((char) => char >= ' ' && char <= '~')).toBe(true)
     expect(await problem(light.osd('ż'.repeat(API_LIMITS.lineBytes / 6)))).toBe('TOO_LONG')
     expect(await light.release()).toBeNull()
@@ -83,16 +83,34 @@ describe('REMOTE-50 followMonitor through the terminal', () => {
     expect(terminal.seen).toEqual([true])
   })
 
-  it('takes the answer to `CSI c` for a no when it comes first, asks nothing else, and keeps it from the player', async () => {
+  it('asks once in another terminal, and nothing else: what that says goes to the program, which may have asked it', async () => {
     const terminal = new PlayerTerminal()
     terminal.isRetroTerm = false
     terminal.follow()
     await terminal.clock.pass(20_000)
     expect(terminal.kinds()).toEqual(['hello'])
     expect(terminal.seen).toEqual([])
-    terminal.type('\x1b')
+    terminal.type('\x1b[?62;22c\x1b')
     await settle()
-    expect(terminal.typed).toBe('\x1b')
+    expect(terminal.typed).toBe('\x1b[?62;22c\x1b')
+  })
+
+  it('takes a `hi` that comes late, for a busy Mac looks long at who is there, but not one after five seconds', async () => {
+    for (const [seconds, isTaken] of [[2, true], [4.9, true], [5.1, false]] as const) {
+      const terminal = new PlayerTerminal()
+      terminal.isRetroTerm = false
+      terminal.follow()
+      await terminal.clock.pass(seconds * 1_000)
+      expect(terminal.kinds()).toEqual(['hello'])
+      const [hello] = terminal.heard
+      terminal.isRetroTerm = true
+      terminal.hellos = 1
+      terminal.seal = hello?.kind === 'hello' ? hello.seal : ''
+      terminal.type(encodeHi(terminal.tag, givenOf(1)))
+      await terminal.clock.pass(100)
+      expect(terminal.seen, `after ${seconds} s`).toEqual(isTaken ? [true] : [])
+      expect(terminal.typed).toBe('')
+    }
   })
 
   it('gives up after five seconds without any answer', async () => {
@@ -105,7 +123,7 @@ describe('REMOTE-50 followMonitor through the terminal', () => {
     const [, seal = ''] = /hello;1;([0-9a-f]{32})/.exec(written) ?? []
     terminal.type(encodeHi(seal.slice(0, 8), givenOf(1)))
     await terminal.clock.pass(100)
-    expect(written).toBe(`\x1b]1979;hello;1;${seal}\x1b\\\x1b[c`)
+    expect(written).toBe(`\x1b]1979;hello;1;${seal}\x1b\\`)
     expect(terminal.typed).toBe('')
   })
 
@@ -115,6 +133,18 @@ describe('REMOTE-50 followMonitor through the terminal', () => {
     await terminal.clock.pass(2_000)
     expect(terminal.kinds().filter((kind) => kind === 'open')).toHaveLength(1)
     expect(terminal.heard.at(-1)).toEqual({ kind: 'here', secret: secretIn(terminal), number: 0, typed: { keys: 0, orders: 0, receipt: terminal.receipts.at(-1) } })
+  })
+
+  it('takes a reason that it does not know for a no, and passes over words that a later monitor may say', async () => {
+    const { terminal } = await lit()
+    terminal.type(`\x1b]1979;later:${terminal.tag}:x\x1b\\`)
+    await terminal.clock.pass(2_000)
+    expect(terminal.seen).toEqual([true])
+    terminal.type(`\x1b]1979;end:${terminal.tag}:tired\x1b\\`)
+    await terminal.clock.pass(20_000)
+    expect(terminal.seen).toEqual([true, false])
+    expect(terminal.count('hello')).toBe(1)
+    expect(terminal.typed).toBe('')
   })
 
   it('stays text without a terminal, and in screen, which would show what is meant for tmux', async () => {

@@ -6,26 +6,17 @@ import { expect, test } from './support/fixtures'
 import { SMALLEST } from './support/geometry'
 import { commit, compose, pressInsideComposition, typeWithOption } from './support/keys'
 import { commandClick, opened } from './support/links'
+import { markedOption as marked, openPalette, paletteField as field, paletteList as list } from './support/palette'
 import { luminance, meanColor } from './support/pixels'
 import { popUp, rightClick } from './support/pop-up'
 import { SettingsScreen } from './support/settings-screen'
 import type { Terminal } from './support/terminal'
 
-const field = (term: Terminal): Locator => term.page.getByRole('combobox', { name: 'Command palette' })
-const list = (term: Terminal): Locator => term.page.getByRole('listbox', { name: 'Commands, channels and settings' })
 const options = (term: Terminal): Locator => list(term).getByRole('option')
-const marked = (term: Terminal): Locator => list(term).getByRole('option', { selected: true })
 const count = (term: Terminal): Locator => term.page.getByTestId('palette-count')
 const findField = (term: Terminal): Locator => term.page.getByRole('searchbox', { name: 'Find' })
 const copyMode = (term: Terminal): Locator => term.page.getByRole('application', { name: 'Copy mode' })
 
-async function openPalette(term: Terminal, text = ''): Promise<void> {
-  await term.shortcut('Cmd+Shift+P')
-  await expect(field(term)).toBeFocused()
-  // The options come with the picture.
-  await expect(marked(term)).toBeVisible()
-  if (text !== '') await term.typeText(text)
-}
 async function choose(term: Terminal, text: string, name: RegExp): Promise<void> {
   await openPalette(term, text)
   await expect(marked(term)).toHaveText(name)

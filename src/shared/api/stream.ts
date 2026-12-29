@@ -7,6 +7,7 @@ import type { ScreenPart } from './marks'
 
 /** The number of the OSC sequences. Other terminals skip them. */
 export const STREAM_OSC = 1979
+/** `hi` has the version that both speak: never a higher one than the program has said. As long as there is only one it is that. */
 export const STREAM_VERSION = 1
 
 /** Why the monitor is not there, or not any more. */
@@ -60,7 +61,8 @@ export type StreamHeard =
 /** What stands before the JSON at most: a word, a secret and a key. */
 export const STREAM_HEAD = 'open;'.length + 2 * (32 + 1)
 
-const HELLO = new RegExp(`^hello;([1-9]\\d{0,5});(${DIGITS})(;tmux)?$`)
+/** Words behind the seal that this version does not know are for a later one, and passed over: at that moment nobody knows yet which one both speak. */
+const HELLO = new RegExp(`^hello;([1-9]\\d{0,5});(${DIGITS})((?:;[a-z0-9.=-]{1,32}){0,8})$`)
 const OPEN = new RegExp(`^open;(${DIGITS});(${DIGITS});`)
 const CALL = new RegExp(`^call;(${DIGITS});([1-9]\\d{0,14});`)
 const HERE = new RegExp(`^here;(${DIGITS});(0|[1-9]\\d{0,14});(\\d{1,9});(\\d{1,9});(0|[0-9a-f]{8})$`)
@@ -68,8 +70,8 @@ const BYE = new RegExp(`^bye;(${DIGITS})$`)
 
 /** Reads what stands behind `1979;`. Null for whatever else somebody may write there. */
 export function parseStreamMessage(data: string): StreamMessage | null {
-  const [, version, seal = '', tmux] = HELLO.exec(data) ?? []
-  if (version !== undefined) return { kind: 'hello', version: Number(version), seal, isTmux: tmux !== undefined }
+  const [, version, seal = '', words = ''] = HELLO.exec(data) ?? []
+  if (version !== undefined) return { kind: 'hello', version: Number(version), seal, isTmux: words.split(';').includes('tmux') }
   const [opening, toOpen = '', key = ''] = OPEN.exec(data) ?? []
   if (opening !== undefined) return { kind: 'open', secret: toOpen, key, text: data.slice(opening.length) }
   const [calling, toCall = '', number] = CALL.exec(data) ?? []

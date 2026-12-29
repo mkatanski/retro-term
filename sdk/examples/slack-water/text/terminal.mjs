@@ -22,21 +22,29 @@ export function changes(before, after) {
   return written
 }
 
-/** Takes the terminal. `onKey` gets `{ name, text, ctrl }`, `onResize` the columns and rows. */
-export function openTerminal({ stdin, stdout, onKey, onResize }) {
+/** Takes the terminal. `onKey` gets `{ name, text, ctrl }`, `onResize` the columns and rows. `input` is what is typed on `stdin`. */
+export function openTerminal({ stdin, input = stdin, stdout, onKey, onResize }) {
   let shown = []
   let isOpen = true
-  emitKeypressEvents(stdin)
+  let isRaw = true
+  emitKeypressEvents(input)
   stdin.setRawMode(true)
-  stdin.on('keypress', (text, key) => onKey({ ...key, text }))
-  stdin.resume()
+  input.on('keypress', (text, key) => { if (isOpen) onKey({ ...key, text }) })
+  input.resume()
   stdout.write(TAKE)
   stdout.on('resize', () => {
+    if (!isOpen) return
     // The terminal may have moved or cut what was there.
     shown = []
     stdout.write('\x1b[2J')
     onResize(stdout.columns, stdout.rows)
   })
+  /** Gives the screen back. The keyboard stays as it is, for whatever else comes from there. */
+  function close() {
+    if (!isOpen) return
+    isOpen = false
+    stdout.write(GIVE_BACK)
+  }
   return {
     show(lines) {
       if (!isOpen) return
@@ -44,12 +52,14 @@ export function openTerminal({ stdin, stdout, onKey, onResize }) {
       if (written !== '') stdout.write(written)
       shown = lines
     },
-    close() {
-      if (!isOpen) return
-      isOpen = false
-      stdout.write(GIVE_BACK)
+    close,
+    /** Gives the keyboard back as well. */
+    leave() {
+      close()
+      if (!isRaw) return
+      isRaw = false
       stdin.setRawMode(false)
-      stdin.pause()
+      input.pause()
     },
   }
 }

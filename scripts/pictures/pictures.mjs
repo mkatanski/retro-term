@@ -2,9 +2,12 @@
 // Takes the pictures of the README and of docs/manual.md. All of them are the app itself, as built by `pnpm build`, in a
 // hidden window: what is on the tube was drawn there by the programs in programs/ or by an example of the sdk.
 // Needs cwebp and img2webp (brew install webp), ImageMagick and ffmpeg.
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { displayToContent } from '../../src/renderer/gpu/crt-geometry.ts'
+import { HOST, startSshServer } from '../remote/ssh-server.mjs'
+import { FAR_FILES } from '../remote/stage.mjs'
 import { run, withMonitor } from './monitor.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
@@ -160,6 +163,30 @@ const pictures = {
     await monitor.wait(2_500)
     await monitor.photograph(join(screenshots, 'palette.webp'))
   }),
+
+  // The example game on a server, before the player has said anything. The ssh is a real one, to an sshd on this Mac.
+  async question() {
+    const folder = mkdtempSync(join(tmpdir(), 'retro-term-far-'))
+    const far = await startSshServer({ folder, files: FAR_FILES })
+    try {
+      await withMonitor({ size: [960, 840], settings: { chassisSize: 0.6 } }, async (monitor) => {
+        const { page, wait } = monitor
+        const isWritten = (text) => page.getByRole('log').filter({ hasText: text }).waitFor({ state: 'attached', timeout: 20_000 })
+        await monitor.rename(far.name, 'ada@harbour.example')
+        await monitor.type(`ssh -F ${far.config} ${HOST}`)
+        await isWritten('far>')
+        await monitor.type(`${process.execPath} ${join(root, 'sdk/examples/slack-water/main.mjs')} --seed 4711`)
+        await isWritten('ENTER: YOUR WATCH BEGINS')
+        await page.keyboard.press('Enter')
+        await page.getByRole('alertdialog').filter({ hasText: 'ada@harbour.example asks for the monitor' }).waitFor()
+        await wait(3_000)
+        await monitor.photograph(join(screenshots, 'question.webp'))
+      })
+    } finally {
+      await far.stop()
+      rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
+    }
+  },
 
   'signal-path': () => withMonitor({ size: [1200, 580], settings: { phosphor: 'ice', compact: true, chassisSize: 0.75 } }, async (monitor) => {
     await monitor.draw('signal-path')

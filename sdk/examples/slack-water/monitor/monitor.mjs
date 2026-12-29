@@ -55,18 +55,19 @@ export function equip(monitor, give) {
   }
 }
 
-/** The same whether there is a monitor or not. Without one, every function does nothing. */
+/** The same whether there is a monitor or not. Without one, every function does nothing. `input` is what the player types. */
 export function openMonitor({ give, env }) {
   let station
   let latest
-  const leave = reach((monitor) => {
-    station = equip(monitor, give)
-    // It may have taken a while: what is to be seen by now?
-    station.show(...latest)
-    station.pauseIfHidden()
+  const { input, close } = reach((monitor) => {
+    station = monitor && equip(monitor, give)
+    // It may have taken a while, or come back: what is to be seen by now?
+    station?.show(...latest)
+    station?.pauseIfHidden()
   }, env)
 
   return {
+    input,
     show(...page) {
       latest = page
       station?.show(...page)
@@ -74,7 +75,7 @@ export function openMonitor({ give, env }) {
     play: (events) => station?.play(events),
     async close() {
       station?.leave()
-      await leave()
+      await close()
     },
   }
 }

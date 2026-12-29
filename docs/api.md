@@ -8,11 +8,15 @@ Retro-Term is a platform for terminal and retro games, and this is the part of i
 speaks of phosphor, lamps, keys and scenes, so a script that watches a server can use it just as well. Whoever wants to
 know first what a game does with it starts with the [recipes](#recipes-for-a-game).
 
+There are two ways to it. A program on the player's Mac uses [a socket](#connection). One on another machine, played over ssh, asks
+[through the terminal](#through-the-terminal), and the player has to say yes. What it can do then is the same.
+
 This document is for whoever writes such a program. A test keeps it in step with the app: every method, field, range
 and default below is checked against the code, and every JSON example is read by the real parser.
 
 - [Quick start](#quick-start)
 - [Connection](#connection)
+- [Through the terminal](#through-the-terminal): over ssh, and in tmux
 - [Who wins](#who-wins)
 - [Methods](#methods)
 - [Scenes](#scenes)
@@ -38,16 +42,23 @@ retro release
 From Node 20 or newer, with [the client](../sdk/README.md), which has types and no dependencies (`npm install retro-term-sdk`):
 
 ```js
-import { connect } from 'retro-term-sdk'
+import { followMonitor } from 'retro-term-sdk'
 
-const monitor = await connect({ name: 'game' })
-await monitor.set({ phosphor: 'green' })
-await monitor.show({ id: 'hello', view: [100, 100], elements: [{ type: 'arc', center: [50, 50], radius: 40, from: 0, to: 270, spin: 30 }] })
-monitor.on('key', ({ key, action }) => console.log(key, action))
+process.stdin.setRawMode(true)
+const { input } = followMonitor({ name: 'game' }, (monitor) => {
+  if (!monitor) return
+  monitor.tell('monitor.set', { phosphor: 'green' })
+  monitor.tell('scene.show', { id: 'hello', view: [100, 100], elements: [{ type: 'arc', center: [50, 50], radius: 40, from: 0, to: 270, spin: 30 }] })
+  monitor.on('key', ({ key, action }) => console.log(key, action))
+})
+input.on('data', (typed) => { if (String(typed) === 'q') process.exit() })
 ```
 
+That finds the monitor on this Mac and behind ssh. A script without a keyboard of its own uses `connect`, which knows only the
+socket.
+
 From any other language: open a Unix socket and write a line of JSON for each call. [`sdk/examples/hello.py`](../sdk/examples/hello.py)
-does it in some 40 lines of Python without a library. By hand, in zsh or bash:
+does it in some 40 lines of Python without a library; for a game behind ssh see [Through the terminal](#through-the-terminal). By hand, in zsh or bash:
 
 ```sh
 {
@@ -56,7 +67,8 @@ does it in some 40 lines of Python without a library. By hand, in zsh or bash:
 } | nc -U "$RETRO_TERM_SOCKET"
 ```
 
-The examples in `sdk/examples/` are a sonar, an animated chart and programmable keys. Ctrl+C ends each of them.
+The examples in `sdk/examples/` are a sonar, an animated chart and programmable keys, and a small light that is worked from far
+away. Ctrl+C ends each of them.
 
 ### The command `retro`
 
@@ -85,8 +97,9 @@ Each shell in Retro-Term has two variables in its environment:
 | `RETRO_TERM_SOCKET` | Path of a Unix socket (`SOCK_STREAM`) |
 | `RETRO_TERM_TOKEN` | A secret that says which channel a program belongs to. It is valid until that shell ends |
 
-If they are missing, the program does not run in Retro-Term. If they are there and nobody listens, the user has turned
-programs off in the settings. Both are normal: a program should go on without the monitor.
+If they are missing, the program does not run on the player's Mac in Retro-Term; it may still be reached
+[through the terminal](#through-the-terminal). If they are there and nobody listens, the user has turned programs off in the
+settings. Both are normal: a program should go on without the monitor.
 
 The protocol is [JSON-RPC 2.0](https://www.jsonrpc.org/specification): one JSON object per line, in UTF-8, ended by a
 line feed. `"jsonrpc": "2.0"` is required. The first call has to be [`hello`](#hello). Then:
@@ -116,13 +129,247 @@ the token is refused with -32002. It is good again once the channel is back; a p
 
 ### Where the variables do not reach
 
+- **Another machine**, a container, or whatever else lies behind `ssh`, `telnet` or `docker exec`: the socket is on the player's
+  Mac. A program there asks [through the terminal](#through-the-terminal), which needs neither the variables nor anything on the
+  server. With the client it is the same call for both, `followMonitor`.
 - **tmux** gives a new pane the environment of its server. So the pane has the token of the shell in which that was started,
   which may be one of another channel, or gone. `set -ga update-environment ' RETRO_TERM_SOCKET RETRO_TERM_TOKEN'`
-  in `~/.tmux.conf` takes both from the shell that attaches; panes that are open already keep the old ones.
+  in `~/.tmux.conf` takes both from the shell that attaches; panes that are open already keep the old ones. `followMonitor` asks
+  through the terminal where the token is refused.
   An [area](#area) counts the cells of the whole terminal, so a scene may lie over another pane, unless the program says
-  which part it has: with [`part.set`](#partset), or with `markPart(monitor)` of the client, which does all of it.
+  which part it has: with [`part.set`](#partset), with `markPart(monitor)` of the client, or with `followMonitor`, which does it by itself.
 - **sudo** clears the environment: `sudo --preserve-env=RETRO_TERM_SOCKET,RETRO_TERM_TOKEN ...`
-- **ssh**: the socket is on this Mac. There is no way for remote programs yet.
+
+Whoever does not own the terminal has no way there: a script whose output goes elsewhere, a service, a job of `cron`. They
+have no place to read an answer. The command `retro` is only on the Mac, too.
+
+## Through the terminal
+
+A program on another machine is connected with the monitor all the same: by the terminal that the player sees it in. It
+writes escape sequences between its text, and the monitor answers where the player types. The player types `ssh` as always,
+and the server needs nothing. The monitor asks the player first:
+
+```text
+ ada@harbour.example ASKS FOR THE MONITOR     1 ONCE   2 ALWAYS   3 NO
+```
+
+The question takes the first row of the tube, or the last one while the cursor is in the first, and hides what you have written
+there. It is answered with a click or with a shortcut of the monitor. Whatever is typed, digits as well, comes to you as always.
+
+After a yes everything in this document works as over the socket: the same calls, events, errors and limits. In every other
+terminal, and after a no, nothing is to be seen, and the program stays text. That was tried in Terminal.app, Ghostty, kitty, WezTerm and Alacritty,
+and not yet in iTerm2.
+
+**In Node** the client does all of this: [`followMonitor`](../sdk/README.md#wherever-the-player-sits). **In any other language** the rest of this section is what
+you need. [`sdk/examples/far.py`](../sdk/examples/far.py) is all of it in Python without a library, made to be copied. A game server
+that speaks ssh by itself does the same on the channel of each player.
+
+Before it asks, a program needs three things:
+
+- **Input and output are a terminal**, and the same one. Otherwise do not ask.
+- **The keyboard is in raw mode**, without echo and not line by line (`cfmakeraw`, `tty.setraw`, `stty raw -echo`). While a terminal
+  reads whole lines the monitor does not answer, since a shell could get the answer.
+- **One place that reads the keyboard**, because the answers have to be [taken out](#reading-the-keyboard) of what is typed.
+
+Draw the first page before you ask, so that it does not come later than without a monitor, and do not wait: the answer may take as long as the line is slow, and the player as long as
+they like.
+
+### The words
+
+`ESC` is the byte 27, `ST` is `ESC \`. Every word is one sequence that begins with `ESC ] 1979 ;` and ends with `ST`. The blanks in
+this document are there to be read; do not write any.
+
+| From the program | Meaning |
+|---|---|
+| `hello;1;SEAL` | Is there a monitor? With the version of this conversation that you know |
+| `open;SECRET;KEY;JSON` | I want to work it. `JSON` has the fields of [`hello`](#hello) without `token` and `keep`, and `part`: `null`, or [your part in tmux](#in-tmux) |
+| `call;SECRET;N;JSON` | One call, as it would stand in a line on the socket. `N` counts the calls since `open`: 1, 2, 3 |
+| `here;SECRET;N;KEYS;ORDERS;RECEIPT` | I am still there. `N` is that of the last call, or 0. `KEYS` and `ORDERS` are 0 [without tmux](#keys-and-orders). `RECEIPT` is the last one you have got, or 0 |
+| `bye;SECRET` | I am leaving. All that you hold is given back |
+
+| From the monitor | Meaning |
+|---|---|
+| `hi:1:TAG:GIVEN` | Yes, and here is something to make the secret of. `GIVEN` has 32 hexadecimal digits |
+| `say:TAG:RECEIPT:BASE64` | An answer or an event: a line as on the socket, in base64url without `=`. `RECEIPT` has 8 hexadecimal digits, others for each line |
+| `end:TAG:REASON` | It is over. `refused`: the player has said no, or nothing for 30 seconds, or lets in only trusted servers; or your JSON is wrong, or there are too many programs. `off`: the player has taken the monitor back, or changed the settings or the list of servers. `gone`: you were not heard for too long, or something got lost |
+
+Four of these are made of each other. All are small hexadecimal digits, and what goes into SHA-256 are the digits as text,
+not the bytes they stand for:
+
+| Part | How | For example |
+|---|---|---|
+| `KEY` | 32 digits by chance, from a source fit for secrets. Once for each start of the program | `5f0c9e1d7a2b48366c1e90fa3d7b2458` |
+| `SEAL` | The first 32 digits of the SHA-256 of `KEY` | `e2e6be171de6905d8d8dd195f06f2a34` |
+| `TAG` | The first 8 digits of `SEAL` | `e2e6be17` |
+| `SECRET` | The first 32 digits of the SHA-256 of `KEY` and `GIVEN`, one right behind the other. With `GIVEN` = `c41a7e02b95d83f6107e4ac8d2935b6f`: | `a1065baa057177f89720e150c789da22` |
+
+A whole conversation, `>` from the program and `<` from the monitor:
+
+```text
+> hello;1;e2e6be171de6905d8d8dd195f06f2a34
+< hi:1:e2e6be17:c41a7e02b95d83f6107e4ac8d2935b6f
+> open;a1065baa057177f89720e150c789da22;5f0c9e1d7a2b48366c1e90fa3d7b2458;{"name":"game","protocol":2,"part":null}
+< say:e2e6be17:0b7d41c9:eyJqc29ucnBjIjoiMi4wIiwiaWQiOiJvcGVuIiwicmVzdWx0Ijp7InByb3RvY29sIjoyLCJjaGFubmVsIjoxfX0
+> call;a1065baa057177f89720e150c789da22;1;{"jsonrpc":"2.0","id":1,"method":"keys.set","params":{"1":{"legend":"SCAN"}}}
+< say:e2e6be17:93e05a7f:eyJqc29ucnBjIjoiMi4wIiwiaWQiOjEsInJlc3VsdCI6bnVsbH0
+> here;a1065baa057177f89720e150c789da22;1;0;0;93e05a7f
+< say:e2e6be17:5c28f6d1:eyJqc29ucnBjIjoiMi4wIiwibWV0aG9kIjoia2V5IiwicGFyYW1zIjp7ImtleSI6MSwiYWN0aW9uIjoicHJlc3MifX0
+> here;a1065baa057177f89720e150c789da22;1;0;0;5c28f6d1
+> bye;a1065baa057177f89720e150c789da22
+```
+
+(The answer to `open` is shortened here: it has all fields of [`monitor.get`](#monitorget).)
+
+### Step by step
+
+1. **Ask.** Write `hello`. If no `hi` has come after five seconds, there is no Retro-Term: do not ask again, and drop a `hi` that comes
+   later. It takes that long because a line may be slow, and a busy Mac has to look who is asking. Your game goes on meanwhile.
+2. **Open.** Make the secret of `KEY` and `GIVEN` and write `open` at once: after a minute `GIVEN` is worth nothing. Now the player is asked, for as long as 30 seconds; a server that they
+   trust already is let in at once. The first `hi` counts; drop any other. The answer is a `say` whose JSON has the id `"open"`: a `result` like that of `hello`, or an `error`
+   that says what is wrong with your JSON. That comes before anybody is asked, and `end` with `refused` behind it. Calls that you send before it are lost.
+3. **Say `here` every second** from `open` on, also while the player is being asked, and also when you say something else all the time: a `call`
+   does not take its place, since only `here` gives back the last receipt. After
+   3 seconds of silence the monitor says nothing any more, and after 6 it gives back all that you hold. **Whoever gives back no receipt
+   for 10 seconds is let go as well.**
+4. **Work it.** Each call has the next `N`. Calls and text are carried out in the order in which you write them, so a light can
+   change together with the text beside it.
+5. **When `end` comes** forget the secret, and all that you held is gone. After `gone` begin again with `hello`: the player is not
+   asked a second time, and you show everything anew. You know now that this is Retro-Term, so if no `hi` comes ask again after a second and a
+   half, up to five times. After `refused` or `off`, or any other word, stay text and do not ask again.
+6. **Leave in this order**, also when a signal ends the program: wait for the answers to your calls, two seconds at most; say `bye`; leave the
+   alternate screen; turn raw mode off last. An answer that comes later stands at the prompt of the shell. `bye` also takes a question away that
+   nobody has answered yet, and it does not cut off an effect that was asked for before it. If you have only said `hello` so far, there is nothing to
+   say. A `hi` that comes after you have gone is a few letters at the prompt, which no shell runs, not even after Enter; whoever wants to avoid them
+   reads on until it is there, for three seconds at most: later it does not come.
+
+And what else holds:
+
+- **Write each word in one piece**, never in the middle of another escape sequence or of a letter of more than one byte.
+- **JSON in ASCII**: write U+007F and everything beyond as `\u....`. Some of these characters would end the sequence.
+- **Whatever has not your `TAG` is not for you**, and neither is a `hi` that you have not asked for. Drop it.
+- **`N` counts every `call`**, also one without an `id`. A `JSON` has at most 262144 bytes, before anything is wrapped for tmux.
+- A wrong secret is not answered. A word with a mistake in its form is not answered either.
+- `hello` is answered three times at once and then once a second. Of `open`, `here` and `bye` together the monitor takes five a second
+  for as long as you like, and ten at once.
+- What the monitor says has only letters, digits and `-_:;` between `ESC ]` and `ST`, so that it does no harm if it ends up in a shell.
+  Never write it anywhere else.
+
+### Reading the keyboard
+
+What the player types and what the monitor says come through the same input, in pieces that may end anywhere. So keep what may be
+the beginning of an answer until the rest is there, and give everything else to the game as it came:
+
+- An answer is `ESC ] 1979 ;`, then `A-Z a-z 0-9 - _ : ;`, then `ESC \`. Between two answers there may be keys, and an answer may
+  come right behind the `ESC` of a player who has pressed Esc.
+- `ESC` alone is also a key. If nothing follows within 50 ms, it was one. The same holds for `ESC ]`, which is Option and `]`.
+- For `ESC ] 1` and longer beginnings wait a second. No key sends that.
+- Remember what you have given to the game in this way. If the rest of an answer comes after all, as on a bad line, take that out: then one Esc too
+  many is all that the game gets, and not the whole answer as keys.
+- Once `ESC ] 1979 ;` is complete, wait for the end, however long that takes on a slow line.
+- Go on taking answers out after `bye` for as long as you read. Some may have been on their way.
+
+### In tmux
+
+tmux swallows what it does not know, hands what is typed to the pane that is active, and draws the game somewhere on the
+screen. So there is more to do. Whoever leaves this out does no harm: in tmux such a game is text.
+
+**1. Find out where a tmux is.**
+
+| Where | How you know | What you wrap |
+|---|---|---|
+| None | `TMUX` is not set, and `TERM` begins neither with `tmux` nor with `screen` | Nothing |
+| Around the program | `TMUX` is set | Once |
+| On the side of the player | `TMUX` is not set, and `TERM` begins with `tmux` or `screen` | Once |
+| On both | `TMUX` is set, and `tmux display-message -p -t "$TMUX_PANE" '#{client_termname}'` begins with `tmux` or `screen` | Twice |
+
+If `STY` is set and the terminal calls itself `screen`, it is GNU screen: do not ask. A GNU screen on the side of the player cannot be told from an
+older tmux. It shows five letters of the wrapped question, `tmux;`.
+
+**2. Wrap every word.** `ESC P tmux ;`, then the whole sequence with each `ESC` in it doubled, then `ST`. For two of them wrap the result again.
+tmux lets that through only while its option `allow-passthrough` is on. Around your program you turn it on yourself, for your own pane
+only: `tmux set-option -p -t "$TMUX_PANE" allow-passthrough on`. Remember what `tmux show-options -pqv -t "$TMUX_PANE" allow-passthrough` said
+before, and put that back at the end; if it said nothing, with `tmux set-option -pu -t "$TMUX_PANE" allow-passthrough`. On the side of the player only
+the player can do it, by a line in `~/.tmux.conf`: `set -g allow-passthrough on`.
+
+**3. Ask only while your pane is active**, or the answer is typed into the one beside it. The word is `hello;1;SEAL;tmux`. What
+`tmux display-message -p -t "$TMUX_PANE" '#{?session_attached,#{pane_active}#{window_active},00}'` says tells you when:
+
+| Where tmux is | It says | Ask |
+|---|---|---|
+| Around you, and none on the side of the player | `11` | Now |
+| The same | Something else | Right after a key of the player |
+| The same | Nothing, or the command fails: you know nothing of your pane | Right after a key |
+| On the side of the player, or on both | Nobody can say | Right after a key |
+
+A key is a letter, Enter, Tab, Backspace or an arrow that has reached the game.
+
+Here five tries take the place of the five seconds: without an answer look again after a second and a half, or wait for another key, and ask again.
+Only what you have really asked counts as a try, and after a `gone` you have five new ones. Of several `hi` the first one counts.
+
+**4. Tell which part of the screen you have.** `part` in `open` has the fields of [`part.set`](#partset), for example
+`"part":{"marks":"3f09a1c27be45d86","cols":60,"rows":20}`. Without it `open` is refused in tmux. After the yes, and not before, write [the two marks](#the-marks)
+into the first and the last cell, and again behind each page that has written over them. Save the cursor before (`ESC 7`) and put it back
+(`ESC 8`). Clearing the screen or a row erases them, too. When the pane gets another size, make new marks, call `part.set`, write them, and blanks where the
+old ones were. If the same command says 0 for `#{client_utf8}`, tmux has no letters for marks. Write none then: scenes are not shown, and all the rest works.
+
+**5. Words get lost** while tmux draws anew. So say `open` once a second, always the same one, until it is answered. While the player is being asked, the repeated `open` counts as your `here`. Calls can
+get lost, too. `N` shows the monitor that one is missing; it says `gone` then, and you begin again.
+
+**6. Answer `waiting` at once.** That is an event without a meaning of its own, `{"jsonrpc":"2.0","method":"waiting"}`. It wants to know whether what the
+monitor types gets to you. Say `here` with its receipt right away.
+
+**7. Leave in this order:** `bye`, blanks over the marks, a tenth of a second for tmux to read that, the option as it was, and only then the alternate
+screen and raw mode. What is said right behind the alternate screen is lost, and the light stays for 6 seconds.
+
+**8. A player may go to another terminal** and leave tmux where it is. Nobody tells you, and silence is normal. But if you have heard nothing for ten seconds and then a key
+is typed, call `monitor.get`; without an answer within five seconds begin again with `hello`.
+
+#### Keys and orders
+
+After Ctrl+B or a click nobody but tmux knows which pane gets what is typed. The monitor says nothing then until it is certain again that
+it reaches you. You help it by counting what has come to you since the first `open` with this secret: `KEYS` and `ORDERS`. With a new secret both begin at 0. Count
+each thing for itself, also when several arrive in one piece, and tell the new totals with the next `here`, within a second. What the monitor says is
+not typed, and does not count.
+
+| What has come | Counts as | For example |
+|---|---|---|
+| A letter or another character, Enter, Tab, Backspace (byte 127), a plain arrow | One of `KEYS` | `w` `ż` `CR` `TAB` `DEL` `ESC[A` `ESCOA` |
+| Any other key: Esc, Ctrl or Option with a letter, a function key, an arrow with Shift, every other byte below 32 | One of `ORDERS` | `ESC` `^B` `ESCx` `ESC[5~` `ESC[1;2A` `LF` `BS` `NUL` |
+| **Whatever comes right behind one of these**, for it may belong to it, as the `%` in Ctrl+B `%` | One of `ORDERS`, too | |
+| A button of the mouse that goes down or comes up, and its wheel | One of `ORDERS`. Of these only the right button going down takes the next thing along | `ESC[<0;5;5M` `ESC[<0;5;5m` `ESC[<64;5;5M` |
+| The mouse that moves without a button | Nothing | `ESC[<35;5;5M` |
+| What a terminal or tmux says by itself or answers you: the two ends of a paste, the focus, who it is, where the cursor is | Nothing | `ESC[200~` `ESC[201~` `ESC[I` `ESC[O` `ESC[?1;2c` |
+
+That is no chain without end: of Ctrl+B, `a`, `b` the first two are orders and `b` is a key, for `a` by itself takes nothing along. Of Ctrl+B, Ctrl+B,
+`a` all three are orders. What counts as nothing does not come in between.
+
+A game that always says 0 and 0 works, too. It only hears no events after such a key until the player has gone to another pane and
+come back.
+
+### When nothing happens
+
+Nothing tells a program why it is not answered. The usual reasons:
+
+- The terminal is not Retro-Term 0.2.0 or newer, or the player has turned off PROGRAM INTERFACE or REMOTE PROGRAMS in the settings. With
+  TRUSTED there only servers of their list get an answer other than `refused`.
+- The keyboard was not in raw mode when `hello` was written.
+- The seal, the tag or the secret is made of bytes instead of digits, or has capitals. The example above lets you check that.
+- In tmux: the word is not wrapped, `allow-passthrough` is off, or the pane was not active.
+- The command `tmux` did not work: look at its exit code. It has to be in the `PATH`, and it does not find its server when `TMUX` names the
+  socket by a path that counts from another folder.
+- `hello` has been said without a following `open` many times, for instance while you were trying things out. The answers come ever more
+  rarely then, up to five minutes apart, until one is made use of or another program is in front. Start the program or the `ssh` anew.
+- The player has said NO, or nothing for 30 seconds. That holds for as long as this `ssh` runs.
+
+**You can try all of it without a server.** A program in a channel of Retro-Term that asks through its terminal is asked about like any other,
+as A PROGRAM IN THIS CHANNEL.
+
+### Which server it is
+
+The question names the server that the player's own `ssh` goes to. It never shows the name that a program gives itself. ALWAYS stores that
+server on the Mac, so that its programs are let in without a question from then on. It is offered only where `ssh` has checked the key of the host
+beyond doubt, and never in a tmux on the Mac. For the program ONCE and ALWAYS are the same, and nothing tells it which one it was.
+A yes holds for the `ssh` it was given to: the next game in it is not asked about. In a tmux on the Mac it holds for the one program.
 
 ## Who wins
 
@@ -303,7 +550,8 @@ Changes a scene that is shown, without sending all of it again. The parts are ca
 | `remove` | list of texts | `[]` | Elements to take out, by `id` |
 
 An element in `set` replaces the old one completely: fields that are left out have their defaults, not the old values.
-A sonar and a gauge go on from where they are.
+A sonar, a gauge and whatever has a `spin` go on from where they are. So do they when the whole scene is shown again, as long as
+the `id` and the `type` of the element are the same.
 
 ### `scene.remove`
 
@@ -394,7 +642,7 @@ of it: keys and mouse reach the program as if it were not there, and a copy of t
   "elements": [
     {"type": "rect", "at": [1, 1], "size": [98, 58], "light": 0.5},
     {"type": "circle", "center": [50, 30], "radius": 20, "fill": 0.2},
-    {"type": "line", "id": "hand", "points": [[50, 30], [50, 12]], "spin": 60},
+    {"type": "arc", "id": "hand", "center": [50, 30], "radius": 24, "from": 0, "to": 45, "spin": 60},
     {"type": "text", "at": [50, 55], "text": "LOCKED", "align": "center", "tone": "bright", "blink": 1}
   ]}}
 ```
@@ -413,7 +661,8 @@ of it: keys and mouse reach the program as if it were not there, and a copy of t
 ### Area
 
 Cells of the terminal. A negative column or row counts from the right or the lower edge, so that a scene keeps to its
-corner when the window changes. What reaches beyond the screen is cut off. After [`part.set`](#partset) all of this is meant
+corner when the window changes. What reaches beyond the screen is cut off: without `view` the rest of the scene is missing, with
+`view` it is fitted into what is left, and gets smaller. After [`part.set`](#partset) all of this is meant
 within the part of the program.
 
 | Field | Type | Default | Meaning |
@@ -452,7 +701,7 @@ Everything that is drawn with lines, which is all but [`text`](#text) and [`sona
 |---|---|---|---|
 | `light` | 0..2 | `1` | 1 is the light of text, less is dimmer, more is hotter |
 | `width` | 0.5..16 | `1.5` | Of the line. It grows with the monitor |
-| `spin` | -360..360 | `0` | Degrees a second around its middle, clockwise |
+| `spin` | -360..360 | `0` | Degrees a second around its middle, clockwise. The middle is its `center`, or else that of the box around it: a line turns like a propeller, not like the hand of a clock |
 
 ### `text`
 
@@ -710,12 +959,15 @@ The other side of it: the token is in the environment, and other programs **of t
 do all this and far more without it. Other users cannot reach the socket: its folder belongs to the user alone. A token
 is only good for its own channel, and only until its shell ends. Please do not write it to a file or print it.
 
-Escape sequences would also work over ssh, but any file that is printed with `cat` could send them. That is why there
-are none.
+A program that comes [through the terminal](#through-the-terminal) has no token, and any file that is printed with `cat` can write the same
+sequences. So they do nothing by themselves. Who wants the monitor has to read an answer first, which a file cannot, and then the player
+has to say yes to the server they are on. On a server that is shared with others, a yes counts for whatever runs in that `ssh`, and
+ALWAYS for all programs there.
 
 ## Versions
 
-This is version 2 of the protocol. `hello` answers with the version the monitor knows, in `protocol`.
+This is version 2 of the protocol. `hello` answers with the version the monitor knows, in `protocol`, and so does the answer to
+`open`.
 
 - Version 2: [`part.set`](#partset) is new.
 - The number grows by one when something is added: a method, a field, a value, an element, an event.
@@ -724,10 +976,34 @@ This is version 2 of the protocol. `hello` answers with the version the monitor 
   in the answer of `hello` first, and do without it if the number is lower.
 - Ignore events and fields of answers that you do not know.
 
+**The conversation through the terminal** has a version of its own, since it only carries the protocol. This is version 1, new in
+Retro-Term 0.2.0.
+
+- A program says in `hello` the newest version that it knows. The monitor answers in `hi` with the newest that both know, and from then
+  on both use the forms of that one. It is never higher than what the program has said.
+- So what is described here stays as it is. A program that says `hello;1` will be answered with `hi:1` by every later monitor.
+- Behind the seal a program may write up to 8 more words, each of up to 32 characters of `a-z 0-9 . = -`. The monitor passes over those it does
+  not know. `tmux` is the only one there is.
+- Pass over words from the monitor that you do not know, and take an unknown reason in `end` for `refused`.
+- New methods, fields and events do not change this version. They belong to the protocol above.
+
 ## Recipes for a game
 
 **All of it in one program.** [Slack Water](../sdk/examples/slack-water/README.md#the-monitor) is a small game of text that
 does most of what follows. Its guide says which file answers which question, and where to add a call of your own.
+
+**Wherever the player sits.** Use `followMonitor` of the client, or [ask through the terminal](#through-the-terminal). It calls you with a
+monitor each time there is one, and with `undefined` when it has gone, because a line was cut or the player has taken it back. A new
+one holds nothing, so write one function that shows everything as it should be now, and call it each time:
+
+```js
+let light
+const { input } = followMonitor({ name: 'harbour' }, (monitor) => {
+  light = monitor
+  showLight()          // lamps, keys and scenes, from the state of the game
+})
+input.on('data', play) // the keyboard, without the answers of the monitor
+```
 
 **A place of its own.** Switch to the alternate screen (`ESC [ ? 1049 h`), read keys from stdin as always, and draw text
 with escape sequences. Add scenes for what text cannot do. Say goodbye in a handler for Ctrl+C and for the end of the
@@ -760,8 +1036,14 @@ program runs. `idle.set` shows it at once, for a cutscene.
 **A clean tube.** What stands still for minutes burns a trace into the tube, and that is not given back with the rest. Play
 the effect `degauss` before you leave.
 
-**Without Retro-Term.** Ask `isRetroTerm()` of the client, or look for `RETRO_TERM_SOCKET`. Make the monitor an extra,
-not a condition.
+**Without Retro-Term.** `followMonitor` never calls you then, and there is nothing to ask. Do not draw another page when
+`RETRO_TERM_SOCKET` is missing: over ssh it always is. Make the monitor an extra, not a condition.
+
+**In tmux.** The first and the last cell of your pane belong to the monitor while you have it. Leave them blank on every page. The client writes
+the marks again behind whatever has erased them; without it, [do so yourself](#in-tmux).
+
+**The end over ssh.** Leave the monitor while the keyboard is still raw (`close()` of the client, or [step 6](#step-by-step)), and turn raw mode off
+after that. Otherwise an answer on its way is written at the prompt.
 
 **Politeness.** Look at `shown`: in the background a game can rest. Look at `reducedMotion`, and do not let anything
 flash that way. Use `sound` to decide whether a hint has to be seen as well.

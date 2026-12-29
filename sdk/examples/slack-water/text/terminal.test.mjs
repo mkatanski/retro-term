@@ -87,15 +87,26 @@ describe('SW-31 the bytes', () => {
 describe('SW-33 the terminal', () => {
   it('is taken and given back, once', () => {
     const { stdin, stdout } = fakeTerminal()
-    const terminal = openTerminal({ stdin, stdout, onKey: () => {}, onResize: () => {} })
+    const keys = []
+    const terminal = openTerminal({ stdin, stdout, onKey: (key) => keys.push(key), onResize: () => {} })
     expect(stdin.isRaw).toBe(true)
     expect(stdout.written).toBe('\x1b[?1049h\x1b[?25l\x1b[2J')
     stdout.written = ''
     terminal.close()
     terminal.close()
+    expect(stdout.written).toBe('\x1b[0m\x1b[?25h\x1b[?1049l')
+    // Something may still be said to the game that no shell should write down (REMOTE-54). What is typed goes nowhere.
+    expect(stdin.isRaw).toBe(true)
+    stdin.emit('keypress', 'k', { name: 'k' })
+    expect(keys).toEqual([])
+    terminal.leave()
+    terminal.leave()
     expect(stdin.isRaw).toBe(false)
     expect(stdout.written).toBe('\x1b[0m\x1b[?25h\x1b[?1049l')
+    // The screen is that of the shell by now.
+    stdout.emit('resize')
     terminal.show([line('TOO LATE')])
+    expect(stdout.written).toBe('\x1b[0m\x1b[?25h\x1b[?1049l')
     expect(stdout.written).not.toContain('TOO LATE')
   })
 
@@ -109,6 +120,19 @@ describe('SW-33 the terminal', () => {
     expect(sizes).toEqual([[100, 30]])
     terminal.show([line('SLACK WATER')])
     expect(stdout.written).toBe('\x1b[2J\x1b[1;1HSLACK\x1b[1;7HWATER')
+  })
+
+  it('reads the keys where it is told to, for the keyboard may bring more than keys', async () => {
+    const { stdin, stdout } = fakeTerminal()
+    const input = new PassThrough()
+    const keys = []
+    const terminal = openTerminal({ stdin, input, stdout, onKey: ({ name }) => keys.push(name), onResize: () => {} })
+    expect(stdin.isRaw).toBe(true)
+    input.write('k')
+    await new Promise((resolve) => { setTimeout(resolve, 20) })
+    expect([keys, stdin.listenerCount('data')]).toEqual([['k'], 0])
+    terminal.leave()
+    expect(input.isPaused()).toBe(true)
   })
 
   it('gives the names of keys, however the terminal sends its arrows', async () => {

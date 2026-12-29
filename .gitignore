@@ -6,6 +6,7 @@ test-results/
 playwright-report/
 .lab/
 *.log
+__pycache__/
 .DS_Store
 # Part of the repository, also where a global gitignore leaves them out.
 !CLAUDE.md

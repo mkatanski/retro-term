@@ -10,6 +10,8 @@ node main.mjs --calm     # the same at half the pace
 node main.mjs --help     # the rules and the keys
 ```
 
+It is the same game on a server, played over ssh: there the monitor asks the player first.
+
 <img src="../../../.github/assets/slack-water.webp" alt="The tube of an old radar in bluish light with a yellow-green trail. On the left a radar with a turning beam, two shoals, eight ships by their letters and an echo without a name; two ships are in rings because they come too close. On the right the table of the ships, what was said on the radio, and a dial for the generator. Below, a red lamp is lit and the five keys say PORT, STBD, SLOW, STOP and HORN" width="80%">
 
 It needs Node 20 or newer and nothing else: no `pnpm install`, no build. Whoever copies the game takes
@@ -66,13 +68,15 @@ monitor.play(events)                       // after every sweep, when that has b
 await monitor.close()                      // at the end
 ```
 
-Without a monitor these do nothing. In tmux the light lies on the pane of the game: `markPart` marks its first and its last cell,
-by which the monitor finds it. In `monitor/` there is one small file for each question:
+Without a monitor these do nothing. The client looks for one on this computer and, over ssh, on that of the player, so the game does not
+know where it runs. One thing it has to know: a monitor far away answers where the player types. So the keys are read from
+`monitor.input`, which is the keyboard without these answers. In tmux the light lies on the pane of the game, whose first and last cell
+show the monitor where that is. In `monitor/` there is one small file for each question:
 
 | File | The question | Calls |
 |---|---|---|
 | `monitor/monitor.mjs` | How do the parts come together? | events `key`, `shown`, `idle` |
-| `monitor/connect.mjs` | What if there is no monitor, or it goes away? | `connect`, `markPart`, `close` |
+| `monitor/connect.mjs` | What if there is no monitor, or it goes away? | `followMonitor` |
 | `monitor/changes.mjs` | How do I send only what is new? | `scene.show`, `scene.update`, `scene.remove`, `lamps.set`, `keys.set` |
 | `monitor/radar.mjs` | How do I draw something that moves? | a scene with `sonar`, `polygon`, `circle`, `arc`, `line`, `text` |
 | `monitor/panel.mjs` | How do I use the monitor itself as an instrument? | what goes into `monitor.set` and `lamps.set`, a scene with `gauge` |
@@ -111,7 +115,7 @@ Every call with all its fields is described in [docs/api.md](../../../docs/api.m
 node main.mjs --seed 4711            # the same watch again and again
 node testing/fairness.mjs            # 200 watches, played by three operators: how many end in an incident
 node testing/play.mjs 4711           # a watch in a terminal of its own, played from the screen alone; needs pnpm install
-env -u RETRO_TERM_SOCKET node main.mjs   # in Retro-Term: the game as any other terminal has it
+env -u RETRO_TERM_SOCKET node main.mjs   # in Retro-Term: as on a server. Say NO, and it is the game as any other terminal has it
 ```
 
 Change a number in `harbour/rules.mjs` and run `testing/fairness.mjs` to see what it does to the game. Why the numbers are

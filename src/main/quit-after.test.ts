@@ -34,6 +34,13 @@ describe('APP-06 quitAfter', () => {
     await vi.waitFor(() => { expect(app.quits).toBe(1) })
   })
 
+  it('quits all the same when something goes wrong while it ends', async () => {
+    const app = new FakeApp()
+    quitAfter(app, () => Promise.reject(new Error('a shell that nobody knows')))
+    app.quit()
+    await vi.waitFor(() => { expect(app.quits).toBe(1) })
+  })
+
   it('quits when there was nothing to end', async () => {
     const app = new FakeApp()
     quitAfter(app, () => Promise.resolve())

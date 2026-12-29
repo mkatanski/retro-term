@@ -28,7 +28,7 @@ Three directions were weighed:
 | (b) A printed manual of 1979: paper, ink, figures | Fits the story | Drawn beside the product, in a style the app does not have; cream paper is what everybody does |
 | **(c) Every picture is the app itself** | True, and only this project can do it: programs can draw on the tube | The pictures have to be made with the app |
 
-**(c)**. Retro-Term has an interface through which programs draw with the light of the tube. So the lettering in the header, the labels that explain the front panel and the diagram of how it works are programs that run in a channel and draw there. A photograph of the monitor is taken, and that is the picture. Nothing is drawn or generated elsewhere, and the README says so in one line. Two liberties are named in `CONTRIBUTING.md`: some windows are flatter or smaller than the app allows, and the recording, which knows no transparency, is cut out along the edge of the monitor.
+**(c)**. Retro-Term has an interface through which programs draw with the light of the tube. So the lettering in the header, the labels that explain the front panel and the diagram of how it works are programs that run in a channel and draw there. A photograph of the monitor is taken, and that is the picture. Nothing is drawn or generated elsewhere, and the README says so in one line. Three liberties are named in `CONTRIBUTING.md`: some windows are flatter or smaller than the app allows, the recording, which knows no transparency, is cut out along the edge of the monitor, and the server in the picture of the question has another name.
 
 It also proves the claim that programs can work the monitor, before the reader gets to that section.
 
@@ -62,6 +62,7 @@ Made by `pnpm pictures [name ...]` (`scripts/pictures/`), in a hidden window wit
 | `slack-water` | The example game at its first warning, `sdk/examples/slack-water/` | `.github/assets/slack-water.webp` |
 | `signal-path` | The way of a character from the shell to the glass, and what programs may touch | `.github/assets/signal-path.webp` |
 | `settings`, `palette` | For the manual | `docs/screenshots/*.webp` |
+| `question` | A game on a server asks for the monitor: Slack Water, over a real ssh. For the manual and the README | `docs/screenshots/question.webp` |
 | `social-preview` | 1280 x 640, for the repository settings on GitHub | `.github/assets/social-preview.png` |
 
 WebP, because a monitor in PNG has 2.4 MB and in WebP about 200 KB, without a difference to be seen. The recording has 4 MB. All pictures of the README together stay below 6 MB.
@@ -78,7 +79,7 @@ WebP, because a monitor in PNG has 2.4 MB and in WebP about 200 KB, without a di
 | `.github/ISSUE_TEMPLATE/`, `PULL_REQUEST_TEMPLATE.md` | Reporters, contributors | What is needed to act on it |
 | `package.json`, `sdk/package.json` | Tools | `license`, `author`, `repository`, `bugs`, `homepage` |
 
-No code of conduct: it needs an address to turn to, and only the owner can name one. No changelog: there has been no release.
+No code of conduct: it needs an address to turn to, and only the owner can name one. No changelog: `docs/releases/` has the notes of each release.
 
 ## 6. Licence
 

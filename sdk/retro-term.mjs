@@ -267,8 +267,6 @@ const START_BYTES = Buffer.from(START)
 const CONVERSATION = 1
 /** What it says: a word, the tag of the program that is meant, and the rest. */
 const SAID = new RegExp(`^(hi:${CONVERSATION}|say|end):([0-9a-f]{8}):(.*)$`)
-/** Every terminal answers this question. When that comes first, there is no Retro-Term. */
-const WHO_IS_THERE = '\x1b[c'
 
 /** A key that nobody else may keep for longer: Esc, or Option and `]`. */
 const KEY_MS = 50
@@ -276,11 +274,9 @@ const KEY_MS = 50
 const PART_MS = 1_000
 /** Of one answer. The monitor sends nothing as long as that. */
 const LONGEST_ANSWER = 1024 * 1024
-const LONGEST_SELF_REPORT = 64
 
-const isDigit = (byte) => byte >= 0x30 && byte <= 0x39
 /** A letter, a digit, `-`, `_`, `:` or `;`: all there is in an answer. */
-const isWord = (byte) => isDigit(byte) || (byte >= 0x61 && byte <= 0x7a) || (byte >= 0x41 && byte <= 0x5a) || byte === 0x2d || byte === 0x5f || byte === 0x3a || byte === 0x3b
+const isWord = (byte) => (byte >= 0x30 && byte <= 0x39) || (byte >= 0x61 && byte <= 0x7a) || (byte >= 0x41 && byte <= 0x5a) || byte === 0x2d || byte === 0x5f || byte === 0x3a || byte === 0x3b
 
 /**
  * Takes the answers of the monitor out of what the player types, wherever they are cut. Whatever may be the beginning of
@@ -290,11 +286,8 @@ const isWord = (byte) => isDigit(byte) || (byte >= 0x61 && byte <= 0x7a) || (byt
 export class AnswerReader {
   #typed
   #said
-  #reported
   #clock
   #isOn = false
-  /** Answers to WHO_IS_THERE that are still to come. */
-  #reports = 0
   /** The beginning of an answer, or what may be one. */
   #held = []
   /** So many of these have been given out, because the rest did not come in time. */
@@ -303,23 +296,17 @@ export class AnswerReader {
   #cancel = () => undefined
   #pieces = []
 
-  /** `typed` gets what the player types, `said` the words of an answer, `reported` hears that the terminal has said who it is. */
-  constructor({ typed, said, reported, clock }) {
+  /** `typed` gets what the player types, `said` the words of an answer. */
+  constructor({ typed, said, clock }) {
     this.#typed = typed
     this.#said = said
-    this.#reported = reported
     this.#clock = clock
   }
 
   /** While off, nothing waits. */
   turn(on) {
     this.#isOn = on
-    if (!on && !this.#isReport) this.end()
-  }
-
-  /** The terminal has been asked who it is: one answer belongs to us. */
-  expectReport() {
-    this.#reports += 1
+    if (!on) this.end()
   }
 
   read(bytes) {
@@ -327,7 +314,7 @@ export class AnswerReader {
     let at = 0
     while (at < bytes.length) {
       if (this.#held.length === 0) {
-        const start = this.#isOn || this.#reports > 0 ? bytes.indexOf(ESC, at) : -1
+        const start = this.#isOn ? bytes.indexOf(ESC, at) : -1
         if (start === -1) break
         this.#pass(bytes.subarray(from, start))
         this.#hold(ESC)
@@ -351,18 +338,12 @@ export class AnswerReader {
     this.#wait()
   }
 
-  get #isReport() {
-    return this.#held[1] === 0x5b
-  }
-
   get #isAnswer() {
-    return !this.#isReport && this.#held.length >= START_BYTES.length
+    return this.#held.length >= START_BYTES.length
   }
 
   #goesOnWith(byte) {
     const { length } = this.#held
-    if (length === 1) return (byte === 0x5d && this.#isOn) || (byte === 0x5b && this.#reports > 0)
-    if (this.#isReport) return length === 2 ? byte === 0x3f : length < LONGEST_SELF_REPORT && (isDigit(byte) || byte === 0x3b || byte === 0x63)
     if (!this.#isAnswer) return byte === START_BYTES[length]
     if (this.#held[length - 1] === ESC) return byte === 0x5c
     return length < LONGEST_ANSWER && (isWord(byte) || byte === ESC || byte === BEL)
@@ -370,20 +351,16 @@ export class AnswerReader {
 
   get #isComplete() {
     const last = this.#held.at(-1)
-    return this.#isReport ? last === 0x63 : this.#isAnswer && (last === 0x5c || last === BEL)
+    return this.#isAnswer && (last === 0x5c || last === BEL)
   }
 
   #take() {
-    const isReport = this.#isReport
     const end = this.#held.at(-1) === BEL ? -1 : -2
-    const words = isReport ? '' : Buffer.from(this.#held.slice(START_BYTES.length, end)).toString('latin1')
+    const words = Buffer.from(this.#held.slice(START_BYTES.length, end)).toString('latin1')
     this.#forget()
     // Before and behind an answer are two keys, not one.
     this.#flush()
-    if (isReport) {
-      this.#reports -= 1
-      this.#reported()
-    } else this.#said(words)
+    this.#said(words)
   }
 
   /** It was no answer. Its last ESC may still begin one. */
@@ -427,7 +404,7 @@ export class AnswerReader {
   }
 }
 
-/** So long the monitor may take to say that it is there. */
+/** So long the monitor may take to say that it is there: a line may be slow, and a busy Mac has to look who is asking. */
 const ANSWER_MS = 5_000
 /** It answers only so many hello a second. Once it has answered one, it is worth asking again. */
 const AGAIN_MS = 1_500
@@ -1638,9 +1615,9 @@ function askTerminal({ name, stdin, stdout, reader, system, tmux, part, changed,
   let cancelProof = null
   let cancelEnd = null
 
-  const write = (words, behind = '') => {
+  const write = (words) => {
     if (stdout.writable === false) return
-    const text = `${START}${words}${ST}${behind}`
+    const text = `${START}${words}${ST}`
     if (tmux === null) stdout.write(text)
     else part.say(tmux.wrap(text))
   }
@@ -1703,10 +1680,8 @@ function askTerminal({ name, stdin, stdout, reader, system, tmux, part, changed,
       write(`hello;${CONVERSATION};${seal};tmux`)
       return
     }
-    const isFirst = !isKnown
-    cancelLook = isFirst ? system.after(ANSWER_MS, stop) : system.after(AGAIN_MS, tries < MOST_TRIES ? ask : stop)
-    if (isFirst) reader.expectReport()
-    write(`hello;${CONVERSATION};${seal}`, isFirst ? WHO_IS_THERE : '')
+    cancelLook = isKnown ? system.after(AGAIN_MS, tries < MOST_TRIES ? ask : stop) : system.after(ANSWER_MS, stop)
+    write(`hello;${CONVERSATION};${seal}`)
   }
 
   /** tmux gives the answer to the pane that is active. While that is not ours, it would be typed into a shell. */
@@ -1897,10 +1872,6 @@ function askTerminal({ name, stdin, stdout, reader, system, tmux, part, changed,
         else hear(line)
       } else if (/^[0-9a-f]{32}$/.test(rest)) open(rest)
     },
-    /** It has said who it is. */
-    reported() {
-      if (isAsking && !isKnown) stop()
-    },
     /** A piece of what comes from the keyboard, without the answers. */
     typed(bytes) {
       if (tmux === null || isOver) return
@@ -2015,7 +1986,6 @@ export function followMonitor({ name = '', env: given, stdin = process.stdin, st
       terminal?.typed(bytes)
     },
     said: (words) => { terminal?.said(words) },
-    reported: () => { terminal?.reported() },
   })
 
   const onData = (chunk) => {

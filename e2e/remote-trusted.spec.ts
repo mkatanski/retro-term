@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { SshServer } from '../scripts/remote/ssh-server.mjs'
-import { allow, ALL_HELD, answerButton, deviceOf, expect, FAR, GAME, held, logIn, question, sshOf, startGame, test, waitForFar, watch } from './support/remote'
+import { allow, ALL_HELD, answerButton, deviceOf, expect, FAR, GAME, GAME_THAT_TELLS, held, logIn, question, sshOf, startGame, test, waitForFar, watch } from './support/remote'
 import { SettingsScreen } from './support/settings-screen'
 import type { Terminal } from './support/terminal'
 
@@ -215,20 +215,19 @@ test('REMOTE-13 REMOTE-25 TRUSTED lets in the list alone, and counts at once for
   expect(await held(term)).toEqual([])
   await term.typeText('q')
   await waitForFar(term)
-  await startGame(term)
-  await term.page.waitForTimeout(1_000)
+  await startGame(term, GAME_THAT_TELLS)
+  await term.waitForText('beacon: told refused')
   await expect(question(term)).toBeHidden()
   expect(await held(term)).toEqual([])
   await term.typeText('q')
   await waitForFar(term)
   // A question that waits goes with it.
   await set('ask')
-  await startGame(term)
+  await startGame(term, GAME_THAT_TELLS)
   await expect(question(term)).toBeVisible()
   await set('trusted')
   await expect(question(term)).toBeHidden()
-  // The word that it is off is on its way. Whoever quits at this very moment leaves it to the shell, where it is harmless.
-  await term.page.waitForTimeout(700)
+  await term.waitForText('beacon: told off')
   await term.typeText('q')
   await waitForFar(term)
   // Who is on the list stays, and comes in.

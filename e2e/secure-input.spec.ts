@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { CHASSIS_MODES } from '../src/renderer/chassis/layout'
 import { pageClockPasses } from './support/away'
@@ -189,29 +189,46 @@ test('SEC-03 by hand it stays on across channels, and the menu and the tube say 
 })
 
 test('SEC-05 asks nothing while nothing happens, and at most five times a second', async ({ term }) => {
+  test.slow()
   const questions = await countQuestions(term)
-  await pageClockPasses(term.page, 1)
-  const before = (await questions()).length
-  await pageClockPasses(term.page, 2)
-  expect((await questions()).length).toBe(before)
+  const count = async (): Promise<number> => (await questions()).length
+  /**
+   * Nothing is asked for two seconds, once the last question about what was before is over: on a busy Mac stty takes up to a
+   * second for it, and the next one follows within 0.2 s. Whoever goes on asking never gets that far.
+   */
+  const expectSilence = async (): Promise<void> => {
+    let known = -1
+    await expect.poll(async () => {
+      const before = known
+      known = await count()
+      return known - before
+    }, { intervals: [1_500], timeout: 12_000 }).toBe(0)
+    await pageClockPasses(term.page, 2)
+    expect(await count()).toBe(known)
+  }
+  await expectSilence()
 
   await openChannel(term, 2)
   await term.run('zmodload zsh/zselect')
-  await term.start('for i in {1..300}; do echo $i; zselect -t 1; done')
-  await term.waitForText(/^300$/m)
+  const before = await count()
+  // Until it is told to stop, and not for some time: how many questions fit into that depends on the Mac.
+  await term.start('until [[ -e enough ]]; do echo $((++i)); zselect -t 1; done')
+  await expect.poll(count, { timeout: 25_000 }).toBeGreaterThan(before + 15)
+  await term.writeHome('enough', '')
   await term.waitForPrompt()
-  await pageClockPasses(term.page, 1)
   const asked = await questions()
-  expect(asked.length).toBeGreaterThan(before + 5)
   for (const { at } of asked) expect(asked.filter((other) => other.at >= at && other.at < at + 1_000).length).toBeLessThanOrEqual(5)
+
   // Only the channel shown is asked about: what the other one prints is nobody's business.
+  const printed = (): number => statSync(join(term.dirs.home, 'printed'), { throwIfNoEntry: false })?.size ?? 0
   await showChannel(term, 1)
-  await term.start('sleep 1; for i in {1..50}; do echo $i; sleep 0.02; done')
+  await term.start('until [[ -e over ]]; do echo $((++i)); echo $i >> printed; sleep 0.02; done')
+  await expect.poll(printed).toBeGreaterThan(0)
   await showChannel(term, 2)
-  await pageClockPasses(term.page, 0.7)
-  const quiet = (await questions()).length
-  await pageClockPasses(term.page, 1.5)
-  expect((await questions()).length).toBe(quiet)
+  const length = printed()
+  await expectSilence()
+  expect(printed()).toBeGreaterThan(length)
+  await term.writeHome('over', '')
 })
 
 for (const mode of CHASSIS_MODES) {

@@ -72,6 +72,8 @@ for (const [way, end] of [
   ['the app was killed', kill],
 ] as const) {
   test(`APP-17 after ${way} three channels come back with their numbers, shells and folders, and the same one is shown`, async ({ launch }) => {
+    // Two starts of the app and seven of a shell: 20 s on a Mac with a load of 38, where each of them takes long.
+    test.slow()
     const first = await launch({ env: CHOSEN, files: FILES })
     const mine = await openThree(first)
     await end(first)

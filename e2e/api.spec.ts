@@ -136,6 +136,8 @@ test('API-08 keys arrive as fast as ever while a program sends as much as it can
 })
 
 test('API-09 retro is there for whoever types and for scripts, in zsh and bash', async ({ launch }) => {
+  // Two starts of the app, and six of the client: 15 to 28 s on a Mac with a load of 38.
+  test.slow()
   const script = '#!/bin/sh\nretro frobnicate 2>&1 | head -1\nretro call nothing\necho "code:$?"\n'
   const profile = "PS1='ready> '\n"
   for (const shell of ['/bin/zsh', '/bin/bash']) {

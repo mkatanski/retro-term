@@ -15,7 +15,8 @@ export function quitAfter(app: QuittingApp, end: () => Promise<void>): void {
     event.preventDefault()
     if (state === 'ending') return
     state = 'ending'
-    void end().then(() => {
+    // Whatever has gone wrong, the user wants to leave. Otherwise no later quit would do anything either.
+    void end().catch((error: unknown) => { console.error('Not everything has ended before the app:', error) }).then(() => {
       state = 'ended'
       // With nothing to end this still runs inside the event, where Electron ignores another quit().
       setImmediate(() => { app.quit() })

@@ -1,21 +1,16 @@
 // What if there is no monitor, or it goes away?
 //
-// Then nothing happens, and nobody is told. Whether the game was not started in Retro-Term, or programs are turned off in the
-// settings, or the monitor refuses: `use` is never called. When it goes away later, `tell` does nothing any more. What was held
-// is given back in any case, even if the game crashes, so there is nothing to clean up here.
+// Then nothing happens, and nobody is told. `followMonitor` finds the monitor wherever it is: the player may sit in front of this
+// computer, or in front of one far away and have come by ssh. There the player is asked first, on the monitor itself. If this is
+// no Retro-Term, or programs are turned off in its settings, or the player says no, `use` is never called.
 //
-// In tmux the game has only a part of the screen. `markPart` tells the monitor which one, by a mark in its first and in its last
-// cell. They are blank on every page of the watch, and blank again when the connection ends.
-import { connect, markPart } from '../../../retro-term.mjs'
+// When the monitor goes away later, because a line was cut or the player has taken it back, `use` hears `undefined`, and `tell` does
+// nothing any more. It may come again, and then it is a new one, which holds nothing. What was held is given back in any case, even
+// if the game crashes, so there is nothing to clean up here.
+//
+// A monitor far away answers where the player types. So the game reads its keys from `input`, where these answers are left out.
+// In tmux the first and the last cell of its part show the monitor where that is. They are blank on every page of the watch.
+import { followMonitor } from '../../../retro-term.mjs'
 
-/** Calls `use` with the monitor once it has answered. The game does not wait for that. Gives a function that leaves it. */
-export function reach(use, env = process.env) {
-  let monitor
-  connect({ name: 'slack-water', env }).then((found) => {
-    monitor = found
-    // A monitor that knows nothing of parts would lay its light over another pane.
-    if (markPart(monitor, { env }) === null) return monitor.close()
-    return use(monitor)
-  }, () => undefined)
-  return async () => { await monitor?.close() }
-}
+/** Calls `use` with each monitor, and with undefined when it has gone. The game waits for neither. Gives `input`, and `close` to leave. */
+export const reach = (use, env) => followMonitor({ name: 'slack-water', env }, use)

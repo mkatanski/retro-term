@@ -2,7 +2,8 @@
 // with light of the tube where there is a monitor. It knows nothing of ssh and tmux. q ends it.
 //
 // For tests: `chatty` asks the monitor something 25 times a second, and `page` draws a whole page that often, from the first cell to
-// the last, instead of printing line by line.
+// the last, instead of printing line by line. `told` prints when the monitor has ended the conversation: nothing more is on its way
+// then, which would be typed into the shell if the game were gone.
 import { clearInterval, setInterval } from 'node:timers'
 import { followMonitor } from '../../sdk/retro-term.mjs'
 
@@ -71,3 +72,13 @@ input.on('data', (keys) => {
   }
   print(`typed ${JSON.stringify(text)}`)
 })
+if (process.argv.includes('told')) {
+  let heard = ''
+  process.stdin.on('data', (bytes) => {
+    heard = `${heard}${bytes}`.slice(-100)
+    const [, reason] = /1979;end:[0-9a-f]{8}:([a-z]+)/.exec(heard) ?? []
+    if (reason === undefined) return
+    heard = ''
+    print(`beacon: told ${reason}`)
+  })
+}

@@ -33,8 +33,8 @@ const MOST_UNUSED = 3
 /** The same for a program that says nothing of tmux, and may well lie about that. */
 const MOST_UNUSED_ELSEWHERE = 24
 /** Whoever confirms nothing of what we say for so long does not get it, whatever it says of tmux. */
-const UNCONFIRMED_SECONDS = 10
-const LONGEST_PAUSE = 300
+export const UNCONFIRMED_SECONDS = 10
+export const LONGEST_PAUSE = 300
 /** An answer to `open` that has got there is not asked for any more. */
 const GREET_SECONDS = 1
 /** A program says something every second. */

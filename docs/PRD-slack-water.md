@@ -240,7 +240,7 @@ How each is checked: **U** unit test, **E** e2e test in the real app, **M** by h
 | ID | P | Requirement | Done when | V |
 |---|---|---|---|---|
 | SW-40 | P0 | Without Retro-Term, with programs turned off in its settings, or with an interface that refuses, the game starts all the same and says nothing about it | A full watch without the variables, and one with nobody at the socket | U E |
-| SW-41 | P0 | The monitor gives no advantage (section 4) | A watch played with and without the monitor writes the same text, byte for byte; in tmux but for the two cells that show the monitor where the pane is | U |
+| SW-41 | P0 | The monitor gives no advantage (section 4) | A watch played with and without the monitor writes the same text, byte for byte; in tmux but for the two cells that show the monitor where the pane is. What the game says to a monitor through the terminal, and the one question whether there is any, no terminal shows, and it does not count | U E |
 | SW-42 | P0 | The connection may end at any time | It is cut in the middle of a sweep: the game goes on, and the whole text is to be seen | U E |
 | SW-43 | P0 | The rows of 5.1 | Each is asked for at its moment, and only then | U E |
 | SW-44 | P0 | The user's hand wins. A value that the user has changed is not set again until the next watch | Turn a knob during a watch: it stays | U E |
@@ -279,7 +279,7 @@ A folder knows only what lies beneath it: `radio/`, `text/` and `monitor/` know 
 | File | The question it answers | Calls |
 |---|---|---|
 | `monitor` | How do the parts come together? The only file that `main` knows | events `key`, `shown`, `idle` |
-| `connect` | What if there is no monitor, or it goes away? | `connect`, `close` |
+| `connect` | What if there is no monitor, or it goes away? | `followMonitor` |
 | `changes` | How do I send only what is new? | `scene.show`, `scene.update`, `scene.remove`, `lamps.set`, `keys.set` |
 | `radar` | How do I draw something that moves? | `sonar`, `polygon`, `circle`, `arc`, `line`, `text` |
 | `panel` | How do I use the monitor itself as an instrument? | what goes into `monitor.set` and `lamps.set`, `gauge` |
@@ -293,7 +293,7 @@ Most of them describe and call nobody: a view goes in, and a scene, values or la
 
 `world` tells what has happened in a sweep as a list (`contact`, `warning`, `near`, `incident`, `order taken`). Text and monitor both live on that list and never on each other. That is the pattern the example is there to show.
 
-**Tests.** First the test, then the code, with the ID in the title, as in the rest of the repository. Unit tests stand next to the files as `*.test.mjs`. Those of `monitor/` have each call read by the parser of the app itself, and `connect` and SW-41 use its socket, too. `e2e/slack-water-monitor.spec.ts` has the monitor in the real app; to see what is asked for, it listens in on the socket (`e2e/support/wiretap.ts`). `e2e/slack-water.spec.ts` plays in the real app, once as it is and once with `env -u RETRO_TERM_SOCKET -u RETRO_TERM_TOKEN`, which makes any other terminal of it. A shorter sweep for tests comes in from outside, so no test waits for 4 s: `SLACK_WATER_SWEEP_MS`. In `testing/` are the operators of SW-11, and one who plays a whole watch in a pseudo terminal and sees nothing but its 80 by 24 characters.
+**Tests.** First the test, then the code, with the ID in the title, as in the rest of the repository. Unit tests stand next to the files as `*.test.mjs`. Those of `monitor/` have each call read by the parser of the app itself, and `connect` and SW-41 use its socket, too. `e2e/slack-water-monitor.spec.ts` has the monitor in the real app; to see what is asked for, it listens in on the socket (`e2e/support/wiretap.ts`). `e2e/slack-water.spec.ts` plays in the real app, once as it is and once with `env -u RETRO_TERM_SOCKET -u RETRO_TERM_TOKEN` and REMOTE PROGRAMS off, which makes any other terminal of it. A shorter sweep for tests comes in from outside, so no test waits for 4 s: `SLACK_WATER_SWEEP_MS`. In `testing/` are the operators of SW-11, and one who plays a whole watch in a pseudo terminal and sees nothing but its 80 by 24 characters.
 
 ## 8. Milestones
 
@@ -324,7 +324,7 @@ Known from the design, the mock-up, and from building M2 (the rows from `values`
 | The client tells of events that come in one piece with an answer before the program has the answer. A `shown` that comes right behind the answer to `hello` is lost, and `state` keeps the old value | `hand` takes a value for its own when it is what was confirmed or what was asked last. The lost `shown` is not repaired: another channel would have to come on the tube within a millisecond of the start | **Repaired** in `sdk/retro-term.mjs`: the client takes over the state before it reads the next line. A listener that is added after `connect` still does not hear of an event that came before, but `state` has it |
 | `tell` gives no answer, so nobody hears that a call was refused as wrong | The tests have each call read by the parser of the app. A game of somebody else has no such thing | A sentence in `sdk/README.md`: use the methods with an answer while you build, `tell` when it works. **Written with M3.** An event for refused calls would be better still |
 | The client throws from within the socket when the other side does not speak JSON, where no `catch` of the program reaches it | Not handled: it takes another server under the variables of Retro-Term. The game would end with an error, and give the terminal back | **Repaired** in `sdk/retro-term.mjs`: the client hangs up, calls that wait reject, and `close` is told as for any other end. The code is `CLOSED`, also from `connect`: somebody did listen, so `UNREACHABLE` with its advice to look at the settings would mislead, and `connect` has always said `CLOSED` when the other side hangs up on its greeting. The message says what was wrong |
-| Programs behind ssh do not reach the monitor | Over ssh it is a game of text | Forwarding the socket works, tried on 2026-12-26 with OpenSSH and a small test server. It needs a command and a page in `api.md`, not a change of the interface |
+| Programs behind ssh do not reach the monitor | Over ssh it was a game of text | **Fulfilled with 0.2.0**, and not by forwarding the socket, which players would have to know: the game asks through its terminal, and the player says yes ([`PRD-remote.md`](PRD-remote.md)). It uses `followMonitor` instead of `connect`, reads its keys from the `input` of that, and has its radar over ssh (REMOTE-54). The text is the same |
 
 ## 10. Risks
 
